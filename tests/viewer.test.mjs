@@ -112,9 +112,12 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.getByText('Saturday: 22.6%',{exact:true}).waitFor();
     assert.equal(events.length,before);
     if (process.env.PREVIEW_SCREENSHOT) {
+      await view.getByLabel('Switch to English').click();
+      await view.getByText('Kernel off',{exact:true}).waitFor();
       await view.evaluate(()=>document.fonts.ready);
       await page.mouse.move(0,0);
       await page.screenshot({path:process.env.PREVIEW_SCREENSHOT});
+      await view.getByLabel('切换到中文').click();
     }
   });
   await t.test('generated sample: 42 cells and 18 decoded images, collapse and zoom',
@@ -405,8 +408,9 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code pre').first().dblclick();
     await textInEditor('a=6');
     assert.deepEqual(events,[]);
-    await run.first().click();
+    await source.press('Control+Enter');
     await confirm.waitFor();
+    assert.equal(await view.locator('section.selected').getAttribute('aria-label'),'单元格 1');
     assert.deepEqual(events,['prepare_kernel']);
     await confirm.getByText('取消').click();
     await confirm.waitFor({state:'hidden'});

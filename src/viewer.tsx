@@ -18,7 +18,7 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.4.0'});
+const app = new App({name:'Jupyter Viewer', version:'0.5.0-beta.1'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
