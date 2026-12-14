@@ -1,3 +1,4 @@
+import { useT } from './locale';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronRight, Crosshair, File, FileCode2, FileImage, FileText, Notebook, RefreshCw, Search, X } from 'lucide-react';
 import type { App } from '@modelcontextprotocol/ext-apps';
@@ -14,6 +15,7 @@ function FileIcon({path}:{path:string}) {
 
 type Props={app:App; extensions:OpenAIExtensions; close:()=>void; canOpen:()=>boolean};
 export function FileTree({app,extensions,close,canOpen}:Props) {
+  const t=useT();
   const [tree,setTree]=useState<Tree>();
   const [expanded,setExpanded]=useState<string[]>();
   const [query,setQuery]=useState('');
@@ -99,10 +101,10 @@ export function FileTree({app,extensions,close,canOpen}:Props) {
     } else return;
     e.preventDefault();
   }
-  return <aside style={{width}} aria-label="项目文件树" onKeyDown={e=>{
+  return <aside style={{width}} aria-label={t('项目文件树')} onKeyDown={e=>{
     if (e.key==='Escape') {if(query) setQuery('');else close();}
   }}>
-    <div className="tree-resize" role="separator" tabIndex={0} aria-label="调整文件树宽度"
+    <div className="tree-resize" role="separator" tabIndex={0} aria-label={t('调整文件树宽度')}
       aria-orientation="vertical" aria-valuemin={208} aria-valuemax={Math.floor(window.innerWidth/2)}
       aria-valuenow={width??Math.round(Math.max(220,Math.min(320,window.innerWidth*.29)))}
       onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
@@ -115,14 +117,14 @@ export function FileTree({app,extensions,close,canOpen}:Props) {
         }
       }}/>
     <div className="tree-tools">
-      <label><Search/><input aria-label="筛选文件" placeholder="筛选文件…" value={query} maxLength={256}
+      <label><Search/><input aria-label={t('筛选文件')} placeholder={t('筛选文件…')} value={query} maxLength={256}
         onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{
           if(e.key==='ArrowDown') list.current?.querySelector('button')?.focus();
-        }}/>{query && <button aria-label="清空筛选" onClick={()=>setQuery('')}><X/></button>}</label>
-      <button title="定位当前文件" aria-label="定位当前文件" onClick={()=>reveal()}><Crosshair/></button>
-      <button title="刷新" aria-label="刷新" onClick={()=>setRefresh(n=>n+1)}><RefreshCw/></button>
+        }}/>{query && <button aria-label={t('清空筛选')} onClick={()=>setQuery('')}><X/></button>}</label>
+      <button title={t('定位当前文件')} aria-label={t('定位当前文件')} onClick={()=>reveal()}><Crosshair/></button>
+      <button title={t('刷新')} aria-label={t('刷新')} onClick={()=>setRefresh(n=>n+1)}><RefreshCw/></button>
     </div>
-    {error && <p role="alert" className="error">{error}</p>}
+    {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="tree-list" aria-busy={busy} ref={list} onKeyDown={navigate}>
       {tree?.entries.map(entry=>{
         const {path,kind}=entry;
@@ -132,12 +134,12 @@ export function FileTree({app,extensions,close,canOpen}:Props) {
           style={{paddingLeft:8+(filter?0:parts.length*14)}} onClick={()=>activate(entry)}>
           {dir?<ChevronRight/>:<FileIcon path={path}/>}
           <span>{name}{filter && parts.length>0 && <small>{parts.join('/')}</small>}</span>
-          {kind==='link' && <small>链接</small>}{opening===path && <small>打开中…</small>}
+          {kind==='link' && <small>{t('链接')}</small>}{opening===path && <small>{t('打开中…')}</small>}
         </button>;
       })}
-      {busy && <p role="status">正在读取…</p>}
-      {!busy && !error && !tree?.entries.length && <p>没有匹配的文件</p>}
-      {tree?.partial && <p>仅显示部分结果，请缩小范围。</p>}
+      {busy && <p role="status">{t('正在读取…')}</p>}
+      {!busy && !error && !tree?.entries.length && <p>{t('没有匹配的文件')}</p>}
+      {tree?.partial && <p>{t('仅显示部分结果，请缩小范围。')}</p>}
     </div>
   </aside>;
 }

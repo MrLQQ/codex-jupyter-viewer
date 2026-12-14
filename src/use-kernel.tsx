@@ -1,3 +1,4 @@
+import { useT } from './locale';
 import { useEffect, useRef, useState } from 'react';
 import type { App } from '@modelcontextprotocol/ext-apps';
 import { Power, ChevronsRight, Square, RotateCw } from 'lucide-react';
@@ -61,6 +62,7 @@ function outputs(reply:Reply) {
 const runnable=(cell:Cell)=>cell.cell_type==='code' && !!lines(cell.source).trim();
 
 export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
+  const t=useT();
   const current=useRef<Active|null>(null);
   const [interpreter,setInterpreter]=useState('');
   const [running,setRunning]=useState<Cell|null>(null);
@@ -172,48 +174,48 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   const run=(cell:Cell,advance=false)=>start({cells:[cell],advance});
   useEffect(()=>{
     function shortcut(e:KeyboardEvent) {
-      if (e.key!=='Enter' || !e.shiftKey || e.metaKey || e.altKey || e.ctrlKey ||
+      if (e.key!=='Enter' || e.shiftKey===e.ctrlKey || e.metaKey || e.altKey ||
           e.isComposing || document.querySelector('dialog[open]') ||
           (e.target as HTMLElement).closest?.('input,select,textarea,button,.sidebar')) return;
       const cell=book.cells[book.selected];
       if (!cell) return;
       e.preventDefault();e.stopPropagation();
       if (e.repeat || locked.current) return;
-      if (runnable(cell)) void run(cell,true);
-      else {book.finish();book.advance(cell);}
+      if (runnable(cell)) void run(cell,e.shiftKey);
+      else {book.finish();if (e.shiftKey) book.advance(cell);}
     }
     window.addEventListener('keydown',shortcut,true);
     return ()=>window.removeEventListener('keydown',shortcut,true);
   });
 
   const controls=<>
-    <button disabled={!!phase||!book.cells.some(runnable)} onClick={()=>void start({cells:book.cells.filter(runnable),all:true})}><ChevronsRight/>全部运行</button>
-    <button disabled={!running||stopping.current} aria-label="停止" title="中断当前格并停止队列"
+    <button disabled={!!phase||!book.cells.some(runnable)} onClick={()=>void start({cells:book.cells.filter(runnable),all:true})}><ChevronsRight/>{t('全部运行')}</button>
+    <button disabled={!running||stopping.current} className="stop" aria-label={t('停止')} title={t('中断当前格并停止队列')}
       onClick={()=>{stopping.current=true;setPhase('正在中断…');}}><Square/></button>
-    <button disabled={!interpreter||!!phase} aria-label="重启内核" title="重启内核"
+    <button disabled={!interpreter||!!phase} aria-label={t('重启内核')} title={t('重启内核')}
       onClick={()=>void start({cells:[],restart:true})}><RotateCw/></button>
   </>;
   const status=<>
     <span className={'dot'+(interpreter?' online':'')}/>
-    <span title={interpreter}>{pending?'等待确认':phase||(interpreter?'Python 空闲':'内核未启动')}</span>
-    {interpreter && <button aria-label="关闭内核" title="关闭内核，结束运行并清空变量" onClick={()=>reset()}><Power/></button>}
+    <span title={interpreter}>{t(pending?'等待确认':phase||(interpreter?'Python 空闲':'内核未启动'))}</span>
+    {interpreter && <button className="shutdown" aria-label={t('关闭内核')} title={t('关闭内核，结束运行并清空变量')} onClick={()=>reset()}><Power/></button>}
   </>;
   const cancel=()=>pending?.setup?reset():finish();
   const prompt=<>
-    {error && <div role="alert" className="feedback"><span>{error}</span><button onClick={()=>setError('')}>知道了</button></div>}
-    {pending && <dialog ref={dialog} className="confirm kernel" aria-label="运行本机 Python" onCancel={cancel}>
-      <strong>{pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？'}</strong>
-      {!pending.restart && <p>代码可使用你的本机权限读写文件、访问网络。请只运行可信代码。同一标签内的后续单格运行会复用此内核。</p>}
+    {error && <div role="alert" className="feedback"><span>{t(error)}</span><button onClick={()=>setError('')}>{t('知道了')}</button></div>}
+    {pending && <dialog ref={dialog} className="confirm kernel" aria-label={t('运行本机 Python')} onCancel={cancel}>
+      <strong>{t(pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？')}</strong>
+      {!pending.restart && <p>{t('代码可使用你的本机权限读写文件、访问网络。请只运行可信代码。同一标签内的后续单格运行会复用此内核。')}</p>}
       {pending.setup && <>
-        <label>Python 解释器<select defaultValue={pending.setup.choices[0]} onChange={e=>{
+        <label>{t('Python 解释器')}<select defaultValue={pending.setup.choices[0]} onChange={e=>{
           if (current.current) current.current.python=e.target.value;
         }}>{pending.setup.choices.map(p=><option key={p}>{p}</option>)}</select></label>
-        <p>工作目录<br/><code>{pending.setup.cwd}</code></p>
-        <p>空闲 15 分钟后回收，变量会清空。单格最长运行 120 秒。</p>
+        <p>{t('工作目录')}<br/><code>{pending.setup.cwd}</code></p>
+        <p>{t('空闲 15 分钟后回收，变量会清空。单格最长运行 120 秒。')}</p>
       </>}
-      {pending.all && <p>使用当前页面的代码，包括未保存的修改。遇到错误即停止。</p>}
-      <button autoFocus onClick={cancel}>取消</button>
-      <button onClick={()=>void execute(pending)}>{pending.restart?'确认重启':'确认运行'}</button>
+      {pending.all && <p>{t('使用当前页面的代码，包括未保存的修改。遇到错误即停止。')}</p>}
+      <button autoFocus onClick={cancel}>{t('取消')}</button>
+      <button onClick={()=>void execute(pending)}>{t(pending.restart?'确认重启':'确认运行')}</button>
     </dialog>}
   </>;
   return {run,running,busy:!!phase,partial,status,controls,prompt};

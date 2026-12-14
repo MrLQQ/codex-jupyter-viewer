@@ -139,16 +139,18 @@ dialog.confirm button:last-child{color:light-dark(#b32929,#ff949d)}
 }
 
 .dot.online{background:light-dark(#23804c,#81d898)}
-.count button:enabled,.run-edit:enabled,.status button[aria-label="关闭内核"]{color:light-dark(#167344,#8fdaa5)}
+.count button:enabled,.run-edit:enabled,.status button.shutdown{color:light-dark(#167344,#8fdaa5)}
 .run-edit{position:absolute;top:6px;left:9px;font-size:12px;padding:3px 5px}
 dialog.kernel{width:min(460px,94vw);max-height:94vh}
 .kernel select{display:block;margin-top:5px;width:100%;font:inherit;color:inherit;background:var(--subtle);padding:6px;border:1px solid var(--line);border-radius:6px}
 dialog.kernel button:last-child{background:light-dark(#1b7847,#9be3b1);color:light-dark(#fff,#173b27)}
-@media(max-width:550px){.count button[aria-label="运行单元格"]{display:inline-flex}}
+@media(max-width:550px){.count button{display:inline-flex}}
 @media(max-width:400px){section.code.editing{padding-top:70px}.run-edit{top:36px}}
 
-.count button[aria-label="运行单元格"]{height:24px;width:24px}
-.status button[aria-label="关闭内核"]{width:24px;height:24px}
-.actions button[aria-label="停止"]:enabled{color:light-dark(#ba3030,#ffa39c)}
+.count button{height:24px;width:24px}
+.status button.shutdown{width:24px;height:24px}
+.actions button.stop:enabled{color:light-dark(#ba3030,#ffa39c)}
 .output table{font-variant-numeric:tabular-nums}
 .kernel code{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.language{height:26px;min-width:32px;font-weight:600}

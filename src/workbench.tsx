@@ -1,3 +1,4 @@
+import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
@@ -8,6 +9,7 @@ import { Editor } from './editor';
 export type Document = {nb:Notebook; raw:string; uri:string; etag?:string};
 
 export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,reload:()=>void) {
+  const t=useT();
   const [cells,setCells]=useState(doc?.nb.cells??[]);
   const [saved,setSaved]=useState(cells);
   const [selected,select]=useState(-1);
@@ -52,8 +54,7 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     select(Math.min(selected,next.length-1));
     notify('');
   }
-  function insert(type:Cell['cell_type']) {
-    const index=selected<0?cells.length:selected+1;
+  function insert(type:Cell['cell_type'],index=selected<0?cells.length:selected+1) {
     const next=cells.slice();
     next.splice(index,0,newCell(type,doc?.nb.nbformat_minor));
     record(next);select(index);edit(index);
@@ -111,8 +112,26 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
 
   useEffect(()=>{
     function shortcut(e:KeyboardEvent) {
-      if (!writable || e.isComposing || !(e.metaKey||e.ctrlKey) || e.altKey || dialog.current?.open) return;
+      if (!writable || e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
       const key=e.key.toLowerCase();
+      if (!e.metaKey && !e.ctrlKey) {
+        if (editing!==null || selected<0 || e.shiftKey || e.repeat ||
+            (e.target as HTMLElement).closest?.('input,textarea,select,button,a,[contenteditable],.sidebar') ||
+            !window.getSelection()?.isCollapsed) return;
+        if (key==='enter') begin(selected);
+        else if (key==='a' || key==='b') insert('code',selected+Number(key==='b'));
+        else if (key==='m' || key==='y') {
+          const type=key==='m'?'markdown':'code';
+          if (cells[selected].cell_type!==type) convert(selected,type);
+        } else if (['j','k','arrowup','arrowdown'].includes(key)) {
+          const delta=key==='j'||key==='arrowdown'?1:-1;
+          const index=Math.max(0,Math.min(cells.length-1,selected+delta));
+          choose(index);
+          document.querySelectorAll('main > section')[index]?.scrollIntoView({block:'nearest'});
+        } else return;
+        e.preventDefault();
+        return;
+      }
       if (key==='s' && !e.shiftKey) {e.preventDefault();void save();}
       if (key==='z' && !(e.target as HTMLElement)?.closest?.('.cm-editor,input,textarea')) {
         e.preventDefault();history(!e.shiftKey);
@@ -139,28 +158,28 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     return !changed;
   }
   const actions=<>
-    <button disabled={!writable||!dirty||saving||conflict} aria-label="保存" title="保存 (⌘S)" onClick={save}><Save/></button>
+    <button disabled={!writable||!dirty||saving||conflict} aria-label={t('保存')} title={t('保存 (⌘S)')} onClick={save}><Save/></button>
     {writable && <>
-      <button aria-label="撤销" title="撤销" disabled={!undo.current.length} onClick={()=>history(true)}><Undo2/></button>
-      <button aria-label="重做" title="重做" disabled={!redo.current.length} onClick={()=>history(false)}><Redo2/></button>
+      <button aria-label={t('撤销')} title={t('撤销')} disabled={!undo.current.length} onClick={()=>history(true)}><Undo2/></button>
+      <button aria-label={t('重做')} title={t('重做')} disabled={!redo.current.length} onClick={()=>history(false)}><Redo2/></button>
     </>}
-    <i/><button disabled={!writable} onClick={()=>insert('code')}><Plus/>代码</button>
+    <i/><button disabled={!writable} onClick={()=>insert('code')}><Plus/>{t('代码')}</button>
     <button disabled={!writable} onClick={()=>insert('markdown')}><Plus/>Markdown</button><i/>
   </>;
-  const status=<span className={changed?'unsaved':''} role="status" title={!writable?'宿主未提供写入权限或文件版本标识':undefined}>
-    {!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存'}
+  const status=<span className={changed?'unsaved':''} role="status" title={!writable?t('宿主未提供写入权限或文件版本标识'):undefined}>
+    {t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
   </span>;
   const banner=<>
     {(message||conflict||dirty) && <div className="feedback" role="alert">
-      <span>{conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||'修改仅在当前页，关闭前请保存。'}</span>
-      {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>放弃并重新加载</button>}
-      {message && !conflict && <button onClick={()=>notify('')}>知道了</button>}
+      <span>{t(conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||'修改仅在当前页，关闭前请保存。')}</span>
+      {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}
+      {message && !conflict && <button onClick={()=>notify('')}>{t('知道了')}</button>}
     </div>}
-    <dialog className="confirm" ref={dialog} aria-label="确认操作">
-      <strong>{confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？'}</strong>
-      <p>{confirm==='delete'?'此操作可以撤销。':'尚未保存的内容将丢失。'}</p>
-      <button onClick={()=>dialog.current?.close()}>取消</button>
-      <button onClick={accept}>{confirm==='delete'?'确认删除':'放弃修改'}</button>
+    <dialog className="confirm" ref={dialog} aria-label={t('确认操作')}>
+      <strong>{t(confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？')}</strong>
+      <p>{t(confirm==='delete'?'此操作可以撤销。':'尚未保存的内容将丢失。')}</p>
+      <button onClick={()=>dialog.current?.close()}>{t('取消')}</button>
+      <button onClick={accept}>{t(confirm==='delete'?'确认删除':'放弃修改')}</button>
     </dialog>
   </>;
   function controls(index:number):ReactNode {
@@ -168,16 +187,16 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     const active=index===selected;
     return <div className="cell-tools" onClick={e=>e.stopPropagation()}>
       {active && <>
-        <select aria-label="单元格类型" value={cells[index].cell_type}
+        <select aria-label={t('单元格类型')} value={cells[index].cell_type}
           onChange={e=>convert(index,e.target.value as Cell['cell_type'])}>
-          <option value="code">代码</option><option value="markdown">Markdown</option><option value="raw">原始文本</option>
+          <option value="code">{t('代码')}</option><option value="markdown">Markdown</option><option value="raw">{t('原始文本')}</option>
         </select>
-        <button title="上移" aria-label="上移" disabled={index===0} onClick={()=>move(index,-1)}><ArrowUp/></button>
-        <button title="下移" aria-label="下移" disabled={index===cells.length-1} onClick={()=>move(index,1)}><ArrowDown/></button>
-        <button title="删除" aria-label="删除" onClick={()=>ask('delete')}><Trash2/></button>
+        <button title={t('上移')} aria-label={t('上移')} disabled={index===0} onClick={()=>move(index,-1)}><ArrowUp/></button>
+        <button title={t('下移')} aria-label={t('下移')} disabled={index===cells.length-1} onClick={()=>move(index,1)}><ArrowDown/></button>
+        <button title={t('删除')} aria-label={t('删除')} onClick={()=>ask('delete')}><Trash2/></button>
       </>}
-      {editing===index?<button aria-label="完成编辑" title="完成编辑 (Esc)" onClick={finish}><Check/>完成</button>:
-        <button aria-label={'编辑单元格 '+(index+1)} title="编辑" onClick={()=>begin(index)}><Pencil/></button>}
+      {editing===index?<button aria-label={t('完成编辑')} title={t('完成编辑 (Esc)')} onClick={finish}><Check/>{t('完成')}</button>:
+        <button aria-label={t('编辑单元格 ')+(index+1)} title={t('编辑')} onClick={()=>begin(index)}><Pencil/></button>}
     </div>;
   }
   function begin(index:number) {

@@ -71,7 +71,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       const reply=result=>panel.contentWindow.postMessage({jsonrpc:'2.0',id,result},'*');
       if(method==='ui/initialize')reply({
         protocolVersion:params.protocolVersion,hostInfo:{name:'Test host',version:'1.0'},
-        hostCapabilities:{serverTools:{},experimental:{'openai/resource':{},'openai/files':{}}},hostContext:{theme:'light'}
+        hostCapabilities:{serverTools:{},experimental:{'openai/resource':{},'openai/files':{}}},hostContext:{theme:'light',locale:'zh-CN'}
       });
       if(method==='ui/notifications/initialized')window.ready=true;
       if(method==='tools/call')window.serverTool(params,window.file).then(reply);
@@ -348,6 +348,41 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.ok(text.includes('9876543210123456789'));
     assert.deepEqual(JSON.parse(text).cells,[{cell_type:'markdown',source:['标题\n','\n'],metadata:{}}]);
   });
+  await t.test('language switch preserves edits and command keys respect editor focus',async()=>{
+    const cells=['first','second'].map(source=>({cell_type:'markdown',metadata:{},source}));
+    await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells}));
+    await view.getByText('first',{exact:true}).dblclick();
+    await textInEditor('保存');
+    await view.getByLabel('Switch to English').click();
+    await view.getByText('Unsaved',{exact:true}).waitFor();
+    await view.getByLabel('Cell source',{exact:true}).press('End');
+    await page.keyboard.type('abmyjk');
+    assert.equal(await source.textContent(),'保存abmyjk');
+    await source.press('Escape');
+    await page.keyboard.press('j');
+    await view.getByLabel('Cell 2',{exact:true}).locator('select').waitFor();
+    await page.keyboard.press('y');
+    await view.locator('section.code.selected').waitFor();
+    await page.keyboard.press('m');
+    await view.locator('section.markdown.selected').waitFor();
+    await page.keyboard.press('a');
+    await source.waitFor();
+    assert.equal(await view.locator('section').count(),3);
+    await source.press('Escape');
+    await page.keyboard.press('b');
+    await source.waitFor();
+    assert.equal(await view.locator('section').count(),4);
+    await source.press('Escape');
+    await page.keyboard.press('k');
+    await page.keyboard.press('Enter');
+    await view.locator('section:nth-child(2) .cm-content').waitFor();
+    await source.press('Escape');
+    await view.getByRole('button',{name:'Save',exact:true}).click();
+    await view.getByText('Saved',{exact:true}).waitFor();
+    assert.equal([JSON.parse(await readFile(copy,'utf8')).cells[0].source].flat().join(''),'保存abmyjk');
+    await view.getByLabel('切换到中文').click();
+    await saved();
+  });
   await t.test('missing Python does not block editing or saving',async()=>{
     const cells=[{cell_type:'code',metadata:{},source:'x=1',outputs:[],execution_count:null}];
     await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}}),'missing.ipynb');
@@ -425,7 +460,12 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await runAll.click();
     await view.getByText('取消',{exact:true}).filter({visible:true}).click();
     await idle();
-    await runAll.click();await approve();
+    await view.getByLabel('Switch to English').click();
+    await view.getByText('Python idle',{exact:true}).waitFor();
+    await view.getByRole('button',{name:'Run all',exact:true}).click();
+    await view.getByText(/Only run trusted code/).waitFor();
+    await view.getByText('Confirm run',{exact:true}).click();
+    await view.getByLabel('切换到中文').click();
     await view.locator('.output td').filter({hasText:'42'}).waitFor({timeout:15000});
     await idle();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[2]','[3]','[4]']);
