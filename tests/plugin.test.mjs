@@ -16,7 +16,7 @@ test('packaged plugin starts in a minimal GUI PATH and restricts Python tools to
   const config=manifest.mcpServers['codex-jupyter-viewer'];
   await client.connect(new StdioClientTransport({...config,cwd:join('plugin',config.cwd),env:{PATH:process.env.CI?process.env.PATH:'/usr/bin:/bin'}}));
   const {tools}=await client.listTools();
-  assert.deepEqual(tools.map(tool=>tool.name),['open_notebook','list_project_files','prepare_kernel','run_cell','kernel_result','interrupt_kernel','restart_kernel','close_kernel']);
+  assert.deepEqual(tools.map(tool=>tool.name),['open_notebook','list_project_files','prepare_kernel','run_cell','kernel_result','interrupt_kernel','restart_kernel','close_kernel','list_drafts','read_draft','store_draft','delete_draft']);
   for(const tool of tools.slice(2)) {
     assert.deepEqual(tool._meta.ui.visibility,['app']);
     assert.equal(tool._meta['openai/ui'],undefined);
@@ -93,8 +93,13 @@ for (const local of [false,true]) test('Codex discovers the .ipynb entrypoint in
       _meta:{'openai/resource':{path}}
     });
     assert.deepEqual(result.structuredContent?.entries,[{path:'sample.ipynb',kind:'file'}]);
+    const listed=await request(6,'mcpServer/tool/call',{
+      server:name,tool:'list_drafts',threadId:thread.id,arguments:{},_meta:{'openai/resource':{path}}
+    });
+    assert.match(listed.structuredContent.binding,/^[a-f0-9]{64}$/);
+    assert.deepEqual(listed.structuredContent.entries,[]);
     if (process.env.VIEWER_KERNEL_TESTS!=='1') return;
-    let seq=6;
+    let seq=7;
     async function call(tool,args) {
       const r=await request(seq++,'mcpServer/tool/call',{server:name,tool,threadId:thread.id,
         arguments:args,_meta:{'openai/resource':{path}}});

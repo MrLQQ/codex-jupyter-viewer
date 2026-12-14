@@ -1,3 +1,4 @@
+import { registerDrafts } from './drafts';
 import { registerKernels } from './kernel';
 import { readFile } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -6,7 +7,7 @@ import { getResourcePath } from '@openai/mcp-extensions/server';
 import { listProject } from './tree';
 import { z } from 'zod';
 
-const server = new McpServer({ name: 'codex-jupyter-viewer', version: '0.5.0-beta.1' });
+const server = new McpServer({ name: 'codex-jupyter-viewer', version: '0.5.0-beta.2' });
 const uri = 'ui://codex-jupyter-viewer/notebook.html';
 const mimeType = 'text/html;profile=mcp-app';
 const html = await readFile(new URL('viewer.html', import.meta.url), 'utf8');
@@ -50,4 +51,5 @@ server.registerTool('list_project_files', {
 });
 
 registerKernels(server);
+registerDrafts(server);
 await server.connect(new StdioServerTransport());

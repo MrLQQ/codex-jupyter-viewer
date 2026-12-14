@@ -1,3 +1,5 @@
+import type { App } from '@modelcontextprotocol/ext-apps';
+import { useSaving } from './saving';
 import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
@@ -8,7 +10,7 @@ import { Editor } from './editor';
 
 export type Document = {nb:Notebook; raw:string; uri:string; etag?:string};
 
-export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,reload:()=>void) {
+export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:()=>void) {
   const t=useT();
   const [cells,setCells]=useState(doc?.nb.cells??[]);
   const [saved,setSaved]=useState(cells);
@@ -91,22 +93,26 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     next[index]={...target,...result};
     record(next);
   }
+  const options=useSaving({app,doc,cells,dirty,saving,conflict,save,restore:next=>{
+    finish();select(-1);record(next);
+  }});
   async function save() {
     if (!doc || !tag.current || !extensions.resources || writing.current || !dirty || conflict) return;
     writing.current=true;
     typing.current=null;
     setSaving(true);notify('');
     try {
-      const result=await extensions.resources.write(doc.uri,{
-        text:serializeNotebook(doc.raw,doc.nb,cells),ifMatch:tag.current
-      });
+      const text=serializeNotebook(doc.raw,doc.nb,cells);
+      const result=await extensions.resources.write(doc.uri,{text,ifMatch:tag.current});
+      if (result.outcome!=='saved') options.stop();
       if (result.outcome==='saved') {
         tag.current=result.etag;
         setSaved(cells);
+        await options.committed(result.etag,text);
       } else if (result.outcome==='conflict') {
         setConflict(true);
       } else if (result.outcome==='too-large') notify('超出宿主写入上限（'+result.maxBytes+' 字节），未保存。');
-    } catch {notify('保存失败，修改仍在当前页。请检查文件权限后重试。');}
+    } catch {options.stop();notify('保存失败，修改仍在当前页。请检查文件权限后重试。');}
     finally {writing.current=false;setSaving(false);}
   }
 
@@ -150,7 +156,7 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
   }
   function accept() {
     dialog.current?.close();
-    if (confirm==='discard') {reload();return;}
+    if (confirm==='discard') {options.stop();void options.clear();reload();return;}
     finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
   }
   function canOpen() {
@@ -160,6 +166,7 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
   const actions=<>
     <button disabled={!writable||!dirty||saving||conflict} aria-label={t('保存')} title={t('保存 (⌘S)')} onClick={save}><Save/></button>
     {writable && <>
+      {options.toggle}
       <button aria-label={t('撤销')} title={t('撤销')} disabled={!undo.current.length} onClick={()=>history(true)}><Undo2/></button>
       <button aria-label={t('重做')} title={t('重做')} disabled={!redo.current.length} onClick={()=>history(false)}><Redo2/></button>
     </>}
@@ -167,11 +174,12 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     <button disabled={!writable} onClick={()=>insert('markdown')}><Plus/>Markdown</button><i/>
   </>;
   const status=<span className={changed?'unsaved':''} role="status" title={!writable?t('宿主未提供写入权限或文件版本标识'):undefined}>
-    {t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
+    {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
   </span>;
   const banner=<>
+    {options.panel}
     {(message||conflict||dirty) && <div className="feedback" role="alert">
-      <span>{t(conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||'修改仅在当前页，关闭前请保存。')}</span>
+      <span>{t(conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||(options.hasDraft?'已保留本机草稿，原文件尚未保存。':options.auto?'等待自动保存…':'修改仅在当前页，关闭前请保存。'))}</span>
       {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}
       {message && !conflict && <button onClick={()=>notify('')}>{t('知道了')}</button>}
     </div>}

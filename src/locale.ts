@@ -16,6 +16,19 @@ export function remember(language:Language) {
 
 // Only UI messages pass through this catalog. Keep notebook text and output intact.
 const en:Record<string,string>={
+  '保存选项':'Save options','自动保存':'Autosave','自动保存原文件':'Autosave this notebook',
+  '仅当前标签页。停止修改 2 秒后写入，包括运行结果。冲突或失败时停止。':'This tab only. Save after 2 seconds of inactivity, including outputs. Stops on conflicts or errors.',
+  '保留本机草稿':'Keep local drafts',
+  '本次打开期间，将完整内容以明文暂存至 ~/.codex-jupyter-viewer/drafts，单份上限 8 MiB。关闭开关不会删除已有副本。':'Store full plaintext copies in ~/.codex-jupyter-viewer/drafts for this session. Limit 8 MiB per copy. Turning this off leaves existing copies in place.',
+  '本机草稿':'Local drafts','选择草稿以预览':'Select a draft to preview','草稿内容':'Draft contents',
+  '恢复到编辑器':'Restore to editor','删除草稿':'Delete draft','等待自动保存…':'Waiting for autosave…',
+  '已保留本机草稿，原文件尚未保存。':'Draft stored locally. The original file has unsaved changes.',
+  '文件版本已改变，只能查看或复制草稿。':'File version changed. View or copy this draft only.',
+  '请先保存或放弃当前修改。':'Save or discard the current edits first.',
+  '草稿存储不可用，仍可保存原文件。':'Draft storage unavailable. You can still save this notebook.',
+  '未能清理本机草稿，请在保存选项中重试。':'Could not remove the local draft. Retry in Save options.',
+  '草稿写入失败，已暂停。请手动保存原文件。':'Draft writing failed and was paused. Save the notebook manually.',
+  '草稿读取失败，请重新打开保存选项。':'Could not read draft. Reopen Save options.',
   'Notebook 工具栏':'Notebook toolbar','项目文件':'Project files','原图':'Original image','关闭图片':'Close image',
   '图片不可用':'Image unavailable','放大 ':'Zoom in on ','复制代码':'Copy code','已复制':'Copied','请选中复制':'Select to copy',
   '单元格输出':'Cell output','该输出没有可预览的静态内容。':'No static preview available.',

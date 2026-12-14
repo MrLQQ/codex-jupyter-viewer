@@ -154,3 +154,12 @@ dialog.kernel button:last-child{background:light-dark(#1b7847,#9be3b1);color:lig
 .kernel code{white-space:pre-wrap;overflow-wrap:anywhere}
 
 .language{height:26px;min-width:32px;font-weight:600}
+dialog.saving{width:min(450px,92vw);max-height:92vh}
+.saving label{display:flex;align-items:center;gap:8px;font-weight:600;margin-top:16px}
+.saving input{margin:0;accent-color:var(--accent)}
+.saving p{margin:4px 0 12px;font-size:13px}
+.saving select,.saving textarea{width:100%;display:block;padding:7px 9px;margin:10px 0;border-radius:6px;border:1px solid var(--line);background:var(--canvas);color:inherit}
+.saving textarea{height:155px;font:12px/1.5 monospace}
+.saving footer{margin-top:16px;text-align:right}
+dialog.saving footer button:last-child{margin:0;color:white;background:#1968c8}
+.long>section:not(.selected):not(.folded){content-visibility:auto;contain-intrinsic-block-size:auto 180px}

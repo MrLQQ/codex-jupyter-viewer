@@ -18,7 +18,7 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.5.0-beta.1'});
+const app = new App({name:'Jupyter Viewer', version:'0.5.0-beta.2'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
@@ -152,7 +152,7 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
   const t=useT();
   const [visible,setVisible]=useState(()=>window.innerWidth>=690);
   const [visited,setVisited]=useState(visible);
-  const book=useNotebook(doc,extensions,()=>{notice('正在重新加载…');void load();});
+  const book=useNotebook(app,doc,extensions,()=>{notice('正在重新加载…');void load();});
   const kernel=useKernel(app,book);
   useLayoutEffect(()=>{
     hasChanges=book.changed;
@@ -163,7 +163,7 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
       toggle={()=>{setVisited(true);setVisible(!visible);}}/>
     {book.banner}{kernel.prompt}
     <div className="workspace">
-      <div className="reader"><main>
+      <div className="reader"><main className={book.cells.length>=100?'long':undefined}>
         {error?<p role="status" className="message">{t('无法打开 Notebook')} · {t(error)}</p>:
           !book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
         {book.cells.map((cell,i)=><CellBoundary key={cell.id?'id:'+cell.id:'index:'+i} index={i+1}>
