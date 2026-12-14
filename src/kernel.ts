@@ -2,9 +2,9 @@ import type { Cell } from './notebook';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, readFile, realpath, stat } from 'node:fs/promises';
+import { access, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { getResourcePath } from '@openai/mcp-extensions/server';
@@ -12,17 +12,32 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
 const helper=fileURLToPath(new URL('./kernel.py',import.meta.url));
-// Only consult user-owned configuration, never a notebook or its project.
+const windows=process.platform==='win32';
+const python=windows?'python.exe':'bin/python';
+const venvPython=windows?'Scripts/python.exe':python;
+// Discovery reads names only. Never run a probe or search the notebook's directory.
 async function pythonCandidates() {
   const home=homedir();
   const config=join(home,'.codex-jupyter-viewer');
   const paths=await readFile(join(config,'python-paths'),'utf8').catch(()=>'');
   const candidates=paths.split(/\r?\n/).map(line=>line.trim()).filter(isAbsolute);
-  candidates.push(join(config,'venv/bin/python'));
+  candidates.push(join(config,'venv',venvPython));
   const versions=await readFile(join(home,'.pyenv/version'),'utf8').catch(()=>'');
   for (const version of versions.trim().split(/\s+/)) {
     if (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version))
-      candidates.push(join(home,'.pyenv/versions',version,'bin/python'));
+      candidates.push(join(home,'.pyenv/versions',version,python));
+  }
+  const {VIRTUAL_ENV,CONDA_PREFIX,UV_PYTHON_INSTALL_DIR,APPDATA}=process.env;
+  if (VIRTUAL_ENV && isAbsolute(VIRTUAL_ENV)) candidates.push(join(VIRTUAL_ENV,venvPython));
+  if (CONDA_PREFIX && isAbsolute(CONDA_PREFIX)) candidates.push(join(CONDA_PREFIX,python));
+  const conda=await readFile(join(home,'.conda/environments.txt'),'utf8').catch(()=>'');
+  for (const dir of conda.split(/\r?\n/).map(line=>line.trim()).filter(isAbsolute))
+    candidates.push(join(dir,python));
+  const uv=UV_PYTHON_INSTALL_DIR || (windows?join(APPDATA||join(home,'AppData/Roaming'),'uv/python'):join(home,'.local/share/uv/python'));
+  if (isAbsolute(uv)) {
+    const versions=await readdir(uv,{withFileTypes:true}).catch(()=>[]);
+    for (const item of versions) if (item.isDirectory() && item.name.startsWith('cpython-'))
+      candidates.push(join(uv,item.name,python));
   }
   return new Set(candidates);
 }
@@ -61,9 +76,14 @@ function close(id:string) {
 
 function launch(s:Session,python:string) {
   // Keep credentials and plugin environment out of the kernel's inherited env.
-  const env={HOME:homedir(),PATH:dirname(python)+':/opt/homebrew/bin:/usr/bin:/bin',
+  const bin=dirname(python);
+  const {SystemRoot,APPDATA,LOCALAPPDATA,TEMP,TMP}=process.env;
+  const env=windows ? {
+    SystemRoot,APPDATA,LOCALAPPDATA,USERPROFILE:homedir(),TEMP,TMP,
+    PATH:[bin,join(bin,'Library/bin'),join(SystemRoot||'C:\\Windows','System32')].join(delimiter)
+  } : {HOME:homedir(),PATH:[bin,'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'].join(delimiter),
     LANG:'en_US.UTF-8',TMPDIR:process.env.TMPDIR};
-  const child=spawn(python,['-I','-B','-u',helper,dirname(s.path)],{env});
+  const child=spawn(python,['-I','-X','utf8','-B','-u',helper,dirname(s.path)],{env,windowsHide:true});
   s.python=python;
   s.child=child;
   const failed=()=>{s.error??='内核已退出或启动失败，请检查所选环境的 jupyter_client 和 ipykernel。';};
@@ -107,7 +127,7 @@ export function registerKernels(server:McpServer) {
       for (const candidate of await pythonCandidates()) {
         try {await access(candidate,constants.X_OK);if ((await stat(candidate)).isFile()) choices.push(candidate);} catch { /* not installed */ }
       }
-      if (!choices.length) return fail('未找到支持的 Python 环境，仍可预览和编辑。请在 ~/.codex-jupyter-viewer/python-paths 中指定解释器绝对路径。');
+      if (!choices.length) return fail('未找到支持的 Python 环境，仍可预览和编辑。请先安装 jupyter_client 和 ipykernel，再在 ~/.codex-jupyter-viewer/python-paths 中指定解释器绝对路径。');
       const id=randomUUID();
       sessions.set(id,{path,choices,outputs:[],revision:0,expires:Date.now()+idle});
       return ok({session:id,choices,cwd:dirname(path)});

@@ -79,7 +79,7 @@ export function FileTree({app,extensions,close,canOpen}:Props) {
     if (!canOpen()) return;
     if (!extensions.files) {setError('当前宿主未提供打开文件功能，请用 ⌘P。');return;}
     setOpening(path); setError('');
-    try { await extensions.files.open(tree.root+'/'+path); }
+    try { await extensions.files.open(tree.root.startsWith('/') ? tree.root+'/'+path : tree.root+'\\'+path.replaceAll('/','\\')); }
     catch { setError('未能打开文件，请检查文件是否存在或使用 ⌘P。'); }
     finally { setOpening(''); }
   }

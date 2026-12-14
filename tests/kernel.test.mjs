@@ -51,8 +51,8 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
   assert.equal(result.outputs[1].data['text/plain'],'42');
   const other=await run(first,b,'n');
   assert.equal(other.outputs[0].ename,'NameError');
-  const last=await run(second,c,'import sys\nprint(sys.executable)\n"n" in globals()',c.choices.at(-1));
-  assert.equal(last.outputs[0].text.trim(),c.choices.at(-1));
+  const last=await run(second,c,'import sys\nprint(sys.executable)\n"n" in globals()',c.choices[0]);
+  assert.equal(last.outputs[0].text.trim(),c.choices[0]);
   assert.equal(last.outputs[1].data['text/plain'],'False');
   assert.equal((await run(first,a,'n')).outputs[0].data['text/plain'],'6');
   for(const [path,{session}] of [[first,a],[first,b],[second,c]])await request(path,'close_kernel',{session});

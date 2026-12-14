@@ -99,6 +99,24 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     window.send('ui/notifications/tool-input',{arguments:{file:{name,resourceUri:'host-resource://sample'}}});
   },{data,name});
   const load=cells=>send({text:JSON.stringify({nbformat:4,cells})});
+  await t.test('weekly orders demo renders its local chart, formula and saved result without Python',async()=>{
+    await page.setViewportSize({width:1040,height:820});
+    const demo=await readFile('examples/weekly-orders.ipynb','utf8');
+    const before=events.length;
+    await send({text:demo,_meta:{'openai/resource':{etag:'v1',writable:true}}},'weekly-orders.ipynb');
+    await view.getByText(/Weekly orders ·/).waitFor();
+    const tree=view.getByLabel('项目文件',{exact:true});
+    if (await tree.getAttribute('aria-expanded')==='true') await tree.click();
+    await view.waitForFunction(()=>document.images[0]?.naturalWidth===840);
+    await view.locator('math').waitFor();
+    await view.getByText('Saturday: 22.6%',{exact:true}).waitFor();
+    assert.equal(events.length,before);
+    if (process.env.PREVIEW_SCREENSHOT) {
+      await view.evaluate(()=>document.fonts.ready);
+      await page.mouse.move(0,0);
+      await page.screenshot({path:process.env.PREVIEW_SCREENSHOT});
+    }
+  });
   await t.test('generated sample: 42 cells and 18 decoded images, collapse and zoom',
     async()=>{
     const text=await readFile(path,'utf8');
@@ -412,7 +430,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await idle();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[2]','[3]','[4]']);
     if (process.env.KERNEL_SCREENSHOT) {
-      await page.setViewportSize({width:1100,height:1100});
+      await page.setViewportSize({width:1260,height:940});
       await view.locator('.reader').evaluate(node=>node.scrollTop=0);
       await page.screenshot({path:process.env.KERNEL_SCREENSHOT});
     }

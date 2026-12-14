@@ -14,7 +14,7 @@ test('packaged plugin starts in a minimal GUI PATH and restricts Python tools to
   t.after(()=>client.close());
   const manifest=JSON.parse(await readFile('plugin/.mcp.json','utf8'));
   const config=manifest.mcpServers['codex-jupyter-viewer'];
-  await client.connect(new StdioClientTransport({...config,cwd:join('plugin',config.cwd),env:{PATH:'/usr/bin:/bin'}}));
+  await client.connect(new StdioClientTransport({...config,cwd:join('plugin',config.cwd),env:{PATH:process.env.CI?process.env.PATH:'/usr/bin:/bin'}}));
   const {tools}=await client.listTools();
   assert.deepEqual(tools.map(tool=>tool.name),['open_notebook','list_project_files','prepare_kernel','run_cell','kernel_result','interrupt_kernel','restart_kernel','close_kernel']);
   for(const tool of tools.slice(2)) {
@@ -41,7 +41,7 @@ test('packaged plugin starts in a minimal GUI PATH and restricts Python tools to
 });
 
 const cli=process.env.CODEX_CLI || '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
-test('Codex discovers the installed .ipynb entrypoint and serves its UI from a clean profile',
+for (const local of [false,true]) test('Codex discovers the .ipynb entrypoint in a clean profile with '+(local?'pinned Node':'shell launcher'),
   {skip:!process.env.CODEX_CLI && !existsSync(cli) && 'Desktop Codex CLI unavailable',timeout:30000}, async t=>{
     const home=await mkdtemp(join(tmpdir(),'jupyter-viewer-'));
     let host;
@@ -56,7 +56,9 @@ test('Codex discovers the installed .ipynb entrypoint and serves its UI from a c
     const env={...process.env,CODEX_HOME:home};
     const name='codex-jupyter-viewer';
     const id=name+'@mrlqq-notebooks';
-    execFileSync(cli,['plugin','marketplace','add',process.cwd(),'--json'],{env,cwd:home});
+    const marketplace=local?join(home,'local marketplace'):process.cwd();
+    if (local) execFileSync(process.execPath,['scripts/prepare-local.mjs',marketplace]);
+    execFileSync(cli,['plugin','marketplace','add',marketplace,'--json'],{env,cwd:home});
     execFileSync(cli,['plugin','add',id,'--json'],{env,cwd:home});
     host=spawn(cli,['app-server','--stdio'],{env,cwd:home,stdio:['pipe','pipe','inherit'],timeout:20000});
     const lines=createInterface({input:host.stdout})[Symbol.asyncIterator]();

@@ -1,14 +1,28 @@
 # Jupyter Viewer for Codex
 
-Read, edit and run Jupyter notebooks in the Codex desktop file panel. Open an `.ipynb` from the project tree to see Markdown attachments, equations, code, tables and saved images alongside your conversation. This independent community plugin leaves the desktop application unchanged.
+**English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md)
 
-**macOS · v0.3.1 · Apache-2.0** · [中文说明](#中文说明) · [Example notebook](tests/运行验收.ipynb)
+Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equations, edit cells beside your conversation, and run trusted Python locally. This community plugin leaves the desktop application unchanged.
 
-## Install
+![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
-You need a Codex desktop build that supports MCP App file entrypoints and a Node.js 22+ runtime. The launcher checks Homebrew, the desktop app's bundled runtime and PATH. Python is optional for preview and editing. The repository includes the built plugin, so installation does not require npm, a Jupyter server or a browser extension.
+**Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. Both screenshots show the built viewer inside a simulated host using synthetic data.
 
-With a compatible Codex CLI on PATH, run these commands in Terminal.
+## What you need
+
+| Task | Requirements |
+| --- | --- |
+| Preview | A Codex desktop build with MCP App file entrypoints and Node.js 22+. The built viewer is included. |
+| Edit and save | A writable, versioned resource supplied by the host. Save manually before closing. |
+| Execute Python | A trusted local Python with `jupyter_client`, `ipykernel` and the packages used by your notebook. |
+
+No browser extension, separate Jupyter server or npm install is required for normal use. The current user interface is in Chinese. macOS is the desktop platform tested so far. Windows has an experimental local setup. Linux desktop behavior is unverified.
+
+## Install v0.4.0
+
+### macOS
+
+With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
 codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref main
@@ -16,62 +30,75 @@ codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
-Alternatively, download and extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/main.zip) into a permanent folder. Keep the hidden files. From the extracted repository root, use `codex plugin marketplace add "$PWD"` in place of the first command. The desktop build tested on macOS also ships a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Use its full path in place of `codex` if necessary.
+The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-Open an `.ipynb`. If the built-in preview appears, use the upper-right download or **Open** menu, then choose **Jupyter Viewer** under the in-app viewers. The host may offer to remember your choice. If the old panel is still cached, save pending edits and reopen the file or restart the desktop app.
+For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/main.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
 
-## Try it
+### Windows · experimental
 
-- Double-click a cell to edit. Press Esc to preview, then ⌘S to save. Saving requires host write permission and a file version. Conflicting edits block overwrites. Save before closing a tab.
-- Use the folder icon to toggle the project tree. It lists names under the nearest Git root or the notebook's folder. Hidden names can appear. The host handles opening other files.
-- To run code, configure Python below. Open the [demo](tests/运行验收.ipynb), click **全部运行** (Run All), review the interpreter and working directory and confirm. Expect two progress lines, the number **42** and a table.
-- Click ▶ for a single cell or press Shift+Enter to advance. Run All asks every time and stops on errors. The square interrupts, the circular arrow restarts and the power button closes the kernel. Finished outputs stay in memory until you save.
+Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/main.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
-## Optional Python setup
+```powershell
+$market = Join-Path $HOME "codex-notebooks-0.4.0"
+node .\scripts\prepare-local.mjs "$market"
+codex plugin marketplace add "$market"
+codex plugin add codex-jupyter-viewer@mrlqq-notebooks
+codex plugin list --marketplace mrlqq-notebooks --json
+```
 
-**Only run code you trust.** Execution uses your local user permissions, including file and network access. Each tab has its own kernel. This separates variables but provides no security sandbox. The working directory is the notebook's physical parent folder. Opening a notebook never executes its cells.
+Use a **new** directory and keep it in place. If Node moves, generate a fresh directory and update the local marketplace registration. The direct Git install above uses /bin/sh and is unsuitable for native Windows.
 
-Use an existing interpreter with `jupyter_client` and `ipykernel` installed. Put one absolute path per line in `~/.codex-jupyter-viewer/python-paths`. The plugin also checks the virtual environment below and global pyenv versions from `~/.pyenv/version`. It ignores interpreter commands embedded in notebooks. A candidate must be executable. Missing Python packages surface on startup.
+### Open a notebook
 
-To create a dedicated environment instead, run these commands once.
+If you see the built-in preview, choose **Jupyter Viewer** in the upper-right download or **Open** menu, under the in-app viewers. The host controls whether the selection is remembered. Save pending edits and reopen the tab or restart the host if an older panel remains cached.
+
+- Double-click text or code to edit. Press Esc to preview and ⌘S or Ctrl+S to save. If another program changed the file, copy your edits before reloading. A conflict blocks the overwrite.
+- Toggle the folder icon to search the nearest Git project or the notebook folder. Hidden names may appear. The host opens other files.
+- To return to the original viewer, choose **Built-in** (内置) in the same menu.
+
+## Run Python locally
+
+**Only run trusted code.** Your code has your local file and network permissions. Tabs have separate variables, but kernels are not sandboxes. The working directory is the notebook’s physical parent folder. Opening a file does not execute any cells.
+
+To create a dedicated environment, choose the commands for your system.
+
+**macOS**
 
 ```sh
 python3 -m venv "$HOME/.codex-jupyter-viewer/venv"
 "$HOME/.codex-jupyter-viewer/venv/bin/python" -m pip install jupyter_client ipykernel
 ```
 
-Install libraries imported by your notebook in that same environment. Shell startup files and credentials are not automatically inherited. The plugin uses a local stdio MCP service and starts Python on demand.
+**Windows PowerShell**
 
-## Limits
+```powershell
+py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
+& "$HOME\.codex-jupyter-viewer\venv\Scripts\python.exe" -m pip install jupyter_client ipykernel
+```
 
-- Tested on macOS. The current launcher uses `/bin/sh`. Native Windows is unsupported and Linux is unverified. The interface is in Chinese.
-- Supports nbformat 4 and Python execution. No interactive stdin, JavaScript widgets or automatic remote image fetching. HTML tables are rebuilt as text cells without scripts, styling or event handlers.
-- A cell times out after 120 seconds and idle kernels expire after about 15 minutes. Each run captures up to 256 output messages and roughly 2 MiB of serialized output. Closing the panel requests cleanup when the host sends a teardown event.
-- Installing a local marketplace does not publish the plugin to the official directory. This project is independent of OpenAI and Project Jupyter.
+Already have Python? List absolute executable paths, one per line, in `~/.codex-jupyter-viewer/python-paths` (UTF-8). These come first, followed by the dedicated environment, global pyenv selections, active venv or Conda paths passed by the host, Conda’s environment list and uv-managed CPython directories. The viewer never searches the project for executables. To use a trusted project virtual environment, add its full Python path yourself. Discovery checks file availability only. If startup fails, check packages in the selected interpreter.
 
-## Develop
+Open [the execution demo](tests/运行验收.ipynb) and click **全部运行** (Run All). Verify the interpreter and folder, then confirm. Expect two progress lines, **42** and a table.
 
-Node.js 22+, npm and Google Chrome are needed for the browser tests. Set `CHROME_PATH` or `CODEX_CLI` to override the macOS defaults. Build in a separate checkout if your local marketplace points to this directory.
+![Dark theme showing the project tree and a real Python kernel returning 42 and a table](docs/run.png)
+
+Use ▶ for one cell or Shift+Enter to advance. Subsequent single cells reuse the session. Run All asks each time and stops on error. The square interrupts, the circular arrow restarts and the power button closes the kernel. Save to persist outputs.
+
+## Limits and development
+
+- nbformat 4, Python execution, static outputs. No interactive stdin, JavaScript widgets or remote image fetching. HTML tables are rebuilt from text.
+- One cell can run for 120 seconds and produce up to 256 messages and roughly 2 MiB of serialized output. Idle kernels expire after about 15 minutes. Panel cleanup depends on host teardown notifications.
+- For development use Node.js 22+, npm and Chrome. Set `CHROME_PATH` or `CODEX_CLI` to override macOS defaults. Build in a separate checkout if your active marketplace uses this folder.
 
 ```sh
 npm ci --ignore-scripts
 npm test
-# Optional integration tests with a configured local Python environment
+# Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
+# Regenerate both README images
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png node --test tests/viewer.test.mjs
 ```
 
-The tests generate the image-heavy notebook locally. The desktop discovery test creates a temporary Codex profile. The optional timeout test takes about two minutes. Release builds include the JavaScript bundles, the kernel helper and third-party notices in `plugin/dist/`.
+The suite uses synthetic files and a temporary Codex profile. The real timeout case takes about two minutes. See [the checks](.github/workflows/check.yml) for the portable subset.
 
-## 中文说明
-
-这是一个独立的 Codex 桌面插件，支持预览和编辑 Notebook、项目文件树、手动保存及本机 Python 执行。已在 macOS 上验证。当前版本不支持原生 Windows，Linux 尚未验证。
-
-1. 按 [Install](#install) 添加插件市场并安装。需要支持文件入口的 Codex 桌面端和 Node.js 22+。启动器会查找桌面应用内置的 Node。预览和编辑无需 Python、JupyterLab 或浏览器扩展。
-2. 从文件树点击 Notebook。若仍是内置预览，在右上角下载箭头或「打开」菜单中选择 Jupyter Viewer。双击单元格编辑，按 Esc 返回预览，按 ⌘S 保存。关闭标签前请确认已保存。
-3. 如需运行代码，按 [Python 环境说明](#optional-python-setup) 创建专用虚拟环境，或将已有解释器的绝对路径写入 `~/.codex-jupyter-viewer/python-paths`，每行一个。解释器需安装 `jupyter_client` 和 `ipykernel`。
-4. 打开[运行验收](tests/运行验收.ipynb)，点「全部运行」。确认环境后会看到两条进度、数字 42 和表格。Shift+Enter 运行并移至下一格。运行结果需手动保存。
-5. **仅运行可信代码。** 代码可读写本机文件和访问网络。各标签变量独立，内核不提供操作系统级隔离。单格执行上限为 120 秒，内核空闲约 15 分钟后回收。
-
-## License
-
-Original project code is licensed under [Apache-2.0](LICENSE). See [NOTICE.md](NOTICE.md) for reference projects and [third-party notices](plugin/dist/THIRD_PARTY_NOTICES.txt) for bundled dependency licenses.
+Independent of OpenAI and Project Jupyter. Original code is licensed under [Apache-2.0](LICENSE). See [acknowledgements](NOTICE.md) and [bundled licenses](plugin/dist/THIRD_PARTY_NOTICES.txt).

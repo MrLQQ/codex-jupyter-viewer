@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, realpath, mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+
+test('local marketplace runs without sh and discovers only configured or managed environments',async t=>{
+  const home=await realpath(await mkdtemp(join(tmpdir(),'本地 viewer-')));
+  const target=join(home,'Local marketplace');
+  const client=new Client({name:'portable',version:'1'});
+  t.after(async()=>{await client.close();await rm(home,{recursive:true,force:true});});
+  const prepare=()=>execFileSync(process.execPath,['scripts/prepare-local.mjs',target],{stdio:'pipe'});
+  prepare();
+  assert.throws(prepare,/EEXIST/);
+  const config=JSON.parse(await readFile(join(target,'plugin/.mcp.json'),'utf8')).mcpServers['codex-jupyter-viewer'];
+  assert.equal(config.command,process.execPath);
+  const fixture=async (name,content='')=>{
+    await mkdir(dirname(name),{recursive:true});
+    await writeFile(name,content,{mode:0o755});
+    return name;
+  };
+  const win=process.platform==='win32';
+  const venv=win?'Scripts/python.exe':'bin/python';
+  const python=win?'python.exe':'bin/python';
+  const project=join(home,'project');
+  await mkdir(join(project,'.git'),{recursive:true});
+  const path=await fixture(join(project,'数据','run.ipynb'),'{}');
+  await fixture(join(project,'.venv',venv));
+  const env={HOME:home,USERPROFILE:home,VIRTUAL_ENV:'',CONDA_PREFIX:'',UV_PYTHON_INSTALL_DIR:join(home,'uv')};
+  await client.connect(new StdioClientTransport({...config,cwd:join(target,'plugin'),env}));
+  const call=name=>client.callTool({name,arguments:{},_meta:{'openai/resource':{path}}});
+  const tree=(await call('list_project_files')).structuredContent;
+  assert.equal(tree.active,'数据/run.ipynb');
+  assert.ok(tree.entries.some(e=>e.path===tree.active));
+  assert.equal((await call('prepare_kernel')).isError,true);
+  const custom=await fixture(join(home,'my python',python));
+  await fixture(join(home,'.codex-jupyter-viewer/python-paths'),custom+'\r\n'+custom+'\r\n./relative');
+  const dedicated=await fixture(join(home,'.codex-jupyter-viewer/venv',venv));
+  const conda=join(home,'conda env');
+  await fixture(join(home,'.conda/environments.txt'),conda+'\n');
+  const c=await fixture(join(conda,python));
+  const uv=await fixture(join(home,'uv','cpython-3.12.1-test',python));
+  const {choices}=(await call('prepare_kernel')).structuredContent;
+  assert.deepEqual(choices,[custom,dedicated,c,uv]);
+});

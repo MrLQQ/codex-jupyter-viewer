@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 from jupyter_client import AsyncKernelManager
@@ -15,7 +16,7 @@ class LocalPython(KernelSpecManager):
     def get_kernel_spec(self, kernel_name):
         # Ignore notebook metadata, shell PATH and third-party kernelspec commands.
         return KernelSpec(language="python", display_name="Python",
-                          argv=[sys.executable, "-I", "-m", "ipykernel_launcher",
+                          argv=[sys.executable, "-I", "-X", "utf8", "-m", "ipykernel_launcher",
                                 "-f", "{connection_file}"])
 
 
@@ -85,8 +86,20 @@ async def serve(root):
     manager = AsyncKernelManager(kernel_spec_manager=LocalPython(),
                                  connection_file=str(root / "kernel.json"))
     reader = asyncio.StreamReader(limit=4 * 1024 * 1024)
-    await asyncio.get_running_loop().connect_read_pipe(
-        lambda: asyncio.StreamReaderProtocol(reader), sys.stdin.buffer)
+    loop = asyncio.get_running_loop()
+
+    # Windows process pipes cannot always be registered with connect_read_pipe.
+    # Use unbuffered reads so a timeout can exit without waiting for another line.
+    def read_commands():
+        try:
+            while data := os.read(0, 65536):
+                loop.call_soon_threadsafe(reader.feed_data, data)
+        except OSError:
+            pass
+        if not loop.is_closed():
+            loop.call_soon_threadsafe(reader.feed_eof)
+
+    threading.Thread(target=read_commands, daemon=True).start()
     client = job = interrupt = incoming = None
     started = asyncio.Event()
 
