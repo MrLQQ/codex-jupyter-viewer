@@ -8,9 +8,9 @@
 
 ## 0.5 · Editing / 编辑体验
 
-- Localize the UI in English and Chinese, including runtime warnings and accessible labels. Test Jupyter keyboard commands in both edit and command modes.
-- Prototype opt-in draft recovery with conflict checks. Keep manual saves as the default. Profile notebooks with many images before changing rendering.
-- 为工具栏、运行提示和辅助功能补齐中英文。区分命令与编辑模式的快捷键。先验证草稿恢复及外部冲突，再考虑可选自动保存。用图文长文档测量性能。
+- **Beta 1** · English and Chinese UI, keyboard navigation and cell commands. / 中英文界面、键盘导航与单元格操作。
+- **Beta 2** · Optional local drafts and autosave, conflict detection and long-notebook profiling. Manual saves remain the default. / 可选本机草稿与自动保存、外部冲突检测、长文档性能测试，默认手动保存。
+- **Desktop verification** · Check that host path access, save permissions, draft recovery after reopening, shortcuts and theme changes work in the desktop panel. / 发布稳定版前在桌面端复核宿主路径与保存权限、关闭重开后的草稿恢复、快捷键和主题切换。
 
 ## 1.0 · Distribution / 稳定发布
 

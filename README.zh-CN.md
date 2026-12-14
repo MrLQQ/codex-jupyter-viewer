@@ -6,23 +6,38 @@
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
-**不装 Python 也能试。** 在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)。内核未启动时，应该能看到柱状图、计算公式和已保存的周六占比 22.6%。点击图表可以放大。两张演示图都由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
+**不装 Python 也能试。** 在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)。内核未启动时，应该能看到柱状图、计算公式和已保存的周六占比 22.6%。点击图表可以放大。演示图都由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
 
 ## 需要安装什么
 
 | 用途 | 前提 |
 | --- | --- |
 | 预览 | 支持 MCP App 文件入口的 Codex 桌面端和 Node.js 22+。仓库已包含构建产物。 |
-| 编辑并保存 | 宿主提供写入权限和文件版本。关闭前请手动保存。 |
+| 编辑并保存 | 宿主提供写入权限和文件版本。默认手动保存。 |
 | 执行 Python | 本地可信的 Python 环境，装有 `jupyter_client`、`ipykernel` 以及代码使用的依赖。 |
 
 日常使用无需浏览器扩展，无需手动启动 Jupyter 服务或执行 npm 安装。插件默认跟随宿主语言。点击工具栏中的 EN 或「中文」即可切换，未保存内容会保留。若宿主禁止存储，语言选择只在本次会话有效。已有 macOS 桌面使用验证，Windows 提供实验性安装方式，Linux 桌面尚未验证。
+
+## 草稿恢复和自动保存
+
+在可写 Notebook 中，点击保存图标旁的「保存选项」。下面两个开关每次打开文件时都默认关闭，可以独立启用。
+
+| 选项 | 工作方式 |
+| --- | --- |
+| 保留本机草稿 | 停止修改 750 毫秒后，插件单独保存一份草稿。关闭标签前请等到出现「已保留本机草稿」。原文件要等保存后才会更新。 |
+| 自动保存原文件 | 停止修改 2 秒后，通过宿主写入原文件，包括运行输出。弹窗打开时暂缓，写入失败或发生冲突后自动关闭。 |
+
+恢复时重新打开同一文件，进入「保存选项」，选择草稿并查看 JSON。点击「恢复到编辑器」后，自动保存会关闭。请核对修改，再手动保存。如果加载的文件版本或内容与草稿基准不符，只能查看或复制，不能直接恢复。有未保存的编辑时，请先处理这些修改。
+
+![使用合成数据在真实插件中展示草稿恢复选项](docs/saving.png)
+
+草稿以**明文**写入 `~/.codex-jupyter-viewer/drafts`，包括代码、附件和输出。敏感文件请勿开启。单份草稿连同封装信息最多 8 MiB。草稿按文件真实路径区分，每个标签页保留独立副本。保存成功或放弃修改会清理当前标签对应的草稿。关闭开关会保留已有副本，如需删除，请点击「删除草稿」并确认。移动或重命名原文件后，原路径下的草稿不会自动关联。若宿主未提供路径、无法进行安全哈希计算或存储不可用，仍可手动保存。
 
 ## 快捷键
 
 选中单元格，按 Esc 退出编辑。在命令模式下用 J/K 或 ↓/↑ 移动，Enter 编辑，A/B 在上方或下方插入代码格，M/Y 转为 Markdown 或代码。Ctrl+Enter 原地运行，Shift+Enter 运行并前进。首次启动内核仍需要确认。
 
-## 安装 v0.5.0-beta.1
+## 安装 v0.5.0-beta.2
 
 当前分支为预览版。稳定版请使用 [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main)。
 
@@ -45,7 +60,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.5.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.5.0-beta.1"
+$market = Join-Path $HOME "codex-notebooks-0.5.0-beta.2"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -88,7 +103,7 @@ py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
 
 ![深色模式下的项目文件树和真实 Python 内核运行结果，包含数字 42 和表格](docs/run.png)
 
-点击 ▶ 运行单格，或按 Shift+Enter 运行并前进。后续单格会复用当前会话。「全部运行」每次都会确认，遇错停止。方形按钮中断执行，圆箭头重启内核，电源按钮关闭内核。运行后需手动保存才能写入输出。
+点击 ▶ 运行单格，或按 Shift+Enter 运行并前进。后续单格会复用当前会话。「全部运行」每次都会确认，遇错停止。方形按钮中断执行，圆箭头重启内核，电源按钮关闭内核。默认需要手动保存运行输出。
 
 ## 限制与开发
 
@@ -101,8 +116,11 @@ npm ci --ignore-scripts
 npm test
 # macOS 完整集成测试。请确认候选列表中第一项 Python 可信且依赖齐全
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
-# 重新生成两张 README 截图
+# 重新生成 README 截图
 VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png node --test tests/viewer.test.mjs
+SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
+# 对 500 个合成单元格和 249 张图表做三轮测量
+node scripts/profile.mjs
 ```
 
 测试使用合成文件与临时 Codex 配置。真实超时测试约需两分钟。跨平台测试范围见[工作流](.github/workflows/check.yml)。

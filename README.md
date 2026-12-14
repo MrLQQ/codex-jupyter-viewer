@@ -6,23 +6,38 @@ Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equat
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
-**Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. Both screenshots show the built viewer inside a simulated host using synthetic data.
+**Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
 
 ## What you need
 
 | Task | Requirements |
 | --- | --- |
 | Preview | A Codex desktop build with MCP App file entrypoints and Node.js 22+. The built viewer is included. |
-| Edit and save | A writable, versioned resource supplied by the host. Save manually before closing. |
+| Edit and save | A writable, versioned resource supplied by the host. Manual save is the default. |
 | Execute Python | A trusted local Python with `jupyter_client`, `ipykernel` and the packages used by your notebook. |
 
 No browser extension, separate Jupyter server or npm install is required for normal use. The viewer follows the host language. Use **EN** or **中文** in the toolbar to switch without losing edits. If the host blocks storage, the choice lasts for this session. macOS is the desktop platform tested so far. Windows has an experimental local setup. Linux desktop behavior is unverified.
+
+## Drafts and autosave
+
+Open **Save options** beside the save icon in a writable notebook. Both switches start off for each tab. You can enable either one independently.
+
+| Option | What happens |
+| --- | --- |
+| Keep local drafts | After 750 ms without changes the plugin stores a separate snapshot. Wait for **Draft stored locally** before closing. The original stays unchanged until saved. |
+| Autosave this notebook | After 2 seconds without changes the plugin writes the notebook, including outputs, through the host. It pauses while dialogs are open and turns off after a write failure or conflict. |
+
+To recover, reopen the same file, choose **Save options**, select a draft and review the JSON. **Restore to editor** leaves the original untouched and switches off autosave. Check your edits, then save manually. If the loaded version or content differs from the draft’s base, you can view or copy the draft but cannot apply it. Resolve any unsaved edits first.
+
+![Recovery controls in the actual viewer using synthetic data](docs/saving.png)
+
+Drafts are **plaintext copies**, including code, attachments and outputs, under `~/.codex-jupyter-viewer/drafts`. Avoid enabling them for sensitive notebooks. The limit is 8 MiB per serialized draft including its envelope. Each tab keeps its own snapshot, keyed to the canonical local file path. Saving or discarding clears that tab’s active draft. Disabling the option leaves the existing copy available. Use **Delete draft** and confirm to remove it. Renaming or moving a file changes its lookup path. If host path access, secure hashing or storage is unavailable, use manual save.
 
 ## Keyboard shortcuts
 
 Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
 
-## Install v0.5.0-beta.1
+## Install v0.5.0-beta.2
 
 This branch is a preview. For the stable plugin use [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main).
 
@@ -45,7 +60,7 @@ For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jup
 Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.5.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.5.0-beta.1"
+$market = Join-Path $HOME "codex-notebooks-0.5.0-beta.2"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -101,8 +116,11 @@ npm ci --ignore-scripts
 npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
-# Regenerate both README images
+# Regenerate the README images
 VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png node --test tests/viewer.test.mjs
+SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
+# Three runs with 500 synthetic cells and 249 charts
+node scripts/profile.mjs
 ```
 
 The suite uses synthetic files and a temporary Codex profile. The real timeout case takes about two minutes. See [the checks](.github/workflows/check.yml) for the portable subset.
