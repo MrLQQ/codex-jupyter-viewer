@@ -1,0 +1,220 @@
+import { useEffect, useRef, useState } from 'react';
+import type { App } from '@modelcontextprotocol/ext-apps';
+import { Power, ChevronsRight, Square, RotateCw } from 'lucide-react';
+import { lines, type Cell } from './notebook';
+import type { useNotebook } from './workbench';
+
+type Setup={session:string; choices:string[]; cwd:string};
+type Active={session:string; python:string};
+type Request={cells:Cell[]; all?:boolean; advance?:boolean; restart?:boolean};
+type Pending=Request & {setup?:Setup};
+export type Result=Pick<Cell,'execution_count'|'outputs'>;
+type Reply=Result & {done:boolean;revision?:number;failed?:boolean};
+
+async function call<T>(app:App,name:string,args:Record<string,unknown>) {
+  const r=await app.callServerTool({name,arguments:args});
+  if (r.isError || !r.structuredContent) {
+    const text=r.content.find(item=>item.type==='text');
+    throw Error(text?.text || '无法连接内核服务。');
+  }
+  return r.structuredContent as T;
+}
+
+// Parse in an inert template, then rebuild only rows, headers and text. Never attach input nodes.
+export function staticTable(html:string) {
+  if (!/<table[\s>]/i.test(html)) return;
+  const template=document.createElement('template');
+  template.innerHTML=html;
+  const source=template.content.querySelector('table');
+  if (!source?.rows?.length || source.rows.length>2000) return;
+  const table=document.createElement('table');
+  let count=0;
+  for (const row of Array.from(source.rows)) {
+    const tr=table.insertRow();
+    for (const cell of Array.from(row.cells)) {
+      if (++count>10000) return;
+      const td=document.createElement(cell.tagName==='TH'?'th':'td');
+      td.textContent=cell.textContent;
+      tr.append(td);
+    }
+  }
+  return table.outerHTML;
+}
+
+function outputs(reply:Reply) {
+  const items:NonNullable<Cell['outputs']>=[];
+  for (const out of reply.outputs??[]) {
+    if (out.data?.['text/html']!==undefined) {
+      const table=staticTable(lines(out.data['text/html']));
+      if (table) out.data['text/html']=table;
+      else delete out.data['text/html'];
+      if (!Object.keys(out.data).length) out.data['text/plain']='已忽略非表格 HTML 输出。';
+    }
+    const prev=items.at(-1);
+    if (out.output_type==='stream' && prev?.output_type==='stream' && prev.name===out.name)
+      prev.text=lines(prev.text)+lines(out.text);
+    else items.push(out);
+  }
+  return items;
+}
+
+const runnable=(cell:Cell)=>cell.cell_type==='code' && !!lines(cell.source).trim();
+
+export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
+  const current=useRef<Active|null>(null);
+  const [interpreter,setInterpreter]=useState('');
+  const [running,setRunning]=useState<Cell|null>(null);
+  const [partial,setPartial]=useState<Cell['outputs']>();
+  const [phase,setPhase]=useState('');
+  const [pending,setPending]=useState<Pending>();
+  const [error,setError]=useState('');
+  const dialog=useRef<HTMLDialogElement>(null);
+  const version=useRef(0);
+  const locked=useRef(false);
+  const stopping=useRef(false);
+  const latest=useRef(book);
+  latest.current=book;
+
+  function release() {
+    version.current++;
+    const active=current.current;
+    current.current=null;
+    locked.current=false;
+    if (active) return call(app,'close_kernel',{session:active.session}).catch(()=>{});
+  }
+  useEffect(()=>{
+    app.onteardown=async()=>{await release();return {};};
+    return ()=>{app.onteardown=undefined;void release();};
+  },[app]);
+  useEffect(()=>{if (pending) dialog.current?.showModal();},[pending]);
+
+  function finish() {
+    locked.current=false;stopping.current=false;
+    setPending(undefined);setPhase('');setRunning(null);setPartial(undefined);
+  }
+  function reset(message='') {
+    void release();finish();setInterpreter('');setError(message);
+  }
+  useEffect(()=>{
+    if (!interpreter || phase) return;
+    const timer=setTimeout(()=>reset('内核因空闲已关闭。'),15*60_000);
+    return ()=>clearTimeout(timer);
+  },[interpreter,phase]);
+
+  async function start(request:Request) {
+    if (locked.current || (!request.cells.length&&!request.restart)) return;
+    locked.current=true;
+    book.finish();setPhase('准备中…');setError('');
+    const ticket=version.current;
+    try {
+      if (!current.current) {
+        const setup=await call<Setup>(app,'prepare_kernel',{});
+        if (version.current!==ticket) {
+          void call(app,'close_kernel',{session:setup.session}).catch(()=>{});
+          return;
+        }
+        current.current={session:setup.session,python:setup.choices[0]};
+        setPending({...request,setup});
+      } else if (request.all || request.restart) setPending(request);
+      else await execute(request);
+    } catch (e) {
+      if (ticket===version.current) reset(e instanceof Error?e.message:'无法准备 Python 环境。');
+    }
+  }
+
+  async function execute({cells,all,advance,restart}:Request) {
+    const ticket=version.current;
+    const active=current.current!;
+    const {session}=active;
+    setInterpreter(active.python);setPending(undefined);
+    try {
+      for (let i=0;i<(restart?1:cells.length);i++) {
+        const cell=cells[i];
+        if (!restart && !latest.current.cells.includes(cell)) {
+          setError('待运行单元格已更改或删除，已停止队列。');break;
+        }
+        setPhase(restart?'重启中…':all?'运行中 '+(i+1)+'/'+cells.length:'运行中…');
+        setRunning(cell??null);setPartial([]);
+        const {job}=restart ? await call<{job:string}>(app,'restart_kernel',{session})
+          : await call<{job:string}>(app,'run_cell',{...active,code:lines(cell.source)});
+        let revision=0,interrupted=false;
+        let reply:Reply;
+        do {
+          if (ticket!==version.current) return;
+          if (stopping.current && !interrupted) {
+            interrupted=true;
+            await call(app,'interrupt_kernel',{session,job});
+          }
+          reply=await call<Reply>(app,'kernel_result',{session,job,revision});
+          if (ticket!==version.current) return;
+          if (reply.done) break;
+          if (reply.revision!==undefined) {
+            revision=reply.revision;setPartial(outputs(reply));
+          }
+          await new Promise(resolve=>setTimeout(resolve,200));
+        } while (true);
+        if (restart) break;
+        const unchanged=latest.current.cells.includes(cell);
+        latest.current.applyResult(cell,{outputs:outputs(reply),execution_count:reply.execution_count});
+        if (stopping.current || !unchanged) break;
+        if (advance) latest.current.advance(cell);
+        if (reply.failed) {
+          if (all) setError('第 '+(i+1)+' 个代码格执行失败，已停止队列。');
+          break;
+        }
+      }
+      finish();
+    } catch (e) {
+      if (ticket===version.current) reset(e instanceof Error?e.message:'内核运行失败。');
+    }
+  }
+
+  const run=(cell:Cell,advance=false)=>start({cells:[cell],advance});
+  useEffect(()=>{
+    function shortcut(e:KeyboardEvent) {
+      if (e.key!=='Enter' || !e.shiftKey || e.metaKey || e.altKey || e.ctrlKey ||
+          e.isComposing || document.querySelector('dialog[open]') ||
+          (e.target as HTMLElement).closest?.('input,select,textarea,button,.sidebar')) return;
+      const cell=book.cells[book.selected];
+      if (!cell) return;
+      e.preventDefault();e.stopPropagation();
+      if (e.repeat || locked.current) return;
+      if (runnable(cell)) void run(cell,true);
+      else {book.finish();book.advance(cell);}
+    }
+    window.addEventListener('keydown',shortcut,true);
+    return ()=>window.removeEventListener('keydown',shortcut,true);
+  });
+
+  const controls=<>
+    <button disabled={!!phase||!book.cells.some(runnable)} onClick={()=>void start({cells:book.cells.filter(runnable),all:true})}><ChevronsRight/>全部运行</button>
+    <button disabled={!running||stopping.current} aria-label="停止" title="中断当前格并停止队列"
+      onClick={()=>{stopping.current=true;setPhase('正在中断…');}}><Square/></button>
+    <button disabled={!interpreter||!!phase} aria-label="重启内核" title="重启内核"
+      onClick={()=>void start({cells:[],restart:true})}><RotateCw/></button>
+  </>;
+  const status=<>
+    <span className={'dot'+(interpreter?' online':'')}/>
+    <span title={interpreter}>{pending?'等待确认':phase||(interpreter?'Python 空闲':'内核未启动')}</span>
+    {interpreter && <button aria-label="关闭内核" title="关闭内核，结束运行并清空变量" onClick={()=>reset()}><Power/></button>}
+  </>;
+  const cancel=()=>pending?.setup?reset():finish();
+  const prompt=<>
+    {error && <div role="alert" className="feedback"><span>{error}</span><button onClick={()=>setError('')}>知道了</button></div>}
+    {pending && <dialog ref={dialog} className="confirm kernel" aria-label="运行本机 Python" onCancel={cancel}>
+      <strong>{pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？'}</strong>
+      {!pending.restart && <p>代码可使用你的本机权限读写文件、访问网络。请只运行可信代码。同一标签内的后续单格运行会复用此内核。</p>}
+      {pending.setup && <>
+        <label>Python 解释器<select defaultValue={pending.setup.choices[0]} onChange={e=>{
+          if (current.current) current.current.python=e.target.value;
+        }}>{pending.setup.choices.map(p=><option key={p}>{p}</option>)}</select></label>
+        <p>工作目录<br/><code>{pending.setup.cwd}</code></p>
+        <p>空闲 15 分钟后回收，变量会清空。单格最长运行 120 秒。</p>
+      </>}
+      {pending.all && <p>使用当前页面的代码，包括未保存的修改。遇到错误即停止。</p>}
+      <button autoFocus onClick={cancel}>取消</button>
+      <button onClick={()=>void execute(pending)}>{pending.restart?'确认重启':'确认运行'}</button>
+    </dialog>}
+  </>;
+  return {run,running,busy:!!phase,partial,status,controls,prompt};
+}

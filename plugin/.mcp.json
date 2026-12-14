@@ -1,0 +1,8 @@
+{
+  "mcpServers":{
+    "codex-jupyter-viewer":{
+      "type":"stdio","command":"/bin/sh",
+      "args":["./bin/launch.sh"],"cwd":"."
+    }
+  }
+}

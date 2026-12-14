@@ -1,0 +1,13 @@
+{
+  "name":"codex-jupyter-viewer",
+  "version":"0.3.1",
+  "description":"View, edit and save notebooks in Codex. Run trusted Python cells locally on request.",
+  "mcpServers":"./.mcp.json",
+  "requires_local_executor":true,
+  "interface":{
+    "displayName":"Jupyter Viewer",
+    "shortDescription":"在 Codex 文件面板中阅读、编辑、保存和运行 .ipynb",
+    "longDescription":"本机预览和编辑 Jupyter Notebook，手动保存时检测文件冲突。支持内嵌图片、数学公式、代码和已保存的静态输出。仅在你主动运行并确认后启动本机 Python 内核，代码具有本机用户权限。",
+    "category":"Productivity"
+  }
+}

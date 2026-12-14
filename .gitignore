@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+test-results/
+
+.env
+.env.*
+*.pem
+*.key
+.venv/
+__pycache__/
+.ipynb_checkpoints/

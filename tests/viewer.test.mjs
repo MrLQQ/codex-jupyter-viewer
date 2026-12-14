@@ -1,0 +1,491 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { tmpdir } from 'node:os';
+import { join,resolve } from 'node:path';
+import { mkdir, mkdtemp, writeFile, realpath, rm, symlink, readFile } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+
+const chrome=process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+test('bundled viewer inside a simulated MCP host',async t=>{
+  const browser=await chromium.launch({executablePath:chrome,headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1050,height:850}});
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route(/^https?:/,route=>{errors.push('unexpected network access');return route.abort();});
+  const client=new Client({name:'viewer-test',version:'1'});
+  t.after(()=>client.close());
+  await client.connect(new StdioClientTransport({command:process.execPath,args:['plugin/dist/server.mjs']}));
+  const temp=await realpath(await mkdtemp(join(tmpdir(),'viewer-tree-')));
+  t.after(()=>rm(temp,{recursive:true,force:true}));
+  const project=join(temp,'项目');
+  for (const name of ['.git','课件','示例']) await mkdir(join(project,name),{recursive:true});
+  for (const name of ['课件/example.ipynb','示例/example.ipynb','示例/a.py','README.md','.env']) {
+    await writeFile(join(project,name),'unique-private-content');
+  }
+  await symlink(temp,join(project,'链接'));
+  await writeFile(join(temp,'outside.md'),'');
+  const fixturePath=join(project,'课件/example.ipynb');
+  // Synthetic notebook, including attachments. No external course files required.
+  const path=join(project,'课件/fixture.ipynb');
+  const pixel='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  const cells=Array.from({length:42},(_,i)=>{
+    if(i===2 || i>=34) return {cell_type:'code',metadata:{},source:['x = 1'],outputs:[],execution_count:null};
+    if(i<19) return {cell_type:'markdown',metadata:{},source:'![pixel](attachment:pixel.png)',attachments:{'pixel.png':{'image/png':pixel}}};
+    return {cell_type:'markdown',metadata:{},source:i===19?'|x|y|\n|-|-|\n|1|2|':'# Sample'};
+  });
+  await writeFile(path,JSON.stringify({nbformat:4,nbformat_minor:4,metadata:{},cells}));
+  const listFiles=(path,args)=>client.callTool({name:'list_project_files',arguments:args,_meta:{'openai/resource':{path}}});
+  const result=await listFiles(fixturePath,{expanded:['../','链接','示例','/']});
+  assert.equal(result.structuredContent.root,project);
+  assert.ok(!JSON.stringify(result).includes('unique-private-content'));
+  assert.ok(!JSON.stringify(result).includes('outside.md'));
+  const kernelPath=join(project,'课件/test-kernel.ipynb');
+  const events=[];
+  await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
+    if(name==='prepare_kernel' && file==='missing.ipynb')
+      return {isError:true,content:[{type:'text',text:'未找到支持的 Python 环境，仍可预览和编辑。'}]};
+    if(name!=='list_project_files' && file==='test-kernel.ipynb' && process.env.VIEWER_KERNEL_TESTS==='1'){
+      events.push(name);
+      return client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
+    }
+    assert.equal(name,'list_project_files');
+    if(file==='test-kernel.ipynb') return listFiles(kernelPath,args);
+    return listFiles(file==='fixture.ipynb'?resolve(path):fixturePath,args);
+  });
+  const copy=join(temp,'saved-copy.ipynb');
+  await page.exposeFunction('saveCopy',text=>writeFile(copy,text));
+  const html=await readFile('plugin/dist/viewer.html','utf8');
+  await page.evaluate(html=>{
+    window.writes=[];
+    const panel=document.createElement('iframe');
+    panel.style.cssText='border:0;position:fixed;inset:0;width:100%;height:100%';
+    panel.name='viewer';
+    window.addEventListener('message',async event=>{
+      if(event.source!==panel.contentWindow)return;
+      const {method,id,params}=event.data;
+      const reply=result=>panel.contentWindow.postMessage({jsonrpc:'2.0',id,result},'*');
+      if(method==='ui/initialize')reply({
+        protocolVersion:params.protocolVersion,hostInfo:{name:'Test host',version:'1.0'},
+        hostCapabilities:{serverTools:{},experimental:{'openai/resource':{},'openai/files':{}}},hostContext:{theme:'light'}
+      });
+      if(method==='ui/notifications/initialized')window.ready=true;
+      if(method==='tools/call')window.serverTool(params,window.file).then(reply);
+      if(method==='openai/files/open'){window.opened=params.path;reply({});}
+      if(method==='openai/resources/write'){
+        const meta=window.data._meta['openai/resource'];
+        window.writes.push(params.ifMatch);
+        if (params.uri!=='host-resource://sample'||params.ifMatch!==meta.etag) return reply({outcome:'conflict',etag:meta.etag});
+        if (window.mode==='too-large') return reply({outcome:'too-large',maxBytes:100});
+        if (window.mode==='delay') await new Promise(resolve=>window.resumeWrite=resolve);
+        await window.saveCopy(params.text);
+        window.data.text=params.text;
+        meta.etag='v'+(Number(meta.etag.slice(1))+1);
+        reply({outcome:'saved',etag:meta.etag});
+      }
+      if(method==='resources/read')reply({contents:[{uri:params.uri,...window.data}]});
+    });
+    window.send=(method,params)=>panel.contentWindow.postMessage({jsonrpc:'2.0',method,params},'*');
+    panel.srcdoc=html;document.body.append(panel);
+  },html);
+  await page.waitForFunction(()=>window.ready);
+  const view=page.frame({name:'viewer'});
+  const send=(data,name='example.ipynb')=>page.evaluate(({data,name})=>{
+    window.data=data;window.file=name;
+    window.send('ui/notifications/tool-input',{arguments:{file:{name,resourceUri:'host-resource://sample'}}});
+  },{data,name});
+  const load=cells=>send({text:JSON.stringify({nbformat:4,cells})});
+  await t.test('generated sample: 42 cells and 18 decoded images, collapse and zoom',
+    async()=>{
+    const text=await readFile(path,'utf8');
+    await send({text},'fixture.ipynb');
+    await view.waitForFunction(()=>document.images.length===18 && [...document.images].every(i=>i.naturalWidth>0));
+    assert.equal(await view.locator('section.markdown').count(),33);
+    assert.equal(await view.locator('section.code').count(),9);
+    assert.equal(await view.locator('table').count(),1);
+    assert.deepEqual(await view.locator('.actions button:enabled').allTextContents(),['全部运行']);
+    await view.locator('[aria-current][title$="fixture.ipynb"]').waitFor();
+    await page.evaluate(()=>window.send('ui/notifications/host-context-changed',{theme:'dark'}));
+    await view.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+    if (process.env.COURSE_SCREENSHOT) await page.screenshot({path:process.env.COURSE_SCREENSHOT});
+    await view.getByLabel('项目文件',{exact:true}).click();
+    await page.setViewportSize({width:360,height:780});
+    assert.equal(await view.evaluate(()=>document.body.scrollWidth<=window.innerWidth),true);
+    await page.setViewportSize({width:1050,height:850});
+    await view.locator('.photo').first().click();
+    await view.locator('dialog[open]').waitFor();
+    await page.keyboard.press('Escape');
+    await view.locator('dialog[open]').waitFor({state:'hidden'});
+    await view.locator('.fold').first().click();
+    await view.locator('section.folded').waitFor();
+    await view.locator('.fold').first().click();
+    await view.waitForFunction(()=>document.images.length===18);
+  });
+  await t.test('empty file, malformed JSON, missing attachments and unknown layout',async()=>{
+    for(const text of ['','{']) {
+      await send({text});
+      await view.getByText(/JSON 格式损坏/).waitFor();
+    }
+    await send({text:'{}'});await view.getByText(/nbformat 4/).waitFor();
+    await load([]);await view.getByText(/暂无单元格/).waitFor();
+    await load([{cell_type:'markdown',source:'![oops](attachment:bad.png)'}]);
+    await view.getByText(/图片不可用/).waitFor();
+  });
+  await t.test('blob, formulas, output, disabled HTML, host dark mode and narrow layout',async()=>{
+    const fixture={nbformat:4,cells:[
+      {cell_type:'markdown',source:['# 公式\n\n','$x^2$\n\n![blocked](https://invalid.local/px)\n\n<script>alert(1)</script>']},
+      {cell_type:'code',execution_count:1,source:'print("中文")',outputs:[
+        {output_type:'stream',text:'中文'},
+        {output_type:'display_data',data:{'image/png':'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}},
+        {output_type:'display_data',data:{'text/html':'<script>alert(2)</script>'}}]},
+      {cell_type:'code',source:'x'.repeat(60000)}]};
+    await send({blob:Buffer.from(JSON.stringify(fixture)).toString('base64')});
+    await view.locator('math').waitFor();
+    await view.locator('.output img').waitFor();
+    assert.equal(await view.locator('.output pre').first().textContent(),'中文');
+    assert.equal(await view.locator('.hljs-built_in').count(),1);
+    assert.equal(await view.locator('main script').count(),0);
+    await view.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{
+      writeText:async text=>{window.copied=text;}
+    }}));
+    await view.locator('.copy').first().click();
+    await view.getByLabel('已复制').waitFor();
+    assert.equal(await view.evaluate(()=>window.copied),'print("中文")');
+    await page.evaluate(()=>window.send('ui/notifications/host-context-changed',{theme:'dark'}));
+    await view.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
+    for(const width of [360,720,1400]) {
+      await page.setViewportSize({width,height:780});
+      assert.equal(await view.evaluate(()=>document.body.scrollWidth<=window.innerWidth),true);
+    }
+    if (process.env.UI_SCREENSHOT) await page.screenshot({path:process.env.UI_SCREENSHOT});
+  });
+  await t.test('project tree, search, keyboard, same-name files, native open and narrow mode',async()=>{
+    await load([]);
+    const toggle=view.getByLabel('项目文件',{exact:true});
+    const active=view.locator('[aria-current]');
+    await active.waitFor();
+    assert.equal(await active.getAttribute('title'),'课件/example.ipynb');
+    const resize=view.getByRole('separator');
+    await resize.press('ArrowLeft');
+    assert.equal((await view.locator('aside').boundingBox()).width,336);
+    await resize.dblclick();
+    assert.equal((await view.locator('aside').boundingBox()).width,320);
+    await view.getByTitle('课件',{exact:true}).click();
+    await active.waitFor({state:'hidden'});
+    await view.getByLabel('定位当前文件').click();
+    await active.waitFor();
+    const folder=view.getByTitle('示例',{exact:true});
+    await folder.press('ArrowRight');
+    await view.getByTitle('示例/a.py').click();
+    await page.waitForFunction(p=>window.opened===p,join(project,'示例/a.py'));
+    const input=view.getByLabel('筛选文件');
+    await input.fill('EXAMPLE');
+    await view.locator('.tree-list[aria-busy=false] small').first().waitFor();
+    assert.equal(await view.locator('.tree-list button').count(),2);
+    await view.getByTitle('示例/example.ipynb').click();
+    await page.waitForFunction(p=>window.opened===p,join(project,'示例/example.ipynb'));
+    assert.equal(await active.getAttribute('title'),'课件/example.ipynb');
+    await input.fill('outside.md');
+    await view.getByText('没有匹配的文件').waitFor();
+    await view.getByLabel('清空筛选').click();
+    await active.waitFor();
+    await toggle.click();
+    await page.setViewportSize({width:360,height:780});
+    await toggle.click();
+    await active.waitFor();
+    assert.equal(await view.evaluate(()=>document.body.scrollWidth<=window.innerWidth),true);
+    await input.press('Escape');
+    await active.waitFor({state:'hidden'});
+  });
+  await page.setViewportSize({width:1050,height:820});
+  const editable=(text,name='example.ipynb')=>send({text,_meta:{'openai/resource':{etag:'v1',writable:true}}},name);
+  const save=view.getByRole('button',{name:'保存',exact:true});
+  const source=view.locator('.cm-content');
+  const saved=()=>view.getByText('已保存',{exact:true}).waitFor();
+  const textInEditor=async text=>{
+    await source.waitFor();
+    await source.press('Meta+a');
+    await page.keyboard.insertText(text);
+    await view.getByText('未保存',{exact:true}).waitFor();
+  };
+  await t.test('manual save of sample copy preserves all unedited cells and attachments',
+    async()=>{
+    await page.setViewportSize({width:1050,height:820});
+    const raw=await readFile(path,'utf8');
+    const expected=JSON.parse(raw);
+    await editable(raw,'fixture.ipynb');
+    await saved();
+    await view.locator('section.code').first().locator('pre').dblclick();
+    await source.waitFor();
+    await source.press('Meta+Home');
+    await page.keyboard.insertText('print("MCP")');
+    await source.press('Enter');
+    const visibleLines=await source.locator('.cm-line').allTextContents();
+    assert.equal(visibleLines.join('\n'),'print("MCP")\n'+[expected.cells[2].source].flat().join(''));
+    await view.getByText('未保存',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.writes.length),0);
+    if (process.env.EDITOR_SCREENSHOT) await page.screenshot({path:process.env.EDITOR_SCREENSHOT});
+    await source.press('Meta+s');
+    await saved();
+    const after=JSON.parse(await readFile(copy,'utf8'));
+    const old=expected.cells[2].source;
+    const edited=after.cells[2].source;
+    assert.equal([edited].flat().join(''),'print("MCP")\n'+[old].flat().join(''));
+    assert.equal(Array.isArray(old),Array.isArray(edited));
+    after.cells[2].source=old;
+    assert.ok(JSON.stringify(after)===JSON.stringify(expected),'only the selected source should change');
+    assert.ok(await readFile(path,'utf8')===raw);
+    await source.press('Escape');
+    await view.locator('section.code').first().getByText('print',{exact:true}).waitFor();
+  });
+  const sample={nbformat:4,nbformat_minor:5,metadata:{custom:{value:'test'}},extra:true,cells:[
+    {id:'first',cell_type:'markdown',source:['# 标题'],metadata:{tags:['a']},attachments:{a:{'image/png':'AA=='}},custom:5},
+    {id:'second',cell_type:'code',source:'1',metadata:{},outputs:[{output_type:'stream',name:'stdout',text:'1'}],execution_count:2}
+  ]};
+  await t.test('edit Markdown, insert/move/convert/delete, undo/redo and serial saves',async()=>{
+    await editable(JSON.stringify(sample));
+    const title=view.getByRole('heading',{name:'标题',exact:true});
+    await title.dblclick();
+    await textInEditor('# 修改后');
+    await source.press('Escape');
+    await view.getByRole('heading',{name:'修改后'}).waitFor();
+    await view.getByLabel('单元格类型').selectOption('code');
+    await view.getByText(/丢失附件/).waitFor();
+    await view.getByRole('button',{name:'代码',exact:true}).click();
+    await textInEditor('print(42)');
+    await view.getByLabel('完成编辑').click();
+    await view.getByLabel('下移',{exact:true}).click();
+    await view.getByLabel('单元格类型').selectOption('raw');
+    await view.getByLabel('删除',{exact:true}).click();
+    await view.getByText('确认删除').click();
+    assert.equal(await view.locator('main section').count(),2);
+    await view.getByLabel('撤销').click();
+    assert.equal(await view.locator('section.raw').count(),1);
+    await view.getByLabel('重做').click();
+    await view.getByLabel('撤销').click();
+    await save.click();await saved();
+    const savedDoc=JSON.parse(await readFile(copy,'utf8'));
+    assert.deepEqual(savedDoc.cells[0],{...sample.cells[0],source:['# 修改后']});
+    assert.deepEqual(savedDoc.cells[1],sample.cells[1]);
+    assert.match(savedDoc.cells[2].id,/^[a-f0-9]{16}$/);
+    assert.deepEqual(savedDoc.cells[2],{cell_type:'raw',id:savedDoc.cells[2].id,source:['print(42)'],metadata:{}});
+    assert.deepEqual(savedDoc.metadata,sample.metadata);assert.equal(savedDoc.extra,true);
+    await view.locator('section.code pre').first().dblclick();
+    await textInEditor('2');
+    await view.getByLabel('单元格类型').selectOption('markdown');
+    await view.getByText(/丢失记录/).waitFor();
+    await save.click();await saved();
+    assert.deepEqual(JSON.parse(await readFile(copy,'utf8')).cells[1],{...sample.cells[1],source:'2'});
+    assert.deepEqual(await page.evaluate(()=>window.writes.slice(-2)),['v1','v2']);
+  });
+  await t.test('dirty navigation, failed save, concurrent typing, conflict and discard',async()=>{
+    await editable(JSON.stringify(sample));
+    await view.getByText('标题',{exact:true}).dblclick();
+    await textInEditor('draft');
+    await page.evaluate(()=>{window.opened=null;window.mode='too-large';});
+    await view.getByTitle('README.md').click();
+    await view.getByText(/先保存或放弃/).waitFor();
+    assert.equal(await page.evaluate(()=>window.opened),null);
+    await save.click();
+    await view.getByText(/超出宿主/).waitFor();
+    await page.evaluate(()=>window.mode='delay');
+    await save.click();await view.getByText('保存中…').waitFor();
+    await source.press('End');await page.keyboard.insertText(' 2');
+    await page.evaluate(()=>window.resumeWrite());
+    await view.getByText('未保存',{exact:true}).waitFor();
+    assert.deepEqual(JSON.parse(await readFile(copy,'utf8')).cells[0].source,['draft']);
+    await page.evaluate(()=>{
+      window.mode=null;
+      window.data._meta['openai/resource'].etag='external';
+      window.data.text=JSON.stringify({nbformat:4,cells:[{cell_type:'markdown',source:'磁盘版本'}]});
+    });
+    await save.click();
+    await view.getByText(/阻止覆盖/).waitFor();
+    assert.equal(await source.textContent(),'draft 2');
+    assert.equal(await save.isDisabled(),true);
+    await view.getByText('放弃并重新加载').click();
+    await view.getByText('放弃修改',{exact:true}).click();
+    await view.getByText('磁盘版本',{exact:true}).waitFor();
+    assert.equal(await save.isDisabled(),true);
+  });
+  await t.test('empty v4.4 notebook, keyboard undo, multiline source and large metadata numbers',async()=>{
+    await editable('{"nbformat":4,"nbformat_minor":4,"metadata":{"token":9876543210123456789},"cells":[]}');
+    await view.getByText(/暂无单元格/).waitFor();
+    await view.getByRole('button',{name:'Markdown',exact:true}).click();
+    await source.waitFor();
+    await page.keyboard.insertText('标题');
+    await source.press('Meta+z');
+    await view.waitForFunction(()=>document.querySelector('.cm-content')?.textContent==='');
+    await source.press('Meta+Shift+z');
+    await view.waitForFunction(()=>document.querySelector('.cm-content')?.textContent==='标题');
+    await source.press('Enter');
+    await source.press('Enter');
+    await source.press('Escape');
+    await save.click();await saved();
+    const text=await readFile(copy,'utf8');
+    assert.ok(text.includes('9876543210123456789'));
+    assert.deepEqual(JSON.parse(text).cells,[{cell_type:'markdown',source:['标题\n','\n'],metadata:{}}]);
+  });
+  await t.test('missing Python does not block editing or saving',async()=>{
+    const cells=[{cell_type:'code',metadata:{},source:'x=1',outputs:[],execution_count:null}];
+    await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}}),'missing.ipynb');
+    await view.getByRole('button',{name:'运行单元格',exact:true}).click();
+    await view.getByText(/未找到支持的 Python/).waitFor();
+    await view.locator('section.code .input pre').dblclick();
+    await textInEditor('x=2');
+    await source.press('Escape');
+    await save.click();await saved();
+    assert.equal(JSON.parse(await readFile(copy,'utf8')).cells[0].source,'x=2');
+  });
+  await t.test('run only explicitly confirmed, unsaved source through real Python',
+    {skip:process.env.VIEWER_KERNEL_TESTS!=='1'},async()=>{
+    const cells=['a=1','a * 7'].map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    const initial=JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}});
+    await writeFile(kernelPath,initial);
+    await editable(initial,'test-kernel.ipynb');
+    const run=view.getByRole('button',{name:'运行单元格',exact:true});
+    const confirm=view.getByRole('dialog',{name:'运行本机 Python'});
+    await view.locator('section.code pre').first().dblclick();
+    await textInEditor('a=6');
+    assert.deepEqual(events,[]);
+    await run.first().click();
+    await confirm.waitFor();
+    assert.deepEqual(events,['prepare_kernel']);
+    await confirm.getByText('取消').click();
+    await confirm.waitFor({state:'hidden'});
+    assert.ok(!events.includes('run_cell'));
+    await run.first().click();
+    await confirm.getByText('确认运行').click();
+    await view.getByText('Python 空闲',{exact:true}).waitFor({timeout:20000});
+    assert.equal(await view.locator('.count').first().textContent(),'[1]');
+    await run.nth(1).click();
+    await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
+    assert.equal(events.filter(n=>n==='run_cell').length,2);
+    assert.equal(events.filter(n=>n==='prepare_kernel').length,2);
+    assert.equal(await readFile(kernelPath,'utf8'),initial);
+
+    await view.locator('section.code .input pre').nth(1).dblclick();
+    await textInEditor('import time; time.sleep(1); print(999)');
+    await run.nth(1).click();
+    await view.locator('section.code .input pre').nth(1).dblclick();
+    await textInEditor('a*9');
+    await view.getByText(/未写入旧结果/).waitFor();
+    await source.press('Escape');
+    assert.equal(await view.locator('.output pre').filter({hasText:/999/}).count(),0);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await view.getByText('内核未启动',{exact:true}).waitFor();
+    assert.ok(!await save.isDisabled());
+    await save.click();await saved();
+  });
+  const runAll=view.getByRole('button',{name:'全部运行',exact:true});
+  const idle=()=>view.getByText('Python 空闲',{exact:true}).waitFor({timeout:20000});
+  const approve=()=>view.getByText('确认运行',{exact:true}).click();
+  const runCell=view.getByRole('button',{name:'运行单元格',exact:true});
+  const openFixture=async nb=>{
+    const text=JSON.stringify(nb);
+    await writeFile(kernelPath,text);
+    await editable(text,'test-kernel.ipynb');
+    await saved();
+    await view.locator('section.code').first().waitFor();
+  };
+  const kernelOnly={skip:process.env.VIEWER_KERNEL_TESTS!=='1'};
+  await t.test('Shift+Enter, live output, run all, safe table and PNG, save/reload',kernelOnly,async()=>{
+    const demo=JSON.parse(await readFile('tests/运行验收.ipynb','utf8'));
+    demo.cells[0].attachments={keep:{'image/png':'AA=='}};
+    await openFixture(demo);
+    await view.locator('section.code .input pre').first().dblclick();
+    await source.press('Shift+Enter');
+    await approve();
+    await view.locator('.output pre').filter({hasText:/^准备计算…\s*$/}).waitFor({timeout:15000});
+    assert.ok(await runAll.isDisabled());
+    await idle();
+    assert.equal(await view.locator('.selected').getAttribute('aria-label'),'单元格 3');
+    await runAll.click();
+    await view.getByText('取消',{exact:true}).filter({visible:true}).click();
+    await idle();
+    await runAll.click();await approve();
+    await view.locator('.output td').filter({hasText:'42'}).waitFor({timeout:15000});
+    await idle();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[2]','[3]','[4]']);
+    if (process.env.KERNEL_SCREENSHOT) {
+      await page.setViewportSize({width:1100,height:1100});
+      await view.locator('.reader').evaluate(node=>node.scrollTop=0);
+      await page.screenshot({path:process.env.KERNEL_SCREENSHOT});
+    }
+    assert.deepEqual(JSON.parse(await readFile(kernelPath,'utf8')),demo);
+    await save.click();await saved();
+    const reread=JSON.parse(await readFile(copy,'utf8'));
+    assert.deepEqual(reread.metadata,demo.metadata);
+    assert.deepEqual(reread.cells[0],demo.cells[0]);
+    assert.equal(reread.cells[2].outputs[0].data['text/plain'],'42');
+    assert.equal(reread.cells[2].execution_count,3);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await view.getByText('内核未启动',{exact:true}).waitFor();
+    await editable(JSON.stringify(reread),'test-kernel.ipynb');
+    await view.locator('.output td').last().waitFor();
+    const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+    await view.locator('section.code .input pre').last().dblclick();
+    await textInEditor("from IPython.display import display\ndisplay({'image/png':'"+png+"'},raw=True)\ndisplay({'text/html':'<table><tr><td onclick=alert(1)>OK<img src=https://invalid.local/></td></tr></table><script>alert(2)</script>'},raw=True)");
+    await runCell.last().click();await approve();await idle();
+    await view.waitForFunction(()=>document.querySelector('.output img')?.naturalWidth===1);
+    assert.equal(await view.locator('td').textContent(),'OK');
+    await save.click();await saved();
+    const outputs=JSON.parse(await readFile(copy,'utf8')).cells.at(-1).outputs;
+    assert.equal(outputs[0].data['image/png'],png);
+    assert.doesNotMatch(outputs[1].data['text/html'],/onclick|img|script/);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+  });
+  await t.test('interrupt live queue, keep state, restart and stop on error',kernelOnly,async()=>{
+    const cells=['import time\nx=21\nprint("started",flush=True)\ntime.sleep(30)','x*2','print(333)']
+      .map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells});
+    await view.locator('section.code .input pre').filter({hasText:'time.sleep'}).waitFor();
+    await runAll.click();await approve();
+    await view.locator('.output pre').filter({hasText:'started'}).waitFor({timeout:15000});
+    await view.getByLabel('停止',{exact:true}).click();
+    await idle();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[ ]','[ ]']);
+    await runCell.nth(1).click();
+    await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
+    await view.getByLabel('重启内核',{exact:true}).click();
+    await view.getByText('确认重启').click();await idle();
+    await view.locator('section.code .input pre').first().dblclick();
+    await textInEditor('y=1');
+    await source.press('Escape');
+    await runAll.click();await approve();
+    await view.getByText(/执行失败，已停止队列/).waitFor();
+    await view.locator('.output .error').filter({hasText:'NameError'}).waitFor();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[2]','[ ]']);
+    await save.click();await saved();
+    await view.getByLabel('关闭内核',{exact:true}).click();
+  });
+  await t.test('move current cell, edit queued code and prevent a conflicting write',kernelOnly,async()=>{
+    const before=events.filter(n=>n==='run_cell').length;
+    const nb={nbformat:4,nbformat_minor:4,metadata:{},cells:[
+      'import time\nprint("live",flush=True)\ntime.sleep(2)\n123','print(999)'
+    ].map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}))};
+    await openFixture(nb);
+    await view.locator('section.code .input pre').filter({hasText:'live'}).waitFor();
+    await runAll.dblclick();await approve();
+    await view.locator('.output pre').filter({hasText:'live'}).waitFor({timeout:15000});
+    await view.locator('.input pre').first().click();
+    await view.getByLabel('下移',{exact:true}).click();
+    await view.locator('.input pre').first().dblclick();
+    await textInEditor('print(555)');
+    await source.press('Escape');
+    await view.getByText(/待运行单元格已更改/).waitFor();
+    assert.equal(events.filter(n=>n==='run_cell').length,before+1);
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[ ]','[1]']);
+    assert.equal(await view.locator('section.code').last().locator('.output pre').last().textContent(),'123');
+    const old=await readFile(copy,'utf8');
+    await page.evaluate(()=>window.data._meta['openai/resource'].etag='external');
+    await save.click();await view.getByText(/阻止覆盖/).waitFor();
+    assert.equal(await readFile(copy,'utf8'),old);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+  });
+  assert.deepEqual(errors,[]);
+});

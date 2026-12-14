@@ -1,0 +1,197 @@
+import { createRoot } from 'react-dom/client';
+import { useState, useRef, useLayoutEffect, memo, Component, type ReactNode } from 'react';
+import { App } from '@modelcontextprotocol/ext-apps';
+import { OpenAIExtensions, OpenAIFileEntrypointInputSchema } from '@openai/mcp-extensions/app';
+import { useKernel, staticTable } from './use-kernel';
+import { useNotebook, type Document } from './workbench';
+import { FileTree } from './file-tree';
+import { Folders, ChevronDown, Copy, Check, Play, X, ImageOff, ZoomIn } from 'lucide-react';
+import Markdown, {defaultUrlTransform} from 'react-markdown';
+import gfm from 'remark-gfm';
+import math from 'remark-math';
+import katex from 'rehype-katex';
+import hljs from 'highlight.js/lib/core';
+import python from 'highlight.js/lib/languages/python';
+import { imageSource, lines, markdownImage, parseNotebook, type Cell } from './notebook';
+import './viewer.css';
+
+hljs.registerLanguage('python',python);
+const root = createRoot(document.getElementById('root')!);
+const app = new App({name:'Jupyter Viewer', version:'0.3.1'});
+const extensions = new OpenAIExtensions(app);
+
+function Toolbar({visible,toggle,actions,status,kernel}:{visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
+  return <header aria-label="Notebook 工具栏">
+    <div className="actions">
+      {actions}
+    </div>
+    <span className="status">{status} <i/>{kernel}
+      <button className="tree-toggle" aria-label="项目文件" title="项目文件" aria-expanded={visible} onClick={toggle}><Folders/></button>
+    </span>
+  </header>;
+}
+
+function Picture({src, alt}: {src?: string; alt: string}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [failed, setFailed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  if (!src || failed) return <span className="missing"><ImageOff/>图片不可用 · {alt}</span>;
+  return <>
+    <button className="photo" aria-label={'放大 ' + alt} onClick={() => {setExpanded(true); dialog.current?.showModal();}}>
+      <img src={src} alt={alt} onError={()=>setFailed(true)}/><ZoomIn/>
+    </button>
+    <dialog ref={dialog} aria-label="原图" onClick={()=>dialog.current?.close()} onClose={()=>setExpanded(false)}>
+      <button aria-label="关闭图片"><X/></button>
+      {expanded && <img src={src} alt={alt}/>}
+    </dialog>
+  </>;
+}
+
+function CopyCode({text}:{text:string}) {
+  const [result,set] = useState('');
+  return <button className="copy" title="复制代码" aria-label={result || '复制代码'} onClick={async ()=>{
+    try {await navigator.clipboard.writeText(text);set('已复制');}
+    catch {set('请选中复制');}
+    setTimeout(()=>set(''),1800);
+  }}>{result==='已复制'?<Check/>:result||<Copy/>}</button>;
+}
+
+function Code({text}:{text:string}) {
+  // Highlight.js escapes all source text before adding syntax spans.
+  if (text.length > 50000) return <pre>{text}</pre>;
+  return <pre dangerouslySetInnerHTML={{__html:hljs.highlight(text,{language:'python'}).value}}/>;
+}
+
+function Output({output:o}:{output:NonNullable<Cell['outputs']>[number]}) {
+  const src=imageSource(o.data);
+  if (src) return <Picture src={src} alt="单元格输出"/>;
+  const table=staticTable(lines(o.data?.['text/html']));
+  if (table) return <div className="scroll" dangerouslySetInnerHTML={{__html:table}}/>;
+  const error=o.output_type==='error';
+  const text=error ? (Array.isArray(o.traceback)?o.traceback.join('\n'):lines(o.evalue))
+    : lines(o.text) || lines(o.data?.['text/plain']);
+  return <pre className={error||o.name==='stderr'?'error':''}>{text ? text.replace(/\x1b\[[0-9;]*m/g,'') : '该输出没有可预览的静态内容。'}</pre>;
+}
+
+const Preview=memo(function Preview({cell,run,busy,partial}:{cell:Cell;partial?:Cell['outputs'];run?:()=>void;busy?:boolean}) {
+  const text=lines(cell.source);
+  const code=cell.cell_type==='code';
+  return code ? <>
+        <div className="input">
+          <span className="count"><button disabled={!run} aria-label="运行单元格" title="运行此格" onClick={run}><Play/></button>[{busy?'*':cell.execution_count ?? ' '}]</span>
+          <Code text={text}/><CopyCode text={text}/>
+        </div>
+        {(partial??cell.outputs)?.map((output,i)=><div className="output" key={i}><Output output={output}/></div>)}
+      </> : cell.cell_type==='raw' ? <pre>{text}</pre> :
+      <Markdown skipHtml remarkPlugins={[gfm,math]} rehypePlugins={[[katex,{output:'mathml',trust:false,maxExpand:500}]]}
+        urlTransform={(url,key)=>key==='src'?markdownImage(url,cell)||'':defaultUrlTransform(url)}
+        components={{
+          img:({src,alt})=><Picture src={typeof src==='string'?src:undefined} alt={alt||'附件'}/>,
+          a:({href,children})=>/^https?:\/\//i.test(href||'') ?
+            <a href={href} rel="noreferrer noopener" target="_blank">{children}</a> : <span>{children}</span>,
+          table:({children})=><div className="scroll"><table>{children}</table></div>,
+          code:({className,children})=> className==='language-python' ?
+            <code dangerouslySetInnerHTML={{__html:hljs.highlight(String(children),{language:'python'}).value}}/> :
+            <code>{children}</code>
+        }}>{text}</Markdown>;
+});
+
+type Workbench=ReturnType<typeof useNotebook>;
+function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbench; kernel:ReturnType<typeof useKernel>}) {
+  const [fold,setFold]=useState(false);
+  const editing=book.editing===index, folded=fold&&!editing;
+  const selected=book.selected===index;
+  const run=cell.cell_type==='code' && !kernel.busy && lines(cell.source).trim()
+    ? ()=>{book.finish();void kernel.run(cell);} : undefined;
+  useLayoutEffect(()=>{if (editing) setFold(false);},[editing]);
+  return <section className={cell.cell_type+(folded?' folded':'')+(editing?' editing':'')+(selected?' selected':'')}
+    aria-label={'单元格 '+(index+1)}
+    onClick={e=>{if (!(e.target as HTMLElement).closest('button,a,dialog')) book.choose(index);}}
+    onDoubleClick={e=>{if (!(e.target as HTMLElement).closest('button,select,a,dialog,.cm-editor')) book.begin(index);}}>
+    {!editing && <button className="fold" aria-expanded={!folded} aria-label={(folded?'展开':'折叠')+'单元格 '+(index+1)}
+      onClick={()=>setFold(!folded)}><ChevronDown/></button>}
+    {folded ? <span className="summary">{index+1} · {cell.cell_type}　{lines(cell.source).split('\n',1)[0].slice(0,90)}</span> :
+      editing ? <>
+        {cell.cell_type==='code' && <button className="run-edit" aria-label="运行单元格" disabled={!run} onClick={run}><Play/>运行</button>}
+        {book.editor}
+      </> : <Preview cell={cell} run={run} busy={kernel.running===cell} partial={kernel.running===cell?kernel.partial:undefined}/>}
+    {book.controls(index)}
+  </section>;
+}
+
+class CellBoundary extends Component<{children:ReactNode;index:number}> {
+  state={invalid:false};
+  static getDerivedStateFromError(){return {invalid:true};}
+  render(){return this.state.invalid?<section className="error">无法显示单元格 {this.props.index}</section>:this.props.children;}
+}
+
+let hasChanges=false;
+function Viewer({doc,error}:{doc?:Document;error?:string}) {
+  const [visible,setVisible]=useState(()=>window.innerWidth>=690);
+  const [visited,setVisited]=useState(visible);
+  const book=useNotebook(doc,extensions,()=>{notice('正在重新加载…');void load();});
+  const kernel=useKernel(app,book);
+  useLayoutEffect(()=>{
+    hasChanges=book.changed;
+    return ()=>{hasChanges=false;};
+  },[book.changed]);
+  return <div className="viewer">
+    <Toolbar kernel={kernel.status} actions={<>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
+      toggle={()=>{setVisited(true);setVisible(!visible);}}/>
+    {book.banner}{kernel.prompt}
+    <div className="workspace">
+      <div className="reader"><main>
+        {error?<p role="status" className="message">{error}</p>:
+          !book.cells.length && <p className="message">这个 Notebook 暂无单元格。</p>}
+        {book.cells.map((cell,i)=><CellBoundary key={cell.id?'id:'+cell.id:'index:'+i} index={i+1}>
+          <CellView cell={cell} index={i} book={book} kernel={kernel}/>
+        </CellBoundary>)}
+      </main></div>
+      {visited && <div className="sidebar" hidden={!visible}>
+        <FileTree app={app} extensions={extensions} close={()=>setVisible(false)} canOpen={book.canOpen}/>
+      </div>}
+    </div>
+  </div>;
+}
+
+let uri='', generation=0, connected=false;
+function notice(message:string) {root.render(<p role="status" className="message">{message}</p>);}
+async function load() {
+  if (!connected || !uri) return;
+  const ticket=++generation;
+  try {
+    const result=extensions.resources ? await extensions.resources.read({uri,representation:'text'}) :
+      await app.readServerResource({uri});
+    if (ticket!==generation) return;
+    const item=result.contents[0];
+    if (!item) throw new Error('宿主未返回文件内容。');
+    const raw='text' in item?item.text:
+      new TextDecoder().decode(Uint8Array.from(atob(String(item.blob)), c=>c.charCodeAt(0)));
+    const meta=item._meta?.['openai/resource'] as {writable?:boolean;etag?:string}|undefined;
+    const etag=meta?.writable===true && typeof meta.etag==='string'?meta.etag:undefined;
+    root.render(<Viewer key={ticket} doc={{nb:parseNotebook(raw),raw,uri,etag}}/>);
+  } catch (error) {
+    if (ticket===generation) root.render(<Viewer key={ticket}
+      error={'无法打开 Notebook · '+(error instanceof Error?error.message:'读取失败')}/>);
+  }
+}
+function theme(value?:string) {
+  if (value==='light'||value==='dark') document.documentElement.dataset.theme=value;
+}
+notice('正在读取 Notebook…');
+app.addEventListener('toolinput',({arguments:args})=>{
+  if (hasChanges) return;
+  const input=OpenAIFileEntrypointInputSchema.safeParse(args);
+  generation++;
+  if (!input.success || !/\.ipynb$/i.test(input.data.file.name)) {
+    uri=''; notice('请选择 .ipynb 文件。'); return;
+  }
+  uri=input.data.file.resourceUri;
+  void load();
+});
+app.addEventListener('hostcontextchanged',ctx=>theme(ctx.theme));
+app.connect().then(()=>{
+  connected=true;
+  theme(app.getHostContext()?.theme);
+  void load();
+}).catch(()=>notice('无法连接宿主。请从 Codex 文件树打开 .ipynb。'));
