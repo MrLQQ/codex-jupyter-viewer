@@ -83,6 +83,8 @@ codex plugin list --marketplace mrlqq-notebooks --json
 
 也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
 
+如果磁盘空间充足，但 macOS 的 `unzip` 解压 `tests/运行验收.ipynb` 时提示写入失败，可在下载目录执行 `ditto -x -k "viewer.zip" "viewer-files"`。把 `viewer.zip` 换成实际的压缩包名，目标目录请用新名称。解压后进入包含 `package.json` 的目录，再注册插件市场。
+
 ### Windows 实验版
 
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
