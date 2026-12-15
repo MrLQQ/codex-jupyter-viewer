@@ -16,6 +16,22 @@ export function remember(language:Language) {
 
 // Only UI messages pass through this catalog. Keep notebook text and output intact.
 const en:Record<string,string>={
+  '标题目录':'Outline','筛选标题':'Filter headings','关闭':'Close','无标题':'Untitled',
+  '没有匹配的 Markdown 标题':'No matching Markdown headings','单元格操作':'Cell actions',
+  '请先选择单元格':'Select a cell first','复制单元格':'Copy cell','剪切单元格':'Cut cell','粘贴到下方':'Paste below',
+  '已复制单元格，可按 V 粘贴到下方。':'Cell copied. Press V to paste below.',
+  '清除当前格输出':'Clear cell outputs','清除全部输出':'Clear all outputs',
+  '清除所有代码格的输出和执行序号？':'Clear all outputs and execution counts?','确认清除':'Confirm clear',
+  '运行上方所有格':'Run all above','运行下方所有格':'Run all below','从当前格运行到末尾':'Run selected and below',
+  '仅运行当前格上方的代码':'Run only the code above this cell','仅运行当前格下方的代码':'Run only the code below this cell',
+  '执行耗时':'Execution time','Python 环境':'Python environment','选择 Python 环境':'Choose Python environment',
+  '切换环境会关闭当前内核并清空变量。':'Switching environments will close the current kernel and clear variables.',
+  '使用此环境':'Use environment','检查中…':'Checking…','检查依赖':'Check dependencies','已检查':'Checked',
+  '仅启动所选 Python 检查模块，不运行单元格。请使用可信解释器。':'Starts the selected Python to locate modules without running cells. Only use a trusted interpreter.',
+  '未找到模块':'Missing modules','所检查的模块均可找到。':'All checked modules were found.',
+  '请在所选环境安装内核依赖后重新检查。':'Install kernel dependencies in this environment and check again.',
+  '仅检查前 128 个导入模块。':'Only the first 128 imported modules were checked.',
+  '环境检查失败，请核对解释器路径或重新选择环境。':'Check failed. Verify the Python path or choose another environment.',
   '保存选项':'Save options','自动保存':'Autosave','自动保存原文件':'Autosave this notebook',
   '仅当前标签页。停止修改 2 秒后写入，包括运行结果。冲突或失败时停止。':'This tab only. Save after 2 seconds of inactivity, including outputs. Stops on conflicts or errors.',
   '保留本机草稿':'Keep local drafts',

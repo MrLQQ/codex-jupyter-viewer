@@ -33,11 +33,23 @@ To recover, reopen the same file, choose **Save options**, select a draft and re
 
 Drafts are **plaintext copies**, including code, attachments and outputs, under `~/.codex-jupyter-viewer/drafts`. Avoid enabling them for sensitive notebooks. The limit is 8 MiB per serialized draft including its envelope. Each tab keeps its own snapshot, keyed to the canonical local file path. Saving or discarding clears that tab’s active draft. Disabling the option leaves the existing copy available. Use **Delete draft** and confirm to remove it. Renaming or moving a file changes its lookup path. If host path access, secure hashing or storage is unavailable, use manual save.
 
+## Outline and cell actions
+
+Open **Outline** on the left of the toolbar. Filter Markdown headings and press Enter to jump to the first match, or click any match. The outline includes unsaved edits, skips fenced code and expands folded cells.
+
+Select a cell and click **…** for the actions menu.
+
+- **Copy, cut and paste** with C, X and V in command mode. The clipboard stays inside this notebook page and leaves the system clipboard untouched. Pasting below keeps attachments and outputs and assigns a fresh ID when the format calls for one.
+- **Run all above** and **Run all below** both exclude the selected cell. **Run selected and below** includes it. Each batch requires confirmation and stops on the first error. Empty and non-code cells are skipped.
+- **Clear outputs** also resets execution counts. Clearing all outputs asks for confirmation. Both actions are undoable and keep kernel variables intact.
+
+![Cell actions menu with clipboard, run range and clear output commands](docs/actions.png)
+
 ## Keyboard shortcuts
 
 Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
 
-## Install v0.5.0-beta.2
+## Install v0.6.0-beta.1
 
 This branch is a preview. For the stable plugin use [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main).
 
@@ -46,21 +58,21 @@ This branch is a preview. For the stable plugin use [main](https://github.com/Mr
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref feature/v0.5
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref feature/v0.6
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.5.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
 
 ### Windows · experimental
 
-Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.5.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
+Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.5.0-beta.2"
+$market = Join-Path $HOME "codex-notebooks-0.6.0-beta.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -99,6 +111,10 @@ py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
 
 Already have Python? List absolute executable paths, one per line, in `~/.codex-jupyter-viewer/python-paths` (UTF-8). These come first, followed by the dedicated environment, global pyenv selections, active venv or Conda paths passed by the host, Conda’s environment list and uv-managed CPython directories. The viewer never searches the project for executables. To use a trusted project virtual environment, add its full Python path yourself. Discovery checks file availability only. If startup fails, check packages in the selected interpreter.
 
+Click the kernel status to choose an interpreter for this tab. Switching to a different environment closes the current kernel and clears its variables. **Check dependencies** starts that Python to locate both kernel dependencies and up to 128 statically imported top-level modules. It runs no cells and installs no packages. Dynamic imports, project-local modules and version compatibility need separate verification. If kernel dependencies are missing, install them and check again.
+
+Cell timings start when the execution request is sent to the kernel and exclude startup. They remain in the current page and are never written to the notebook.
+
 Open [the execution demo](tests/运行验收.ipynb) and click **全部运行** (Run All). Verify the interpreter and folder, then confirm. Expect two progress lines, **42** and a table.
 
 ![Dark theme showing the project tree and a real Python kernel returning 42 and a table](docs/run.png)
@@ -117,7 +133,7 @@ npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # Regenerate the README images
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # Three runs with 500 synthetic cells and 249 charts
 node scripts/profile.mjs

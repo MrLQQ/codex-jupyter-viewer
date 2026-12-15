@@ -128,7 +128,13 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.equal(await view.locator('section.markdown').count(),33);
     assert.equal(await view.locator('section.code').count(),9);
     assert.equal(await view.locator('table').count(),1);
-    assert.deepEqual(await view.locator('.actions button:enabled').allTextContents(),['全部运行']);
+    assert.deepEqual(await view.locator('.actions > button:enabled').evaluateAll(buttons=>buttons.map(b=>b.ariaLabel||b.textContent)),['标题目录','单元格操作','全部运行']);
+    await view.locator('section.code .input pre').first().click();
+    await view.getByRole('button',{name:'单元格操作'}).click();
+    const menu=view.getByRole('dialog',{name:'单元格操作'});
+    assert.equal(await menu.getByRole('button',{name:/剪切|粘贴|清除/}).count(),0);
+    assert.ok(await menu.getByRole('button',{name:'从当前格运行到末尾'}).isEnabled());
+    await page.keyboard.press('Escape');
     await view.locator('[aria-current][title$="fixture.ipynb"]').waitFor();
     await page.evaluate(()=>window.send('ui/notifications/host-context-changed',{theme:'dark'}));
     await view.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
@@ -386,9 +392,52 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.getByLabel('切换到中文').click();
     await saved();
   });
+  async function action(name) {
+    await view.getByRole('button',{name:'单元格操作',exact:true}).click();
+    const menu=view.getByRole('dialog',{name:'单元格操作'});
+    if (process.env.ACTIONS_SCREENSHOT && name==='运行上方所有格')
+      await menu.screenshot({path:process.env.ACTIONS_SCREENSHOT});
+    await menu.getByRole('button',{name}).click();
+  }
+  await t.test('outline unfolds and focuses headings, cell clipboard and undoable output clearing',async()=>{
+    const first={...sample.cells[0],source:'# Start\n\n~~~\n# not a heading\n~~~\n\n## **Deep** link'};
+    await editable(JSON.stringify({...sample,cells:[first,sample.cells[1]]}));
+    await view.getByRole('heading',{name:'Start'}).waitFor();
+    await view.locator('section.markdown .fold').click();
+    await view.getByRole('button',{name:'标题目录'}).click();
+    assert.deepEqual(await view.locator('.commands[open] button span').allTextContents(),['Start','Deep link']);
+    await view.getByLabel('筛选标题').fill('deep');
+    await view.getByLabel('筛选标题').press('Enter');
+    await view.locator('section.selected h2:focus').waitFor();
+    await page.keyboard.press('c');
+    await page.keyboard.press('v');
+    await view.locator('section.markdown:nth-child(2)').waitFor();
+    await page.keyboard.press('x');
+    await view.locator('section.code:nth-child(2).selected').waitFor();
+    await action('粘贴到下方');
+    await view.locator('section.markdown:nth-child(3)').waitFor();
+    await view.locator('section.code .input pre').click();
+    await action('复制单元格');
+    await action('粘贴到下方');
+    await view.locator('section.code.selected .output').waitFor();
+    await action('清除当前格输出');
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[2]','[ ]']);
+    await action('清除全部输出');
+    await view.getByText('确认清除').click();
+    assert.equal(await view.locator('.output').count(),0);
+    await view.getByLabel('撤销').click();
+    await save.click();await saved();
+    const {cells}=JSON.parse(await readFile(copy,'utf8'));
+    assert.equal(new Set(cells.map(c=>c.id)).size,4);
+    assert.deepEqual(cells[1],sample.cells[1]);
+    assert.deepEqual(cells[2].outputs,[]);
+    assert.equal(cells[2].execution_count,null);
+    assert.deepEqual({...cells[3],id:first.id},first);
+  });
   await t.test('missing Python does not block editing or saving',async()=>{
     const cells=[{cell_type:'code',metadata:{},source:'x=1',outputs:[],execution_count:null}];
     await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}}),'missing.ipynb');
+    await view.locator('section.code .input pre').filter({hasText:'x=1'}).waitFor();
     await view.getByRole('button',{name:'运行单元格',exact:true}).click();
     await view.getByText(/未找到支持的 Python/).waitFor();
     await view.locator('section.code .input pre').dblclick();
@@ -450,6 +499,34 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code').first().waitFor();
   };
   const kernelOnly={skip:process.env.VIEWER_KERNEL_TESTS!=='1'};
+  await t.test('explicit dependency probe, run ranges and transient timings',kernelOnly,async()=>{
+    const cells=['import os as x, math\nprint(11)',
+      'if False:\n    from viewer_definitely_missing import test\nprint(22)',
+      '# import ignored_comment\nprint(33)'].map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    await openFixture({nbformat:4,nbformat_minor:4,cells,metadata:{}});
+    const before=events.length;
+    await view.getByRole('button',{name:'Python 环境'}).click();
+    await view.getByText('检查依赖',{exact:true}).click();
+    await view.locator('.python-check').getByText(/未找到模块.*viewer_definitely_missing$/).waitFor();
+    assert.match(await view.locator('.python-check').textContent(),/已检查 5/);
+    assert.deepEqual(events.slice(before),['prepare_kernel','check_python']);
+    await view.getByText('使用此环境',{exact:true}).click();
+    await view.locator('section.code .input pre').nth(1).click();
+    for (const [name,counts] of [['运行上方所有格',['[1]','[ ]','[ ]']],['运行下方所有格',['[1]','[ ]','[2]']],
+      ['从当前格运行到末尾',['[1]','[3]','[4]']]]) {
+      await action(name);await approve();await idle();
+      assert.deepEqual(await view.locator('.count').allTextContents(),counts);
+    }
+    assert.equal(await view.locator('section .elapsed').count(),3);
+    await view.getByRole('button',{name:'Python 环境'}).click();
+    await view.getByText('取消',{exact:true}).filter({visible:true}).click();
+    await idle();
+    await runCell.last().click();await idle();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[3]','[5]']);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+    assert.doesNotMatch(await readFile(copy,'utf8'),/duration_ms|elapsed/);
+  });
   await t.test('Shift+Enter, live output, run all, safe table and PNG, save/reload',kernelOnly,async()=>{
     const demo=JSON.parse(await readFile('tests/运行验收.ipynb','utf8'));
     demo.cells[0].attachments={keep:{'image/png':'AA=='}};
@@ -474,7 +551,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await idle();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[2]','[3]','[4]']);
     if (process.env.KERNEL_SCREENSHOT) {
-      await page.setViewportSize({width:1260,height:940});
+      await page.setViewportSize({width:1260,height:1040});
       await view.locator('.reader').evaluate(node=>node.scrollTop=0);
       await page.screenshot({path:process.env.KERNEL_SCREENSHOT});
     }

@@ -1,3 +1,4 @@
+import { Navigation } from './navigation';
 import { Locale, initialLanguage, remember, useT, type Language } from './locale';
 import { createRoot } from 'react-dom/client';
 import { useState, useRef, useLayoutEffect, memo, Component, type ReactNode } from 'react';
@@ -18,7 +19,7 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.5.0-beta.2'});
+const app = new App({name:'Jupyter Viewer', version:'0.6.0-beta.1'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
@@ -109,6 +110,7 @@ function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbe
   const [fold,setFold]=useState(false);
   const editing=book.editing===index, folded=fold&&!editing;
   const selected=book.selected===index;
+  const elapsed=book.timings.get(cell);
   const run=cell.cell_type==='code' && !kernel.busy && lines(cell.source).trim()
     ? ()=>{book.finish();void kernel.run(cell);} : undefined;
   useLayoutEffect(()=>{if (editing) setFold(false);},[editing]);
@@ -123,6 +125,8 @@ function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbe
         {cell.cell_type==='code' && <button className="run-edit" aria-label={t('运行单元格')} disabled={!run} onClick={run}><Play/>{t('运行')}</button>}
         {book.editor}
       </> : <Preview cell={cell} run={run} busy={kernel.running===cell} partial={kernel.running===cell?kernel.partial:undefined}/>}
+    {!folded && !editing && elapsed!==undefined && kernel.running!==cell &&
+      <small className="elapsed">{t('执行耗时')} {elapsed<1000?elapsed+' ms':(elapsed/1000).toFixed(2)+' s'}</small>}
     {book.controls(index)}
   </section>;
 }
@@ -159,7 +163,7 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
     return ()=>{hasChanges=false;};
   },[book.changed]);
   return <div className="viewer">
-    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
+    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<><Navigation book={book} kernel={kernel}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
       toggle={()=>{setVisited(true);setVisible(!visible);}}/>
     {book.banner}{kernel.prompt}
     <div className="workspace">

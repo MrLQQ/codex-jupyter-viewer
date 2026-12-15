@@ -14,12 +14,14 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   const t=useT();
   const [cells,setCells]=useState(doc?.nb.cells??[]);
   const [saved,setSaved]=useState(cells);
+  const [clipboard,copy]=useState<Cell>();
+  const timings=useRef(new WeakMap<Cell,number>());
   const [selected,select]=useState(-1);
   const [editing,edit]=useState<number|null>(null);
   const [message,notify]=useState('');
   const [saving,setSaving]=useState(false);
   const [conflict,setConflict]=useState(false);
-  const [confirm,setConfirm]=useState<'delete'|'discard'>();
+  const [confirm,setConfirm]=useState<'delete'|'discard'|'clear'>();
   const dialog=useRef<HTMLDialogElement>(null);
   const undo=useRef<Cell[][]>([]), redo=useRef<Cell[][]>([]);
   const typing=useRef<Cell[]|null>(null);
@@ -61,6 +63,33 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     next.splice(index,0,newCell(type,doc?.nb.nbformat_minor));
     record(next);select(index);edit(index);
   }
+  function clip(action:'copy'|'cut'|'paste') {
+    if (!writable) return;
+    if (action==='paste') {
+      if (!clipboard) return;
+      const next=cells.slice();
+      const index=selected<0?cells.length:selected+1;
+      // Cell data is immutable. A fresh identity also isolates results of queued runs.
+      const pasted={...clipboard};
+      if (pasted.id || (doc?.nb.nbformat_minor??0)>=5) pasted.id=newCell(pasted.cell_type,5).id;
+      next.splice(index,0,pasted);
+      finish();record(next);select(index);
+    } else if (cells[selected]) {
+      copy(cells[selected]);
+      if (action==='cut') {
+        finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
+      } else notify('已复制单元格，可按 V 粘贴到下方。');
+    }
+  }
+  function hasOutput(cell?:Cell) {
+    return cell?.cell_type==='code' && (!!cell.outputs?.length || cell.execution_count!=null || timings.current.has(cell));
+  }
+  function clearOutputs(all=false) {
+    if (!writable || !(all?cells.some(hasOutput):hasOutput(cells[selected]))) return;
+    finish();
+    record(cells.map((cell,i)=>(all||i===selected)&&hasOutput(cell)
+      ?{...cell,outputs:[],execution_count:null}:cell));
+  }
   function move(index:number,delta:number) {
     const next=cells.slice();
     next.splice(index+delta,0,...next.splice(index,1));
@@ -85,12 +114,13 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     select(next);
     document.querySelectorAll('main section')[next]?.scrollIntoView({block:'nearest'});
   }
-  function applyResult(target:Cell,result:Result) {
+  function applyResult(target:Cell,result:Result,duration?:number) {
     // Edits replace the object. A moved cell retains its identity, even without an id.
     const index=cells.indexOf(target);
     if (index<0) {notify('运行期间单元格内容已更改或删除，未写入旧结果。');return;}
     const next=cells.slice();
     next[index]={...target,...result};
+    if (duration!==undefined) timings.current.set(next[index],duration);
     record(next);
   }
   const options=useSaving({app,doc,cells,dirty,saving,conflict,save,restore:next=>{
@@ -121,10 +151,11 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       if (!writable || e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
       const key=e.key.toLowerCase();
       if (!e.metaKey && !e.ctrlKey) {
-        if (editing!==null || selected<0 || e.shiftKey || e.repeat ||
+        if (editing!==null || (selected<0 && key!=='v') || e.shiftKey || e.repeat ||
             (e.target as HTMLElement).closest?.('input,textarea,select,button,a,[contenteditable],.sidebar') ||
             !window.getSelection()?.isCollapsed) return;
-        if (key==='enter') begin(selected);
+        if (key==='c'||key==='x'||key==='v') clip(key==='c'?'copy':key==='x'?'cut':'paste');
+        else if (key==='enter') begin(selected);
         else if (key==='a' || key==='b') insert('code',selected+Number(key==='b'));
         else if (key==='m' || key==='y') {
           const type=key==='m'?'markdown':'code';
@@ -151,11 +182,12 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       window.removeEventListener('beforeunload',warn);
     };
   });
-  function ask(action:'delete'|'discard') {
+  function ask(action:'delete'|'discard'|'clear') {
     setConfirm(action);dialog.current?.showModal();
   }
   function accept() {
     dialog.current?.close();
+    if (confirm==='clear') {clearOutputs(true);return;}
     if (confirm==='discard') {options.stop();void options.clear();reload();return;}
     finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
   }
@@ -184,10 +216,10 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       {message && !conflict && <button onClick={()=>notify('')}>{t('知道了')}</button>}
     </div>}
     <dialog className="confirm" ref={dialog} aria-label={t('确认操作')}>
-      <strong>{t(confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？')}</strong>
-      <p>{t(confirm==='delete'?'此操作可以撤销。':'尚未保存的内容将丢失。')}</p>
+      <strong>{t(confirm==='clear'?'清除所有代码格的输出和执行序号？':confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？')}</strong>
+      <p>{t(confirm!=='discard'?'此操作可以撤销。':'尚未保存的内容将丢失。')}</p>
       <button onClick={()=>dialog.current?.close()}>{t('取消')}</button>
-      <button onClick={accept}>{t(confirm==='delete'?'确认删除':'放弃修改')}</button>
+      <button onClick={accept}>{t(confirm==='clear'?'确认清除':confirm==='delete'?'确认删除':'放弃修改')}</button>
     </dialog>
   </>;
   function controls(index:number):ReactNode {
@@ -212,10 +244,11 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     typing.current=null;select(index);edit(index);
   }
   function choose(index:number) {
-    if (!writable||index===selected) return;
+    if (index===selected) return;
     finish();select(index);
   }
   const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} finish={finish}
     onChange={text=>update(editing,text)}/>;
-  return {actions,status,banner,controls,editor,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
+  return {actions,status,banner,controls,editor,writable,clip,canPaste:!!clipboard,
+    hasOutput,clearOutputs,clearAll:()=>ask('clear'),timings:timings.current,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
 }

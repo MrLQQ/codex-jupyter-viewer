@@ -10,7 +10,18 @@
 
 - **Beta 1** · English and Chinese UI, keyboard navigation and cell commands. / 中英文界面、键盘导航与单元格操作。
 - **Beta 2** · Optional local drafts and autosave, conflict detection and long-notebook profiling. Manual saves remain the default. / 可选本机草稿与自动保存、外部冲突检测、长文档性能测试，默认手动保存。
-- **Desktop verification** · Check that host path access, save permissions, draft recovery after reopening, shortcuts and theme changes work in the desktop panel. / 发布稳定版前在桌面端复核宿主路径与保存权限、关闭重开后的草稿恢复、快捷键和主题切换。
+
+## 0.6 · Navigation and execution / 导航与执行
+
+- **Beta 1** · Search Markdown headings, copy or move cells, clear outputs, select Python, check imports on demand, run ranges and see per-cell timings. / 标题检索与跳转、单元格剪贴、输出清理、Python 环境选择与按需依赖检查、分段运行和单格计时。
+
+### Combined desktop check for 0.5 and 0.6 / 两版联合桌面验收
+
+Use disposable copies of the examples below in the Codex desktop panel. / 在 Codex 桌面面板中用以下示例的副本操作。
+
+1. [Weekly orders · 每周订单](examples/weekly-orders.ipynb) — Check the chart, formula and saved result with the kernel off. Toggle language and theme. Search for Saturday in the outline, then copy, paste, cut and undo. / 不启动内核，检查图表、公式和已保存结果。切换语言与主题，在目录搜索 Saturday，练习复制、粘贴、剪切和撤销。
+2. Enable only local drafts. Edit a heading, wait for the draft indicator and reopen the same file. Restore, then enable autosave and verify the change after reopening. Try a same-name copy in another folder to check isolation. / 仅开启本机草稿，修改标题，等草稿提示出现后重开文件。恢复草稿，开启自动保存，保存后重开核对。另一个目录的同名文件不应出现该草稿。
+3. [Execution demo · 运行验收](tests/运行验收.ipynb) — Check a trusted interpreter. Select the second code cell, run above, then run selected and below. Expect 42, a table and timings. Clear all outputs, undo, save and reopen. Results should persist without timings. / 检查可信解释器。选中第二个代码格，先运行上方，再从当前格运行到末尾。检查 42、表格和耗时。清除全部输出后撤销，保存再打开，应保留结果，耗时不写入文件。
 
 ## 1.0 · Distribution / 稳定发布
 

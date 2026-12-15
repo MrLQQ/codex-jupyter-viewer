@@ -33,11 +33,23 @@
 
 草稿以**明文**写入 `~/.codex-jupyter-viewer/drafts`，包括代码、附件和输出。敏感文件请勿开启。单份草稿连同封装信息最多 8 MiB。草稿按文件真实路径区分，每个标签页保留独立副本。保存成功或放弃修改会清理当前标签对应的草稿。关闭开关会保留已有副本，如需删除，请点击「删除草稿」并确认。移动或重命名原文件后，原路径下的草稿不会自动关联。若宿主未提供路径、无法进行安全哈希计算或存储不可用，仍可手动保存。
 
+## 目录和单元格操作
+
+点击工具栏左侧的「标题目录」，搜索 Markdown 标题。按 Enter 跳到第一项，或点选任意一项。目录会读取当前未保存的文本，跳过代码围栏中的伪标题，并展开目标单元格。
+
+选中单元格后点击「…」打开操作菜单。
+
+- **复制、剪切、粘贴**可在命令模式按 C、X、V。剪贴内容仅在当前 Notebook 页面内有效，不占用系统剪贴板。粘贴到下方时保留附件和输出，按文件格式生成新 ID。
+- **分段运行**时，「上方」和「下方」都跳过当前格。要包含当前格，请选「从当前格运行到末尾」。确认后依次运行非空代码格，遇错停止。
+- **清除输出**会同时清除执行序号。清除全部需要确认，两种清除均可撤销。清除不会重启内核。
+
+![单元格操作菜单中的剪贴、分段运行和清除输出选项](docs/actions.png)
+
 ## 快捷键
 
 选中单元格，按 Esc 退出编辑。在命令模式下用 J/K 或 ↓/↑ 移动，Enter 编辑，A/B 在上方或下方插入代码格，M/Y 转为 Markdown 或代码。Ctrl+Enter 原地运行，Shift+Enter 运行并前进。首次启动内核仍需要确认。
 
-## 安装 v0.5.0-beta.2
+## 安装 v0.6.0-beta.1
 
 当前分支为预览版。稳定版请使用 [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main)。
 
@@ -46,21 +58,21 @@
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref feature/v0.5
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref feature/v0.6
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 启动器会在 Homebrew、/usr/local/bin、ChatGPT 桌面应用包和 PATH 中查找 Node.js。若找不到 `codex`，可检查测试机上的内置路径 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`。如存在，用完整路径替换命令中的 `codex`。
 
-也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.5.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
+也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
 
 ### Windows 实验版
 
-先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.5.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
+先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.5.0-beta.2"
+$market = Join-Path $HOME "codex-notebooks-0.6.0-beta.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -99,6 +111,10 @@ py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
 
 已有环境时，可在 `~/.codex-jupyter-viewer/python-paths` 中按行填写解释器绝对路径，文件使用 UTF-8 编码。插件优先读取该列表，随后检查专用环境、pyenv 全局选择、宿主传入的活动 venv 或 Conda 路径、Conda 环境清单及 uv 管理的 CPython 目录。插件不会在项目中搜索解释器。要使用可信的项目虚拟环境，请手动填写其 Python 绝对路径。发现阶段只检查可执行文件，启动失败时请检查所选环境中的依赖。
 
+点击工具栏的内核状态，选择当前标签页的解释器。改用另一个环境会关闭原内核并清空变量。「检查依赖」会启动所选 Python，查找两个内核依赖和代码里最多 128 个静态导入的顶层模块。它不执行单元格，也不安装包。动态导入、项目本地模块和版本兼容性仍需自行核对。缺少内核依赖时，请安装后重新检查。
+
+单元格下方的耗时从向内核发出执行请求开始计算，不含内核启动时间，只在当前页面显示，不写入文件。
+
 打开[运行示例](tests/运行验收.ipynb)，点击「全部运行」，核对解释器和工作目录并确认。应能看到两条进度信息、数字 **42** 和结果表格。
 
 ![深色模式下的项目文件树和真实 Python 内核运行结果，包含数字 42 和表格](docs/run.png)
@@ -117,7 +133,7 @@ npm test
 # macOS 完整集成测试。请确认候选列表中第一项 Python 可信且依赖齐全
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # 重新生成 README 截图
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # 对 500 个合成单元格和 249 张图表做三轮测量
 node scripts/profile.mjs

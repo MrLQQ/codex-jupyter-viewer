@@ -163,3 +163,24 @@ dialog.saving{width:min(450px,92vw);max-height:92vh}
 .saving footer{margin-top:16px;text-align:right}
 dialog.saving footer button:last-child{margin:0;color:white;background:#1968c8}
 .long>section:not(.selected):not(.folded){content-visibility:auto;contain-intrinsic-block-size:auto 180px}
+
+.environment{gap:2px;height:26px;padding:0 3px}
+.environment svg{width:13px}
+.elapsed{display:block;padding:4px 15px;text-align:right;font:12px/1.6 ui-monospace,monospace;color:var(--muted);border-top:1px solid var(--line)}
+.python-check{margin:12px 0}
+.python-check small{display:block;color:var(--muted);margin-top:6px}
+.python-check [role=status]{margin-top:10px;padding:10px;border-radius:6px;background:var(--canvas)}
+.python-check p{margin:4px 0}
+dialog.commands{width:min(360px,94vw);max-height:80vh;padding:10px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px #0002;cursor:auto;white-space:normal;font-size:14px}
+.commands::backdrop{background:#10121459}
+.commands>div{display:flex;justify-content:space-between;align-items:center;padding:2px 5px 6px 10px}
+.commands button{position:static;height:auto;min-height:32px;padding:6px 10px;gap:10px}
+.commands>button{width:100%;justify-content:flex-start;text-align:left}
+.commands kbd,.commands small{color:var(--muted);font:12px/1.5 ui-monospace,monospace}
+.commands kbd,.commands small:last-child{margin-left:auto}
+.commands hr{border:none;border-top:1px solid var(--line);margin:5px}
+.commands input{width:100%;background:var(--canvas);border:1px solid var(--line);color:inherit;padding:8px 10px;font:inherit;margin-bottom:6px;border-radius:8px}
+.commands p{color:var(--muted);text-align:center}
+.commands button span{overflow-wrap:anywhere}
+.markdown :is(h1,h2,h3,h4,h5,h6){scroll-margin-top:40px}
+@media(max-width:480px){.cell-tools{max-width:calc(100% - 40px)}.cell-tools select{min-width:48px}}
