@@ -1,6 +1,6 @@
 # Codex 的 Jupyter 查看器
 
-[English](README.md) · **简体中文** · [下载示例](examples/weekly-orders.ipynb) · [开发路线](ROADMAP.md)
+[English](README.md) · **简体中文** · [下载示例](examples/weekly-orders.ipynb) · [开发路线](ROADMAP.md) · [更新日志](CHANGELOG.md)
 
 在 Codex 桌面端的文件面板中打开 `.ipynb`，一边对话，一边看图、读公式、编辑单元格，或在本机运行可信的 Python 代码。它是独立社区插件，安装后 Codex 应用本身保持原样。
 
@@ -74,18 +74,18 @@
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref feature/v0.6
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.6.0-beta.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 启动器会在 Homebrew、/usr/local/bin、ChatGPT 桌面应用包和 PATH 中查找 Node.js。若找不到 `codex`，可检查测试机上的内置路径 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`。如存在，用完整路径替换命令中的 `codex`。
 
-也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
+也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
 
 ### Windows 实验版
 
-先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
+先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
 $market = Join-Path $HOME "codex-notebooks-0.6.0-beta.1"

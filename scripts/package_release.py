@@ -13,7 +13,7 @@ paths = [
     ".agents/plugins/marketplace.json", ".gitattributes", "plugin", "src", "scripts", "docs",
     "examples/weekly-orders.ipynb", "tests/运行验收.ipynb", "tests/*.test.mjs",
     "package.json", "package-lock.json", "tsconfig.json", "LICENSE", "NOTICE.md",
-    "README.md", "README.zh-CN.md", "ROADMAP.md", ".github/workflows/check.yml",
+    "README.md", "README.zh-CN.md", "ROADMAP.md", "CHANGELOG.md", ".github/workflows/check.yml",
 ]
 
 
@@ -47,7 +47,7 @@ with zipfile.ZipFile(io.BytesIO(data)) as archive:
         raise SystemExit("Rebuild and commit the Python helper")
     for path in [".agents/plugins/marketplace.json", "plugin/.mcp.json", "plugin/bin/launch.sh",
                  "plugin/dist/THIRD_PARTY_NOTICES.txt", "scripts/prepare-local.mjs",
-                 "tests/运行验收.ipynb", "examples/weekly-orders.ipynb"]:
+                 "tests/运行验收.ipynb", "examples/weekly-orders.ipynb", "CHANGELOG.md"]:
         if not read(path):
             raise SystemExit("Empty file in release: " + path)
 

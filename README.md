@@ -1,6 +1,6 @@
 # Jupyter Viewer for Codex
 
-**English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md)
+**English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equations, edit cells beside your conversation, and run trusted Python locally. This community plugin leaves the desktop application unchanged.
 
@@ -74,18 +74,18 @@ This branch is a preview. For the stable plugin use [main](https://github.com/Mr
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref feature/v0.6
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.6.0-beta.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
 
 ### Windows · experimental
 
-Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/feature/v0.6.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
+Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
 $market = Join-Path $HOME "codex-notebooks-0.6.0-beta.1"
