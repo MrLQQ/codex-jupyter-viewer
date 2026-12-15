@@ -15,6 +15,8 @@
 
 - **Beta 1** · Search Markdown headings, copy or move cells, clear outputs, select Python, check imports on demand, run ranges and see per-cell timings. / 标题检索与跳转、单元格剪贴、输出清理、Python 环境选择与按需依赖检查、分段运行和单格计时。
 
+Apple Silicon desktop acceptance passed on v0.6.0-beta.1. / 预览版已通过 Apple 芯片 Mac 桌面验收。
+
 ### Combined desktop check for 0.5 and 0.6 / 两版联合桌面验收
 
 Use disposable copies of the examples below in the Codex desktop panel. / 在 Codex 桌面面板中用以下示例的副本操作。
@@ -26,4 +28,4 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 ## 1.0 · Distribution / 稳定发布
 
 - **Preview** · Versioned ZIP and SHA-256, [compatibility notes](README.md), [15-second walkthrough](docs/walkthrough.gif) and local CLI tests for switching versions and uninstalling. / 预览版提供带校验值的 ZIP、[兼容表](README.zh-CN.md)、[15 秒演示](docs/walkthrough.gif)和本机 CLI 版本切换及卸载测试。
-- **Pending** · Complete the desktop checks above, verify upgrade and removal on supported desktops, then publish a stable release. / 继续完成上方联合桌面验收，逐平台实测升级、回退和卸载，再发布稳定版。
+- **Pending** · Test installation, rollback and removal on Intel Mac and Windows desktops. / 在 Intel Mac 和 Windows 桌面实测安装、回退与卸载。
