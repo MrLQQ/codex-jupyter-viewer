@@ -1,45 +1,96 @@
 # Jupyter Viewer for Codex
 
-**English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md)
+**English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equations, edit cells beside your conversation, and run trusted Python locally. This community plugin leaves the desktop application unchanged.
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
-**Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. Both screenshots show the built viewer inside a simulated host using synthetic data.
+**Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
+
+<details>
+<summary>Watch the 15-second walkthrough · Find a heading, edit, run and save</summary>
+
+![Filter the outline for Saturday, edit the Python format and save the updated 22.58% result](docs/walkthrough.gif)
+
+The built plugin runs in a simulated host with a real local Python kernel. This time-compressed demo skips the interpreter confirmation screen to keep local paths private. Confirm the interpreter and working directory before running your own code.
+</details>
 
 ## What you need
 
 | Task | Requirements |
 | --- | --- |
 | Preview | A Codex desktop build with MCP App file entrypoints and Node.js 22+. The built viewer is included. |
-| Edit and save | A writable, versioned resource supplied by the host. Save manually before closing. |
+| Edit and save | A writable, versioned resource supplied by the host. Manual save is the default. |
 | Execute Python | A trusted local Python with `jupyter_client`, `ipykernel` and the packages used by your notebook. |
 
-No browser extension, separate Jupyter server or npm install is required for normal use. The current user interface is in Chinese. macOS is the desktop platform tested so far. Windows has an experimental local setup. Linux desktop behavior is unverified.
+No browser extension, separate Jupyter server or npm install is required for normal use. The viewer follows the host language. Use **EN** or **中文** in the toolbar to switch without losing edits. If the host blocks storage, the choice lasts for this session.
 
-## Install v0.4.0
+| Platform | Automated checks | Desktop verification |
+| --- | --- | --- |
+| macOS | Kernel, drafts, local package and browser tests | Earlier viewer tested on Apple Silicon. The current preview and Intel Macs still need an in-app check. |
+| Windows | Kernel, drafts and local package with a pinned Node executable | Experimental. Use the PowerShell steps below. |
+| Linux (Ubuntu) | Kernel, drafts and local package | Desktop integration unverified. |
+
+## Drafts and autosave
+
+Open **Save options** beside the save icon in a writable notebook. Both switches start off for each tab. You can enable either one independently.
+
+| Option | What happens |
+| --- | --- |
+| Keep local drafts | After 750 ms without changes the plugin stores a separate snapshot. Wait for **Draft stored locally** before closing. The original stays unchanged until saved. |
+| Autosave this notebook | After 2 seconds without changes the plugin writes the notebook, including outputs, through the host. It pauses while dialogs are open and turns off after a write failure or conflict. |
+
+To recover, reopen the same file, choose **Save options**, select a draft and review the JSON. **Restore to editor** leaves the original untouched and switches off autosave. Check your edits, then save manually. If the loaded version or content differs from the draft’s base, you can view or copy the draft but cannot apply it. Resolve any unsaved edits first.
+
+![Recovery controls in the actual viewer using synthetic data](docs/saving.png)
+
+Drafts are **plaintext copies**, including code, attachments and outputs, under `~/.codex-jupyter-viewer/drafts`. Avoid enabling them for sensitive notebooks. The limit is 8 MiB per serialized draft including its envelope. Each tab keeps its own snapshot, keyed to the canonical local file path. Saving or discarding clears that tab’s active draft. Disabling the option leaves the existing copy available. Use **Delete draft** and confirm to remove it. Renaming or moving a file changes its lookup path. If host path access, secure hashing or storage is unavailable, use manual save.
+
+## Outline and cell actions
+
+Open **Outline** on the left of the toolbar. Filter Markdown headings and press Enter to jump to the first match, or click any match. The outline includes unsaved edits, skips fenced code and expands folded cells.
+
+Select a cell and click **…** for the actions menu.
+
+- **Copy, cut and paste** with C, X and V in command mode. The clipboard stays inside this notebook page and leaves the system clipboard untouched. Pasting below keeps attachments and outputs and assigns a fresh ID when the format calls for one.
+- **Run all above** and **Run all below** both exclude the selected cell. **Run selected and below** includes it. Each batch requires confirmation and stops on the first error. Empty and non-code cells are skipped.
+- **Clear outputs** also resets execution counts. Clearing all outputs asks for confirmation. Both actions are undoable and keep kernel variables intact.
+
+![Cell actions menu with clipboard, run range and clear output commands](docs/actions.png)
+
+## Keyboard shortcuts
+
+Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
+
+## Install v0.6.0-beta.1
+
+This branch is a preview. For the stable plugin use [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main).
+
+**Checked ZIP** · Open a successful push for this branch in [Plugin checks](https://github.com/MrLQQ/codex-jupyter-viewer/actions/workflows/check.yml?query=branch%3Afeature%2Fv0.6). Download the `codex-jupyter-viewer` artifact and unpack the outer archive into a new folder. The inner ZIP and its SHA-256 file are kept for 14 days. In that folder run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. If the hashes differ, stop. Otherwise extract the inner ZIP and use the local install instructions. The checksum applies only to that exact ZIP.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref main
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.6.0-beta.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/main.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+
+If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite free space, try `ditto -x -k "viewer.zip" "viewer-files"` in the download folder. Replace `viewer.zip` with the actual ZIP name and use a fresh destination. Open the extracted folder containing `package.json` before registering the marketplace.
 
 ### Windows · experimental
 
-Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/main.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
+Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.4.0"
+$market = Join-Path $HOME "codex-notebooks-0.6.0-beta.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -47,6 +98,17 @@ codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 Use a **new** directory and keep it in place. If Node moves, generate a fresh directory and update the local marketplace registration. The direct Git install above uses /bin/sh and is unsuitable for native Windows.
+
+### Upgrade, roll back or uninstall
+
+Save your work, close notebook tabs and keep the old installation folder. Check `codex plugin list --marketplace mrlqq-notebooks --json` first. For an existing installation from this dedicated marketplace, remove the plugin and its marketplace registration before switching to a different directory. Skip these commands for a first install or a different marketplace.
+
+```sh
+codex plugin remove codex-jupyter-viewer@mrlqq-notebooks
+codex plugin marketplace remove mrlqq-notebooks
+```
+
+To upgrade, follow the install steps with the new folder. To roll back, repeat the removal and register the previous folder. On Windows reuse the existing prepared marketplace if Node has not moved. Check the installed version and reopen the notebook. To uninstall, stop after removal. Your notebooks and local drafts remain on disk.
 
 ### Open a notebook
 
@@ -78,6 +140,10 @@ py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
 
 Already have Python? List absolute executable paths, one per line, in `~/.codex-jupyter-viewer/python-paths` (UTF-8). These come first, followed by the dedicated environment, global pyenv selections, active venv or Conda paths passed by the host, Conda’s environment list and uv-managed CPython directories. The viewer never searches the project for executables. To use a trusted project virtual environment, add its full Python path yourself. Discovery checks file availability only. If startup fails, check packages in the selected interpreter.
 
+Click the kernel status to choose an interpreter for this tab. Switching to a different environment closes the current kernel and clears its variables. **Check dependencies** starts that Python to locate both kernel dependencies and up to 128 statically imported top-level modules. It runs no cells and installs no packages. Dynamic imports, project-local modules and version compatibility need separate verification. If kernel dependencies are missing, install them and check again.
+
+Cell timings start when the execution request is sent to the kernel and exclude startup. They remain in the current page and are never written to the notebook.
+
 Open [the execution demo](tests/运行验收.ipynb) and click **全部运行** (Run All). Verify the interpreter and folder, then confirm. Expect two progress lines, **42** and a table.
 
 ![Dark theme showing the project tree and a real Python kernel returning 42 and a table](docs/run.png)
@@ -95,10 +161,15 @@ npm ci --ignore-scripts
 npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
-# Regenerate both README images
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png node --test tests/viewer.test.mjs
+# Regenerate the README images
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
+# Three runs with 500 synthetic cells and 249 charts
+node scripts/profile.mjs
 ```
 
 The suite uses synthetic files and a temporary Codex profile. The real timeout case takes about two minutes. See [the checks](.github/workflows/check.yml) for the portable subset.
+
+Maintainers can run `python3 scripts/package_release.py` from a clean Git checkout. This uses the Python standard library and Git to package committed files under `release/`. The filename includes the plugin version and commit ID.
 
 Independent of OpenAI and Project Jupyter. Original code is licensed under [Apache-2.0](LICENSE). See [acknowledgements](NOTICE.md) and [bundled licenses](plugin/dist/THIRD_PARTY_NOTICES.txt).

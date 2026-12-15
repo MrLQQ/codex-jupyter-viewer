@@ -71,7 +71,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       const reply=result=>panel.contentWindow.postMessage({jsonrpc:'2.0',id,result},'*');
       if(method==='ui/initialize')reply({
         protocolVersion:params.protocolVersion,hostInfo:{name:'Test host',version:'1.0'},
-        hostCapabilities:{serverTools:{},experimental:{'openai/resource':{},'openai/files':{}}},hostContext:{theme:'light'}
+        hostCapabilities:{serverTools:{},experimental:{'openai/resource':{},'openai/files':{}}},hostContext:{theme:'light',locale:'zh-CN'}
       });
       if(method==='ui/notifications/initialized')window.ready=true;
       if(method==='tools/call')window.serverTool(params,window.file).then(reply);
@@ -100,7 +100,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   },{data,name});
   const load=cells=>send({text:JSON.stringify({nbformat:4,cells})});
   await t.test('weekly orders demo renders its local chart, formula and saved result without Python',async()=>{
-    await page.setViewportSize({width:1040,height:820});
+    await page.setViewportSize({width:1040,height:880});
     const demo=await readFile('examples/weekly-orders.ipynb','utf8');
     const before=events.length;
     await send({text:demo,_meta:{'openai/resource':{etag:'v1',writable:true}}},'weekly-orders.ipynb');
@@ -112,10 +112,18 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.getByText('Saturday: 22.6%',{exact:true}).waitFor();
     assert.equal(events.length,before);
     if (process.env.PREVIEW_SCREENSHOT) {
+      await view.getByLabel('Switch to English').click();
+      await view.getByText('Kernel off',{exact:true}).waitFor();
       await view.evaluate(()=>document.fonts.ready);
       await page.mouse.move(0,0);
       await page.screenshot({path:process.env.PREVIEW_SCREENSHOT});
+      await view.getByLabel('切换到中文').click();
     }
+    await view.getByRole('button',{name:'标题目录'}).click();
+    const filter=view.getByLabel('筛选标题');
+    await filter.fill('Saturday');
+    await filter.press('Enter');
+    await view.locator('h2:focus').filter({hasText:'Saturday'}).waitFor();
   });
   await t.test('generated sample: 42 cells and 18 decoded images, collapse and zoom',
     async()=>{
@@ -125,7 +133,13 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.equal(await view.locator('section.markdown').count(),33);
     assert.equal(await view.locator('section.code').count(),9);
     assert.equal(await view.locator('table').count(),1);
-    assert.deepEqual(await view.locator('.actions button:enabled').allTextContents(),['全部运行']);
+    assert.deepEqual(await view.locator('.actions > button:enabled').evaluateAll(buttons=>buttons.map(b=>b.ariaLabel||b.textContent)),['标题目录','单元格操作','全部运行']);
+    await view.locator('section.code .input pre').first().click();
+    await view.getByRole('button',{name:'单元格操作'}).click();
+    const menu=view.getByRole('dialog',{name:'单元格操作'});
+    assert.equal(await menu.getByRole('button',{name:/剪切|粘贴|清除/}).count(),0);
+    assert.ok(await menu.getByRole('button',{name:'从当前格运行到末尾'}).isEnabled());
+    await page.keyboard.press('Escape');
     await view.locator('[aria-current][title$="fixture.ipynb"]').waitFor();
     await page.evaluate(()=>window.send('ui/notifications/host-context-changed',{theme:'dark'}));
     await view.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
@@ -348,9 +362,87 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.ok(text.includes('9876543210123456789'));
     assert.deepEqual(JSON.parse(text).cells,[{cell_type:'markdown',source:['标题\n','\n'],metadata:{}}]);
   });
+  await t.test('language switch preserves edits and command keys respect editor focus',async()=>{
+    const cells=['first','second'].map(source=>({cell_type:'markdown',metadata:{},source}));
+    await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells}));
+    await view.getByText('first',{exact:true}).dblclick();
+    await textInEditor('保存');
+    await view.getByLabel('Switch to English').click();
+    await view.getByText('Unsaved',{exact:true}).waitFor();
+    await view.getByLabel('Cell source',{exact:true}).press('End');
+    await page.keyboard.type('abmyjk');
+    assert.equal(await source.textContent(),'保存abmyjk');
+    await source.press('Escape');
+    await page.keyboard.press('j');
+    await view.getByLabel('Cell 2',{exact:true}).locator('select').waitFor();
+    await page.keyboard.press('y');
+    await view.locator('section.code.selected').waitFor();
+    await page.keyboard.press('m');
+    await view.locator('section.markdown.selected').waitFor();
+    await page.keyboard.press('a');
+    await source.waitFor();
+    assert.equal(await view.locator('section').count(),3);
+    await source.press('Escape');
+    await page.keyboard.press('b');
+    await source.waitFor();
+    assert.equal(await view.locator('section').count(),4);
+    await source.press('Escape');
+    await page.keyboard.press('k');
+    await page.keyboard.press('Enter');
+    await view.locator('section:nth-child(2) .cm-content').waitFor();
+    await source.press('Escape');
+    await view.getByRole('button',{name:'Save',exact:true}).click();
+    await view.getByText('Saved',{exact:true}).waitFor();
+    assert.equal([JSON.parse(await readFile(copy,'utf8')).cells[0].source].flat().join(''),'保存abmyjk');
+    await view.getByLabel('切换到中文').click();
+    await saved();
+  });
+  async function action(name) {
+    await view.getByRole('button',{name:'单元格操作',exact:true}).click();
+    const menu=view.getByRole('dialog',{name:'单元格操作'});
+    if (process.env.ACTIONS_SCREENSHOT && name==='运行上方所有格')
+      await menu.screenshot({path:process.env.ACTIONS_SCREENSHOT});
+    await menu.getByRole('button',{name}).click();
+  }
+  await t.test('outline unfolds and focuses headings, cell clipboard and undoable output clearing',async()=>{
+    const first={...sample.cells[0],source:'# Start\n\n~~~\n# not a heading\n~~~\n\n## **Deep** link'};
+    await editable(JSON.stringify({...sample,cells:[first,sample.cells[1]]}));
+    await view.getByRole('heading',{name:'Start'}).waitFor();
+    await view.locator('section.markdown .fold').click();
+    await view.getByRole('button',{name:'标题目录'}).click();
+    assert.deepEqual(await view.locator('.commands[open] button span').allTextContents(),['Start','Deep link']);
+    await view.getByLabel('筛选标题').fill('deep');
+    await view.getByLabel('筛选标题').press('Enter');
+    await view.locator('section.selected h2:focus').waitFor();
+    await page.keyboard.press('c');
+    await page.keyboard.press('v');
+    await view.locator('section.markdown:nth-child(2)').waitFor();
+    await page.keyboard.press('x');
+    await view.locator('section.code:nth-child(2).selected').waitFor();
+    await action('粘贴到下方');
+    await view.locator('section.markdown:nth-child(3)').waitFor();
+    await view.locator('section.code .input pre').click();
+    await action('复制单元格');
+    await action('粘贴到下方');
+    await view.locator('section.code.selected .output').waitFor();
+    await action('清除当前格输出');
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[2]','[ ]']);
+    await action('清除全部输出');
+    await view.getByText('确认清除').click();
+    assert.equal(await view.locator('.output').count(),0);
+    await view.getByLabel('撤销').click();
+    await save.click();await saved();
+    const {cells}=JSON.parse(await readFile(copy,'utf8'));
+    assert.equal(new Set(cells.map(c=>c.id)).size,4);
+    assert.deepEqual(cells[1],sample.cells[1]);
+    assert.deepEqual(cells[2].outputs,[]);
+    assert.equal(cells[2].execution_count,null);
+    assert.deepEqual({...cells[3],id:first.id},first);
+  });
   await t.test('missing Python does not block editing or saving',async()=>{
     const cells=[{cell_type:'code',metadata:{},source:'x=1',outputs:[],execution_count:null}];
     await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}}),'missing.ipynb');
+    await view.locator('section.code .input pre').filter({hasText:'x=1'}).waitFor();
     await view.getByRole('button',{name:'运行单元格',exact:true}).click();
     await view.getByText(/未找到支持的 Python/).waitFor();
     await view.locator('section.code .input pre').dblclick();
@@ -370,8 +462,9 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code pre').first().dblclick();
     await textInEditor('a=6');
     assert.deepEqual(events,[]);
-    await run.first().click();
+    await source.press('Control+Enter');
     await confirm.waitFor();
+    assert.equal(await view.locator('section.selected').getAttribute('aria-label'),'单元格 1');
     assert.deepEqual(events,['prepare_kernel']);
     await confirm.getByText('取消').click();
     await confirm.waitFor({state:'hidden'});
@@ -411,6 +504,34 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code').first().waitFor();
   };
   const kernelOnly={skip:process.env.VIEWER_KERNEL_TESTS!=='1'};
+  await t.test('explicit dependency probe, run ranges and transient timings',kernelOnly,async()=>{
+    const cells=['import os as x, math\nprint(11)',
+      'if False:\n    from viewer_definitely_missing import test\nprint(22)',
+      '# import ignored_comment\nprint(33)'].map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    await openFixture({nbformat:4,nbformat_minor:4,cells,metadata:{}});
+    const before=events.length;
+    await view.getByRole('button',{name:'Python 环境'}).click();
+    await view.getByText('检查依赖',{exact:true}).click();
+    await view.locator('.python-check').getByText(/未找到模块.*viewer_definitely_missing$/).waitFor();
+    assert.match(await view.locator('.python-check').textContent(),/已检查 5/);
+    assert.deepEqual(events.slice(before),['prepare_kernel','check_python']);
+    await view.getByText('使用此环境',{exact:true}).click();
+    await view.locator('section.code .input pre').nth(1).click();
+    for (const [name,counts] of [['运行上方所有格',['[1]','[ ]','[ ]']],['运行下方所有格',['[1]','[ ]','[2]']],
+      ['从当前格运行到末尾',['[1]','[3]','[4]']]]) {
+      await action(name);await approve();await idle();
+      assert.deepEqual(await view.locator('.count').allTextContents(),counts);
+    }
+    assert.equal(await view.locator('section .elapsed').count(),3);
+    await view.getByRole('button',{name:'Python 环境'}).click();
+    await view.getByText('取消',{exact:true}).filter({visible:true}).click();
+    await idle();
+    await runCell.last().click();await idle();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[3]','[5]']);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+    assert.doesNotMatch(await readFile(copy,'utf8'),/duration_ms|elapsed/);
+  });
   await t.test('Shift+Enter, live output, run all, safe table and PNG, save/reload',kernelOnly,async()=>{
     const demo=JSON.parse(await readFile('tests/运行验收.ipynb','utf8'));
     demo.cells[0].attachments={keep:{'image/png':'AA=='}};
@@ -425,12 +546,17 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await runAll.click();
     await view.getByText('取消',{exact:true}).filter({visible:true}).click();
     await idle();
-    await runAll.click();await approve();
+    await view.getByLabel('Switch to English').click();
+    await view.getByText('Python idle',{exact:true}).waitFor();
+    await view.getByRole('button',{name:'Run all',exact:true}).click();
+    await view.getByText(/Only run trusted code/).waitFor();
+    await view.getByText('Confirm run',{exact:true}).click();
+    await view.getByLabel('切换到中文').click();
     await view.locator('.output td').filter({hasText:'42'}).waitFor({timeout:15000});
     await idle();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[2]','[3]','[4]']);
     if (process.env.KERNEL_SCREENSHOT) {
-      await page.setViewportSize({width:1260,height:940});
+      await page.setViewportSize({width:1260,height:1040});
       await view.locator('.reader').evaluate(node=>node.scrollTop=0);
       await page.screenshot({path:process.env.KERNEL_SCREENSHOT});
     }

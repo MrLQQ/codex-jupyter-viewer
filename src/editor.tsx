@@ -1,3 +1,4 @@
+import { useT } from './locale';
 import { useLayoutEffect, useRef } from 'react';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view';
@@ -10,6 +11,7 @@ import { lines, type Cell } from './notebook';
 type Props={cell:Cell; onChange:(text:string)=>void; finish:()=>void};
 
 export function Editor({cell,onChange,finish}:Props) {
+  const t=useT();
   const mount=useRef<HTMLDivElement>(null);
   const callbacks=useRef({onChange,finish});
   callbacks.current={onChange,finish};
@@ -20,7 +22,7 @@ export function Editor({cell,onChange,finish}:Props) {
       state:EditorState.create({
         doc:lines(cell.source),
         extensions:[
-          EditorView.contentAttributes.of({'aria-label':'单元格源码',spellcheck:'false'}),
+          EditorView.contentAttributes.of({spellcheck:'false'}),
           EditorView.lineWrapping, history(), bracketMatching(), highlightActiveLine(),
           syntaxHighlighting(defaultHighlightStyle),
           code?[python(),lineNumbers()]:cell.cell_type==='markdown'?markdown():[],
@@ -38,5 +40,8 @@ export function Editor({cell,onChange,finish}:Props) {
     mount.current?.scrollIntoView({block:'nearest'});
     return ()=>view.destroy();
   },[]);
+  useLayoutEffect(()=>{
+    mount.current?.querySelector('.cm-content')?.setAttribute('aria-label',t('单元格源码'));
+  },[t,cell.cell_type]);
   return <div className="source-editor" ref={mount}/>;
 }

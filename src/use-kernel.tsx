@@ -1,15 +1,17 @@
+import { PythonCheck } from './python-check';
+import { useT } from './locale';
 import { useEffect, useRef, useState } from 'react';
 import type { App } from '@modelcontextprotocol/ext-apps';
-import { Power, ChevronsRight, Square, RotateCw } from 'lucide-react';
+import { ChevronDown, Power, ChevronsRight, Square, RotateCw } from 'lucide-react';
 import { lines, type Cell } from './notebook';
 import type { useNotebook } from './workbench';
 
 type Setup={session:string; choices:string[]; cwd:string};
 type Active={session:string; python:string};
-type Request={cells:Cell[]; all?:boolean; advance?:boolean; restart?:boolean};
+type Request={cells:Cell[]; select?:boolean; range?:'above'|'below'|'from'; all?:boolean; advance?:boolean; restart?:boolean};
 type Pending=Request & {setup?:Setup};
 export type Result=Pick<Cell,'execution_count'|'outputs'>;
-type Reply=Result & {done:boolean;revision?:number;failed?:boolean};
+type Reply=Result & {duration_ms?:number;done:boolean;revision?:number;failed?:boolean};
 
 async function call<T>(app:App,name:string,args:Record<string,unknown>) {
   const r=await app.callServerTool({name,arguments:args});
@@ -61,8 +63,12 @@ function outputs(reply:Reply) {
 const runnable=(cell:Cell)=>cell.cell_type==='code' && !!lines(cell.source).trim();
 
 export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
+  const t=useT();
   const current=useRef<Active|null>(null);
   const [interpreter,setInterpreter]=useState('');
+  const [preferred,prefer]=useState('');
+  const [choice,choose]=useState('');
+  const [blocked,block]=useState(false);
   const [running,setRunning]=useState<Cell|null>(null);
   const [partial,setPartial]=useState<Cell['outputs']>();
   const [phase,setPhase]=useState('');
@@ -102,27 +108,38 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   },[interpreter,phase]);
 
   async function start(request:Request) {
-    if (locked.current || (!request.cells.length&&!request.restart)) return;
+    if (locked.current || (!request.cells.length&&!request.restart&&!request.select)) return;
     locked.current=true;
     book.finish();setPhase('准备中…');setError('');
     const ticket=version.current;
     try {
-      if (!current.current) {
+      if (!current.current || request.select) {
         const setup=await call<Setup>(app,'prepare_kernel',{});
         if (version.current!==ticket) {
           void call(app,'close_kernel',{session:setup.session}).catch(()=>{});
           return;
         }
-        current.current={session:setup.session,python:setup.choices[0]};
+        const path=setup.choices.includes(preferred)?preferred:setup.choices[0];
+        choose(path);block(false);
         setPending({...request,setup});
       } else if (request.all || request.restart) setPending(request);
       else await execute(request);
     } catch (e) {
-      if (ticket===version.current) reset(e instanceof Error?e.message:'无法准备 Python 环境。');
+      if (ticket===version.current) {finish();setError(e instanceof Error?e.message:'无法准备 Python 环境。');}
     }
   }
 
-  async function execute({cells,all,advance,restart}:Request) {
+  async function execute({cells,all,advance,restart,setup,select}:Pending) {
+    if (setup) {
+      prefer(choice);
+      if (select) {
+        void call(app,'close_kernel',{session:setup.session}).catch(()=>{});
+        if (current.current && current.current.python!==choice) reset();
+        else finish();
+        return;
+      }
+      current.current={session:setup.session,python:choice};
+    }
     const ticket=version.current;
     const active=current.current!;
     const {session}=active;
@@ -155,7 +172,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
         } while (true);
         if (restart) break;
         const unchanged=latest.current.cells.includes(cell);
-        latest.current.applyResult(cell,{outputs:outputs(reply),execution_count:reply.execution_count});
+        latest.current.applyResult(cell,{outputs:outputs(reply),execution_count:reply.execution_count},reply.duration_ms);
         if (stopping.current || !unchanged) break;
         if (advance) latest.current.advance(cell);
         if (reply.failed) {
@@ -172,49 +189,66 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   const run=(cell:Cell,advance=false)=>start({cells:[cell],advance});
   useEffect(()=>{
     function shortcut(e:KeyboardEvent) {
-      if (e.key!=='Enter' || !e.shiftKey || e.metaKey || e.altKey || e.ctrlKey ||
+      if (e.key!=='Enter' || e.shiftKey===e.ctrlKey || e.metaKey || e.altKey ||
           e.isComposing || document.querySelector('dialog[open]') ||
           (e.target as HTMLElement).closest?.('input,select,textarea,button,.sidebar')) return;
       const cell=book.cells[book.selected];
       if (!cell) return;
       e.preventDefault();e.stopPropagation();
       if (e.repeat || locked.current) return;
-      if (runnable(cell)) void run(cell,true);
-      else {book.finish();book.advance(cell);}
+      if (runnable(cell)) void run(cell,e.shiftKey);
+      else {book.finish();if (e.shiftKey) book.advance(cell);}
     }
     window.addEventListener('keydown',shortcut,true);
     return ()=>window.removeEventListener('keydown',shortcut,true);
   });
 
   const controls=<>
-    <button disabled={!!phase||!book.cells.some(runnable)} onClick={()=>void start({cells:book.cells.filter(runnable),all:true})}><ChevronsRight/>全部运行</button>
-    <button disabled={!running||stopping.current} aria-label="停止" title="中断当前格并停止队列"
+    <button disabled={!!phase||!book.cells.some(runnable)} onClick={()=>void start({cells:book.cells.filter(runnable),all:true})}><ChevronsRight/>{t('全部运行')}</button>
+    <button disabled={!running||stopping.current} className="stop" aria-label={t('停止')} title={t('中断当前格并停止队列')}
       onClick={()=>{stopping.current=true;setPhase('正在中断…');}}><Square/></button>
-    <button disabled={!interpreter||!!phase} aria-label="重启内核" title="重启内核"
+    <button disabled={!interpreter||!!phase} aria-label={t('重启内核')} title={t('重启内核')}
       onClick={()=>void start({cells:[],restart:true})}><RotateCw/></button>
   </>;
   const status=<>
     <span className={'dot'+(interpreter?' online':'')}/>
-    <span title={interpreter}>{pending?'等待确认':phase||(interpreter?'Python 空闲':'内核未启动')}</span>
-    {interpreter && <button aria-label="关闭内核" title="关闭内核，结束运行并清空变量" onClick={()=>reset()}><Power/></button>}
+    <button className="environment" aria-label={t('Python 环境')} title={interpreter||preferred||t('选择 Python 环境')}
+      disabled={!!phase} onClick={()=>void start({cells:[],select:true})}>
+      {t(pending?'等待确认':phase||(interpreter?'Python 空闲':'内核未启动'))}<ChevronDown/>
+    </button>
+    {interpreter && <button className="shutdown" aria-label={t('关闭内核')} title={t('关闭内核，结束运行并清空变量')} onClick={()=>reset()}><Power/></button>}
   </>;
-  const cancel=()=>pending?.setup?reset():finish();
+  const cancel=()=>{
+    if (pending?.setup) void call(app,'close_kernel',{session:pending.setup.session}).catch(()=>{});
+    finish();
+  };
   const prompt=<>
-    {error && <div role="alert" className="feedback"><span>{error}</span><button onClick={()=>setError('')}>知道了</button></div>}
-    {pending && <dialog ref={dialog} className="confirm kernel" aria-label="运行本机 Python" onCancel={cancel}>
-      <strong>{pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？'}</strong>
-      {!pending.restart && <p>代码可使用你的本机权限读写文件、访问网络。请只运行可信代码。同一标签内的后续单格运行会复用此内核。</p>}
+    {error && <div role="alert" className="feedback"><span>{t(error)}</span><button onClick={()=>setError('')}>{t('知道了')}</button></div>}
+    {pending && <dialog ref={dialog} className="confirm kernel" aria-label={t('运行本机 Python')} onCancel={cancel}>
+      <strong>{t(pending.select?'选择 Python 环境':pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？')}</strong>
+      {pending.range && <p>{t(pending.range==='above'?'仅运行当前格上方的代码':pending.range==='below'?'仅运行当前格下方的代码':'从当前格运行到末尾')}</p>}
+      {pending.select && interpreter && choice!==interpreter && <p>{t('切换环境会关闭当前内核并清空变量。')}</p>}
+      {!pending.select && !pending.restart && <p>{t('代码可使用你的本机权限读写文件、访问网络。请只运行可信代码。同一标签内的后续单格运行会复用此内核。')}</p>}
       {pending.setup && <>
-        <label>Python 解释器<select defaultValue={pending.setup.choices[0]} onChange={e=>{
-          if (current.current) current.current.python=e.target.value;
-        }}>{pending.setup.choices.map(p=><option key={p}>{p}</option>)}</select></label>
-        <p>工作目录<br/><code>{pending.setup.cwd}</code></p>
-        <p>空闲 15 分钟后回收，变量会清空。单格最长运行 120 秒。</p>
+        <label>{t('Python 解释器')}<select value={choice} onChange={e=>{choose(e.target.value);block(false);}}>{pending.setup.choices.map(p=><option key={p}>{p}</option>)}</select></label>
+        <PythonCheck key={choice} cells={book.cells}
+          check={modules=>call(app,'check_python',{session:pending.setup!.session,python:choice,modules})}
+          onBlocked={block}/>
+        <p>{t('工作目录')}<br/><code>{pending.setup.cwd}</code></p>
+        <p>{t('空闲 15 分钟后回收，变量会清空。单格最长运行 120 秒。')}</p>
       </>}
-      {pending.all && <p>使用当前页面的代码，包括未保存的修改。遇到错误即停止。</p>}
-      <button autoFocus onClick={cancel}>取消</button>
-      <button onClick={()=>void execute(pending)}>{pending.restart?'确认重启':'确认运行'}</button>
+      {pending.all && <p>{t('使用当前页面的代码，包括未保存的修改。遇到错误即停止。')}</p>}
+      <button autoFocus onClick={cancel}>{t('取消')}</button>
+      <button disabled={!!pending.setup&&blocked} onClick={()=>void execute(pending)}>{t(pending.select?'使用此环境':pending.restart?'确认重启':'确认运行')}</button>
     </dialog>}
   </>;
-  return {run,running,busy:!!phase,partial,status,controls,prompt};
+  function range(kind:'above'|'below'|'from') {
+    const i=book.selected;
+    if (i<0) return [];
+    return (kind==='above'?book.cells.slice(0,i):book.cells.slice(i+Number(kind==='below'))).filter(runnable);
+  }
+  function runRange(kind:'above'|'below'|'from') {
+    void start({cells:range(kind),range:kind,all:true});
+  }
+  return {run,range,runRange,running,busy:!!phase,partial,status,controls,prompt};
 }

@@ -1,3 +1,6 @@
+import type { App } from '@modelcontextprotocol/ext-apps';
+import { useSaving } from './saving';
+import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
@@ -7,15 +10,18 @@ import { Editor } from './editor';
 
 export type Document = {nb:Notebook; raw:string; uri:string; etag?:string};
 
-export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,reload:()=>void) {
+export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:()=>void) {
+  const t=useT();
   const [cells,setCells]=useState(doc?.nb.cells??[]);
   const [saved,setSaved]=useState(cells);
+  const [clipboard,copy]=useState<Cell>();
+  const timings=useRef(new WeakMap<Cell,number>());
   const [selected,select]=useState(-1);
   const [editing,edit]=useState<number|null>(null);
   const [message,notify]=useState('');
   const [saving,setSaving]=useState(false);
   const [conflict,setConflict]=useState(false);
-  const [confirm,setConfirm]=useState<'delete'|'discard'>();
+  const [confirm,setConfirm]=useState<'delete'|'discard'|'clear'>();
   const dialog=useRef<HTMLDialogElement>(null);
   const undo=useRef<Cell[][]>([]), redo=useRef<Cell[][]>([]);
   const typing=useRef<Cell[]|null>(null);
@@ -52,11 +58,37 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     select(Math.min(selected,next.length-1));
     notify('');
   }
-  function insert(type:Cell['cell_type']) {
-    const index=selected<0?cells.length:selected+1;
+  function insert(type:Cell['cell_type'],index=selected<0?cells.length:selected+1) {
     const next=cells.slice();
     next.splice(index,0,newCell(type,doc?.nb.nbformat_minor));
     record(next);select(index);edit(index);
+  }
+  function clip(action:'copy'|'cut'|'paste') {
+    if (!writable) return;
+    if (action==='paste') {
+      if (!clipboard) return;
+      const next=cells.slice();
+      const index=selected<0?cells.length:selected+1;
+      // Cell data is immutable. A fresh identity also isolates results of queued runs.
+      const pasted={...clipboard};
+      if (pasted.id || (doc?.nb.nbformat_minor??0)>=5) pasted.id=newCell(pasted.cell_type,5).id;
+      next.splice(index,0,pasted);
+      finish();record(next);select(index);
+    } else if (cells[selected]) {
+      copy(cells[selected]);
+      if (action==='cut') {
+        finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
+      } else notify('已复制单元格，可按 V 粘贴到下方。');
+    }
+  }
+  function hasOutput(cell?:Cell) {
+    return cell?.cell_type==='code' && (!!cell.outputs?.length || cell.execution_count!=null || timings.current.has(cell));
+  }
+  function clearOutputs(all=false) {
+    if (!writable || !(all?cells.some(hasOutput):hasOutput(cells[selected]))) return;
+    finish();
+    record(cells.map((cell,i)=>(all||i===selected)&&hasOutput(cell)
+      ?{...cell,outputs:[],execution_count:null}:cell));
   }
   function move(index:number,delta:number) {
     const next=cells.slice();
@@ -82,37 +114,61 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     select(next);
     document.querySelectorAll('main section')[next]?.scrollIntoView({block:'nearest'});
   }
-  function applyResult(target:Cell,result:Result) {
+  function applyResult(target:Cell,result:Result,duration?:number) {
     // Edits replace the object. A moved cell retains its identity, even without an id.
     const index=cells.indexOf(target);
     if (index<0) {notify('运行期间单元格内容已更改或删除，未写入旧结果。');return;}
     const next=cells.slice();
     next[index]={...target,...result};
+    if (duration!==undefined) timings.current.set(next[index],duration);
     record(next);
   }
+  const options=useSaving({app,doc,cells,dirty,saving,conflict,save,restore:next=>{
+    finish();select(-1);record(next);
+  }});
   async function save() {
     if (!doc || !tag.current || !extensions.resources || writing.current || !dirty || conflict) return;
     writing.current=true;
     typing.current=null;
     setSaving(true);notify('');
     try {
-      const result=await extensions.resources.write(doc.uri,{
-        text:serializeNotebook(doc.raw,doc.nb,cells),ifMatch:tag.current
-      });
+      const text=serializeNotebook(doc.raw,doc.nb,cells);
+      const result=await extensions.resources.write(doc.uri,{text,ifMatch:tag.current});
+      if (result.outcome!=='saved') options.stop();
       if (result.outcome==='saved') {
         tag.current=result.etag;
         setSaved(cells);
+        await options.committed(result.etag,text);
       } else if (result.outcome==='conflict') {
         setConflict(true);
       } else if (result.outcome==='too-large') notify('超出宿主写入上限（'+result.maxBytes+' 字节），未保存。');
-    } catch {notify('保存失败，修改仍在当前页。请检查文件权限后重试。');}
+    } catch {options.stop();notify('保存失败，修改仍在当前页。请检查文件权限后重试。');}
     finally {writing.current=false;setSaving(false);}
   }
 
   useEffect(()=>{
     function shortcut(e:KeyboardEvent) {
-      if (!writable || e.isComposing || !(e.metaKey||e.ctrlKey) || e.altKey || dialog.current?.open) return;
+      if (!writable || e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
       const key=e.key.toLowerCase();
+      if (!e.metaKey && !e.ctrlKey) {
+        if (editing!==null || (selected<0 && key!=='v') || e.shiftKey || e.repeat ||
+            (e.target as HTMLElement).closest?.('input,textarea,select,button,a,[contenteditable],.sidebar') ||
+            !window.getSelection()?.isCollapsed) return;
+        if (key==='c'||key==='x'||key==='v') clip(key==='c'?'copy':key==='x'?'cut':'paste');
+        else if (key==='enter') begin(selected);
+        else if (key==='a' || key==='b') insert('code',selected+Number(key==='b'));
+        else if (key==='m' || key==='y') {
+          const type=key==='m'?'markdown':'code';
+          if (cells[selected].cell_type!==type) convert(selected,type);
+        } else if (['j','k','arrowup','arrowdown'].includes(key)) {
+          const delta=key==='j'||key==='arrowdown'?1:-1;
+          const index=Math.max(0,Math.min(cells.length-1,selected+delta));
+          choose(index);
+          document.querySelectorAll('main > section')[index]?.scrollIntoView({block:'nearest'});
+        } else return;
+        e.preventDefault();
+        return;
+      }
       if (key==='s' && !e.shiftKey) {e.preventDefault();void save();}
       if (key==='z' && !(e.target as HTMLElement)?.closest?.('.cm-editor,input,textarea')) {
         e.preventDefault();history(!e.shiftKey);
@@ -126,12 +182,13 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
       window.removeEventListener('beforeunload',warn);
     };
   });
-  function ask(action:'delete'|'discard') {
+  function ask(action:'delete'|'discard'|'clear') {
     setConfirm(action);dialog.current?.showModal();
   }
   function accept() {
     dialog.current?.close();
-    if (confirm==='discard') {reload();return;}
+    if (confirm==='clear') {clearOutputs(true);return;}
+    if (confirm==='discard') {options.stop();void options.clear();reload();return;}
     finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
   }
   function canOpen() {
@@ -139,28 +196,30 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     return !changed;
   }
   const actions=<>
-    <button disabled={!writable||!dirty||saving||conflict} aria-label="保存" title="保存 (⌘S)" onClick={save}><Save/></button>
+    <button disabled={!writable||!dirty||saving||conflict} aria-label={t('保存')} title={t('保存 (⌘S)')} onClick={save}><Save/></button>
     {writable && <>
-      <button aria-label="撤销" title="撤销" disabled={!undo.current.length} onClick={()=>history(true)}><Undo2/></button>
-      <button aria-label="重做" title="重做" disabled={!redo.current.length} onClick={()=>history(false)}><Redo2/></button>
+      {options.toggle}
+      <button aria-label={t('撤销')} title={t('撤销')} disabled={!undo.current.length} onClick={()=>history(true)}><Undo2/></button>
+      <button aria-label={t('重做')} title={t('重做')} disabled={!redo.current.length} onClick={()=>history(false)}><Redo2/></button>
     </>}
-    <i/><button disabled={!writable} onClick={()=>insert('code')}><Plus/>代码</button>
+    <i/><button disabled={!writable} onClick={()=>insert('code')}><Plus/>{t('代码')}</button>
     <button disabled={!writable} onClick={()=>insert('markdown')}><Plus/>Markdown</button><i/>
   </>;
-  const status=<span className={changed?'unsaved':''} role="status" title={!writable?'宿主未提供写入权限或文件版本标识':undefined}>
-    {!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存'}
+  const status=<span className={changed?'unsaved':''} role="status" title={!writable?t('宿主未提供写入权限或文件版本标识'):undefined}>
+    {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
   </span>;
   const banner=<>
+    {options.panel}
     {(message||conflict||dirty) && <div className="feedback" role="alert">
-      <span>{conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||'修改仅在当前页，关闭前请保存。'}</span>
-      {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>放弃并重新加载</button>}
-      {message && !conflict && <button onClick={()=>notify('')}>知道了</button>}
+      <span>{t(conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||(options.hasDraft?'已保留本机草稿，原文件尚未保存。':options.auto?'等待自动保存…':'修改仅在当前页，关闭前请保存。'))}</span>
+      {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}
+      {message && !conflict && <button onClick={()=>notify('')}>{t('知道了')}</button>}
     </div>}
-    <dialog className="confirm" ref={dialog} aria-label="确认操作">
-      <strong>{confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？'}</strong>
-      <p>{confirm==='delete'?'此操作可以撤销。':'尚未保存的内容将丢失。'}</p>
-      <button onClick={()=>dialog.current?.close()}>取消</button>
-      <button onClick={accept}>{confirm==='delete'?'确认删除':'放弃修改'}</button>
+    <dialog className="confirm" ref={dialog} aria-label={t('确认操作')}>
+      <strong>{t(confirm==='clear'?'清除所有代码格的输出和执行序号？':confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？')}</strong>
+      <p>{t(confirm!=='discard'?'此操作可以撤销。':'尚未保存的内容将丢失。')}</p>
+      <button onClick={()=>dialog.current?.close()}>{t('取消')}</button>
+      <button onClick={accept}>{t(confirm==='clear'?'确认清除':confirm==='delete'?'确认删除':'放弃修改')}</button>
     </dialog>
   </>;
   function controls(index:number):ReactNode {
@@ -168,16 +227,16 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     const active=index===selected;
     return <div className="cell-tools" onClick={e=>e.stopPropagation()}>
       {active && <>
-        <select aria-label="单元格类型" value={cells[index].cell_type}
+        <select aria-label={t('单元格类型')} value={cells[index].cell_type}
           onChange={e=>convert(index,e.target.value as Cell['cell_type'])}>
-          <option value="code">代码</option><option value="markdown">Markdown</option><option value="raw">原始文本</option>
+          <option value="code">{t('代码')}</option><option value="markdown">Markdown</option><option value="raw">{t('原始文本')}</option>
         </select>
-        <button title="上移" aria-label="上移" disabled={index===0} onClick={()=>move(index,-1)}><ArrowUp/></button>
-        <button title="下移" aria-label="下移" disabled={index===cells.length-1} onClick={()=>move(index,1)}><ArrowDown/></button>
-        <button title="删除" aria-label="删除" onClick={()=>ask('delete')}><Trash2/></button>
+        <button title={t('上移')} aria-label={t('上移')} disabled={index===0} onClick={()=>move(index,-1)}><ArrowUp/></button>
+        <button title={t('下移')} aria-label={t('下移')} disabled={index===cells.length-1} onClick={()=>move(index,1)}><ArrowDown/></button>
+        <button title={t('删除')} aria-label={t('删除')} onClick={()=>ask('delete')}><Trash2/></button>
       </>}
-      {editing===index?<button aria-label="完成编辑" title="完成编辑 (Esc)" onClick={finish}><Check/>完成</button>:
-        <button aria-label={'编辑单元格 '+(index+1)} title="编辑" onClick={()=>begin(index)}><Pencil/></button>}
+      {editing===index?<button aria-label={t('完成编辑')} title={t('完成编辑 (Esc)')} onClick={finish}><Check/>{t('完成')}</button>:
+        <button aria-label={t('编辑单元格 ')+(index+1)} title={t('编辑')} onClick={()=>begin(index)}><Pencil/></button>}
     </div>;
   }
   function begin(index:number) {
@@ -185,10 +244,11 @@ export function useNotebook(doc:Document|undefined,extensions:OpenAIExtensions,r
     typing.current=null;select(index);edit(index);
   }
   function choose(index:number) {
-    if (!writable||index===selected) return;
+    if (index===selected) return;
     finish();select(index);
   }
   const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} finish={finish}
     onChange={text=>update(editing,text)}/>;
-  return {actions,status,banner,controls,editor,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
+  return {actions,status,banner,controls,editor,writable,clip,canPaste:!!clipboard,
+    hasOutput,clearOutputs,clearAll:()=>ask('clear'),timings:timings.current,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
 }

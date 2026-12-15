@@ -25,6 +25,14 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
   const a=await request(first,'prepare_kernel',{});
   if (!a.choices)throw Error('missing interpreters');
   assert.equal(a.cwd,cwd);
+  const probe={session:a.session,python:a.choices[0],modules:['os','json','viewer_absent_package']};
+  assert.equal((await call(second,'check_python',probe)).isError,true);
+  assert.equal((await call(first,'check_python',{...probe,python:'/bin/sh'})).isError,true);
+  assert.equal((await call(first,'check_python',{...probe,modules:['a.b']})).isError,true);
+  const check=await request(first,'check_python',probe);
+  assert.match(check.version,/^3\./);
+  assert.deepEqual(check.missing,['viewer_absent_package']);
+  assert.ok(check.checked.includes('ipykernel') && check.checked.includes('jupyter_client'));
   const b=await request(first,'prepare_kernel',{});
   const c=await request(second,'prepare_kernel',{});
   assert.notEqual(a.session,b.session);
@@ -45,6 +53,7 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
   assert.equal((await run(first,a,args.code)).execution_count,1);
   const result=await run(first,a,'import sys, os, json\nprint(json.dumps([sys.executable, os.getcwd(), os.getpid()]))\nn*7');
   assert.equal(result.execution_count,2);
+  assert.ok(Number.isFinite(result.duration_ms) && result.duration_ms>=0);
   const [python,dir,pid]=JSON.parse(result.outputs[0].text);
   assert.equal(python,a.choices[0]);
   assert.equal(dir,cwd);

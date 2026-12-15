@@ -8,11 +8,22 @@
 
 ## 0.5 · Editing / 编辑体验
 
-- Localize the UI in English and Chinese, including runtime warnings and accessible labels. Test Jupyter keyboard commands in both edit and command modes.
-- Prototype opt-in draft recovery with conflict checks. Keep manual saves as the default. Profile notebooks with many images before changing rendering.
-- 为工具栏、运行提示和辅助功能补齐中英文。区分命令与编辑模式的快捷键。先验证草稿恢复及外部冲突，再考虑可选自动保存。用图文长文档测量性能。
+- **Beta 1** · English and Chinese UI, keyboard navigation and cell commands. / 中英文界面、键盘导航与单元格操作。
+- **Beta 2** · Optional local drafts and autosave, conflict detection and long-notebook profiling. Manual saves remain the default. / 可选本机草稿与自动保存、外部冲突检测、长文档性能测试，默认手动保存。
+
+## 0.6 · Navigation and execution / 导航与执行
+
+- **Beta 1** · Search Markdown headings, copy or move cells, clear outputs, select Python, check imports on demand, run ranges and see per-cell timings. / 标题检索与跳转、单元格剪贴、输出清理、Python 环境选择与按需依赖检查、分段运行和单格计时。
+
+### Combined desktop check for 0.5 and 0.6 / 两版联合桌面验收
+
+Use disposable copies of the examples below in the Codex desktop panel. / 在 Codex 桌面面板中用以下示例的副本操作。
+
+1. [Weekly orders · 每周订单](examples/weekly-orders.ipynb) — Check the chart, formula and saved result with the kernel off. Toggle language and theme. Search for Saturday in the outline, then copy, paste, cut and undo. / 不启动内核，检查图表、公式和已保存结果。切换语言与主题，在目录搜索 Saturday，练习复制、粘贴、剪切和撤销。
+2. Enable only local drafts. Edit a heading, wait for the draft indicator and reopen the same file. Restore, then enable autosave and verify the change after reopening. Try a same-name copy in another folder to check isolation. / 仅开启本机草稿，修改标题，等草稿提示出现后重开文件。恢复草稿，开启自动保存，保存后重开核对。另一个目录的同名文件不应出现该草稿。
+3. [Execution demo · 运行验收](tests/运行验收.ipynb) — Check a trusted interpreter. Select the second code cell, run above, then run selected and below. Expect 42, a table and timings. Clear all outputs, undo, save and reopen. Results should persist without timings. / 检查可信解释器。选中第二个代码格，先运行上方，再从当前格运行到末尾。检查 42、表格和耗时。清除全部输出后撤销，保存再打开，应保留结果，耗时不写入文件。
 
 ## 1.0 · Distribution / 稳定发布
 
-- Verify install, upgrade and removal on each supported desktop. Publish versioned packages with checksums and a compatibility table. Record a short walkthrough using only the public examples.
-- 逐平台验证安装、升级和卸载，提供带校验值的版本包和兼容表。使用公开示例录制简短操作演示。
+- **Preview** · Versioned ZIP and SHA-256, [compatibility notes](README.md), [15-second walkthrough](docs/walkthrough.gif) and local CLI tests for switching versions and uninstalling. / 预览版提供带校验值的 ZIP、[兼容表](README.zh-CN.md)、[15 秒演示](docs/walkthrough.gif)和本机 CLI 版本切换及卸载测试。
+- **Pending** · Complete the desktop checks above, verify upgrade and removal on supported desktops, then publish a stable release. / 继续完成上方联合桌面验收，逐平台实测升级、回退和卸载，再发布稳定版。

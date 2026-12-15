@@ -1,5 +1,6 @@
+import { promisify } from 'node:util';
 import type { Cell } from './notebook';
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, readFile, readdir, realpath, stat } from 'node:fs/promises';
@@ -74,15 +75,24 @@ function close(id:string) {
   s?.child?.stdin.end();
 }
 
-function launch(s:Session,python:string) {
+function environment(python:string) {
   // Keep credentials and plugin environment out of the kernel's inherited env.
   const bin=dirname(python);
   const {SystemRoot,APPDATA,LOCALAPPDATA,TEMP,TMP}=process.env;
-  const env=windows ? {
+  return windows ? {
     SystemRoot,APPDATA,LOCALAPPDATA,USERPROFILE:homedir(),TEMP,TMP,
     PATH:[bin,join(bin,'Library/bin'),join(SystemRoot||'C:\\Windows','System32')].join(delimiter)
   } : {HOME:homedir(),PATH:[bin,'/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin'].join(delimiter),
     LANG:'en_US.UTF-8',TMPDIR:process.env.TMPDIR};
+}
+
+const probe=`import importlib.util, json, sys
+names = list(dict.fromkeys(["jupyter_client","ipykernel",*sys.argv[1:]]))
+missing = [name for name in names if importlib.util.find_spec(name) is None]
+print(json.dumps(dict(version=sys.version.split()[0],checked=names,missing=missing)))`;
+
+function launch(s:Session,python:string) {
+  const env=environment(python);
   const child=spawn(python,['-I','-X','utf8','-B','-u',helper,dirname(s.path)],{env,windowsHide:true});
   s.python=python;
   s.child=child;
@@ -132,6 +142,20 @@ export function registerKernels(server:McpServer) {
       sessions.set(id,{path,choices,outputs:[],revision:0,expires:Date.now()+idle});
       return ok({session:id,choices,cwd:dirname(path)});
     } catch {return fail('无法验证当前 Notebook 路径，未启动 Python。');}
+  });
+  server.registerTool('check_python',{
+    title:'检查所选 Python 环境',_meta:appOnly,
+    annotations:{readOnlyHint:false,openWorldHint:false},
+    inputSchema:{session,python:z.string(),modules:z.array(z.string().max(100).regex(/^[a-zA-Z_]\w*$/)).max(128)}
+  },async(args,extra)=>{
+    try {
+      const s=await lookup(args.session,extra._meta);
+      if (!s.choices.includes(args.python)) return fail('解释器与会话不匹配。');
+      const {stdout}=await promisify(execFile)(args.python,['-I','-B','-X','utf8','-c',probe,...args.modules],
+        {env:environment(args.python),timeout:8000,windowsHide:true,maxBuffer:65536,encoding:'utf8'});
+      const result=z.object({version:z.string(),checked:z.array(z.string()),missing:z.array(z.string())});
+      return ok(result.parse(JSON.parse(stdout)));
+    } catch {return fail('环境检查失败，请核对解释器路径或重新选择环境。');}
   });
   server.registerTool('run_cell',{
     title:'在本机执行当前 Python 单元格',_meta:appOnly,

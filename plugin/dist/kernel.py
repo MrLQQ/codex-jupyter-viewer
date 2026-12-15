@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from jupyter_client import AsyncKernelManager
@@ -26,6 +27,7 @@ def send(job, **fields):
 
 async def execute(client, request, started):
     key = request["job"]
+    begin = time.monotonic()
     msg_id = client.execute(request["code"], allow_stdin=False, stop_on_error=True)
     remaining = 2 * 1024 * 1024
     count = 0
@@ -76,7 +78,8 @@ async def execute(client, request, started):
             break
     if truncated:
         send(key, output=dict(output_type="stream", name="stderr", text="输出已截断。"))
-    return dict(execution_count=reply["content"].get("execution_count"),
+    return dict(duration_ms=round((time.monotonic() - begin) * 1000),
+                execution_count=reply["content"].get("execution_count"),
                 failed=reply["content"]["status"] != "ok")
 
 

@@ -23,16 +23,44 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm run build
+      - name: Check the committed bundles against the clean build
+        if: runner.os == 'macOS'
+        run: git diff --exit-code --stat -- plugin/dist
       - run: python -m pip install jupyter_client ipykernel
       - name: Select the runner's Python
         run: |
           python -c "from pathlib import Path; import sys; p=Path.home()/'.codex-jupyter-viewer'; p.mkdir(exist_ok=True); (p/'python-paths').write_text(sys.executable, encoding='utf8')"
-      - run: node --test tests/portable.test.mjs tests/kernel.test.mjs
+      - run: node --test tests/portable.test.mjs tests/kernel.test.mjs tests/drafts.test.mjs
         env:
           VIEWER_KERNEL_TESTS: '1'
           VIEWER_TIMEOUT_TEST: '1'
       - name: Browser and packaging tests on macOS
         if: runner.os == 'macOS'
-        run: node --test tests/plugin.test.mjs tests/viewer.test.mjs
+        run: node --test tests/plugin.test.mjs tests/viewer.test.mjs tests/saving.test.mjs
         env:
           VIEWER_KERNEL_TESTS: '1'
+
+  package:
+    needs: portable
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 scripts/package_release.py
+      - name: Require identical archives across time zones
+        run: |
+          sha256sum release/*.zip > "$RUNNER_TEMP/archive.sha256"
+          TZ=Asia/Shanghai python3 scripts/package_release.py
+          sha256sum -c "$RUNNER_TEMP/archive.sha256"
+      - run: cd release && sha256sum -c *.zip.sha256
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push'
+        with:
+          name: codex-jupyter-viewer
+          path: |
+            release/*.zip
+            release/*.zip.sha256
+          if-no-files-found: error
+          retention-days: 14

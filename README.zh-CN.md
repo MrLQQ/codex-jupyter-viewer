@@ -1,45 +1,96 @@
 # Codex 的 Jupyter 查看器
 
-[English](README.md) · **简体中文** · [下载示例](examples/weekly-orders.ipynb) · [开发路线](ROADMAP.md)
+[English](README.md) · **简体中文** · [下载示例](examples/weekly-orders.ipynb) · [开发路线](ROADMAP.md) · [更新日志](CHANGELOG.md)
 
 在 Codex 桌面端的文件面板中打开 `.ipynb`，一边对话，一边看图、读公式、编辑单元格，或在本机运行可信的 Python 代码。它是独立社区插件，安装后 Codex 应用本身保持原样。
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
-**不装 Python 也能试。** 在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)。内核未启动时，应该能看到柱状图、计算公式和已保存的周六占比 22.6%。点击图表可以放大。两张演示图都由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
+**不装 Python 也能试。** 在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)。内核未启动时，应该能看到柱状图、计算公式和已保存的周六占比 22.6%。点击图表可以放大。演示图都由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
+
+<details>
+<summary>观看 15 秒操作演示 · 搜索标题、编辑、运行和保存</summary>
+
+![在目录中搜索 Saturday，编辑 Python 显示精度后运行并保存 22.58% 的结果](docs/walkthrough.gif)
+
+演示使用模拟宿主中的真实插件和本机 Python 内核。为便于观看，已压缩等待时间，并略去含本机路径的解释器确认画面。实际运行前请核对解释器和工作目录。
+</details>
 
 ## 需要安装什么
 
 | 用途 | 前提 |
 | --- | --- |
 | 预览 | 支持 MCP App 文件入口的 Codex 桌面端和 Node.js 22+。仓库已包含构建产物。 |
-| 编辑并保存 | 宿主提供写入权限和文件版本。关闭前请手动保存。 |
+| 编辑并保存 | 宿主提供写入权限和文件版本。默认手动保存。 |
 | 执行 Python | 本地可信的 Python 环境，装有 `jupyter_client`、`ipykernel` 以及代码使用的依赖。 |
 
-日常使用无需浏览器扩展，无需手动启动 Jupyter 服务或执行 npm 安装。当前插件界面为中文。已有 macOS 桌面使用验证，Windows 提供实验性安装方式，Linux 桌面尚未验证。
+日常使用无需浏览器扩展，无需手动启动 Jupyter 服务或执行 npm 安装。插件默认跟随宿主语言。点击工具栏中的 EN 或「中文」即可切换，未保存内容会保留。若宿主禁止存储，语言选择只在本次会话有效。
 
-## 安装 v0.4.0
+| 平台 | 自动化检查 | 桌面验证 |
+| --- | --- | --- |
+| macOS | 内核、草稿、本地安装包、浏览器交互 | Apple 芯片 Mac 已验证早期版本。当前预览版和 Intel Mac 仍待桌面验收。 |
+| Windows | 内核、草稿、指定 Node 路径的本地安装包 | 实验性支持，按下方 PowerShell 步骤安装。 |
+| Linux（Ubuntu） | 内核、草稿、本地安装包 | 桌面集成尚未验证。 |
+
+## 草稿恢复和自动保存
+
+在可写 Notebook 中，点击保存图标旁的「保存选项」。下面两个开关每次打开文件时都默认关闭，可以独立启用。
+
+| 选项 | 工作方式 |
+| --- | --- |
+| 保留本机草稿 | 停止修改 750 毫秒后，插件单独保存一份草稿。关闭标签前请等到出现「已保留本机草稿」。原文件要等保存后才会更新。 |
+| 自动保存原文件 | 停止修改 2 秒后，通过宿主写入原文件，包括运行输出。弹窗打开时暂缓，写入失败或发生冲突后自动关闭。 |
+
+恢复时重新打开同一文件，进入「保存选项」，选择草稿并查看 JSON。点击「恢复到编辑器」后，自动保存会关闭。请核对修改，再手动保存。如果加载的文件版本或内容与草稿基准不符，只能查看或复制，不能直接恢复。有未保存的编辑时，请先处理这些修改。
+
+![使用合成数据在真实插件中展示草稿恢复选项](docs/saving.png)
+
+草稿以**明文**写入 `~/.codex-jupyter-viewer/drafts`，包括代码、附件和输出。敏感文件请勿开启。单份草稿连同封装信息最多 8 MiB。草稿按文件真实路径区分，每个标签页保留独立副本。保存成功或放弃修改会清理当前标签对应的草稿。关闭开关会保留已有副本，如需删除，请点击「删除草稿」并确认。移动或重命名原文件后，原路径下的草稿不会自动关联。若宿主未提供路径、无法进行安全哈希计算或存储不可用，仍可手动保存。
+
+## 目录和单元格操作
+
+点击工具栏左侧的「标题目录」，搜索 Markdown 标题。按 Enter 跳到第一项，或点选任意一项。目录会读取当前未保存的文本，跳过代码围栏中的伪标题，并展开目标单元格。
+
+选中单元格后点击「…」打开操作菜单。
+
+- **复制、剪切、粘贴**可在命令模式按 C、X、V。剪贴内容仅在当前 Notebook 页面内有效，不占用系统剪贴板。粘贴到下方时保留附件和输出，按文件格式生成新 ID。
+- **分段运行**时，「上方」和「下方」都跳过当前格。要包含当前格，请选「从当前格运行到末尾」。确认后依次运行非空代码格，遇错停止。
+- **清除输出**会同时清除执行序号。清除全部需要确认，两种清除均可撤销。清除不会重启内核。
+
+![单元格操作菜单中的剪贴、分段运行和清除输出选项](docs/actions.png)
+
+## 快捷键
+
+选中单元格，按 Esc 退出编辑。在命令模式下用 J/K 或 ↓/↑ 移动，Enter 编辑，A/B 在上方或下方插入代码格，M/Y 转为 Markdown 或代码。Ctrl+Enter 原地运行，Shift+Enter 运行并前进。首次启动内核仍需要确认。
+
+## 安装 v0.6.0-beta.1
+
+当前分支为预览版。稳定版请使用 [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main)。
+
+**带校验文件的 ZIP** · 在 [Plugin checks](https://github.com/MrLQQ/codex-jupyter-viewer/actions/workflows/check.yml?query=branch%3Afeature%2Fv0.6) 中打开本分支一次成功的推送记录，下载 `codex-jupyter-viewer` 构建产物，将外层压缩包解压到新目录。内层 ZIP 和对应的 SHA-256 校验文件保留 14 天。在该目录中，macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 与 `Get-Content *.zip.sha256` 的结果。校验一致后再解压内层 ZIP，按下方本地安装步骤操作。校验值仅适用于对应的内层 ZIP。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref main
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.6.0-beta.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 启动器会在 Homebrew、/usr/local/bin、ChatGPT 桌面应用包和 PATH 中查找 Node.js。若找不到 `codex`，可检查测试机上的内置路径 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`。如存在，用完整路径替换命令中的 `codex`。
 
-也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/main.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
+也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
+
+如果磁盘空间充足，但 macOS 的 `unzip` 解压 `tests/运行验收.ipynb` 时提示写入失败，可在下载目录执行 `ditto -x -k "viewer.zip" "viewer-files"`。把 `viewer.zip` 换成实际的压缩包名，目标目录请用新名称。解压后进入包含 `package.json` 的目录，再注册插件市场。
 
 ### Windows 实验版
 
-先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/heads/main.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
+先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0-beta.1.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.4.0"
+$market = Join-Path $HOME "codex-notebooks-0.6.0-beta.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -47,6 +98,17 @@ codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 目标目录必须是**尚不存在的新目录**，创建后请保留。如果 Node 路径改变，请生成新目录并更新本地市场配置。上方 macOS 的 Git 直装方式依赖 /bin/sh，原生 Windows 请使用本节步骤。
+
+### 升级、回退和卸载
+
+保存工作，关闭 Notebook 标签，保留旧版安装目录。先执行 `codex plugin list --marketplace mrlqq-notebooks --json` 核对来源。如果已经通过本项目的专用市场安装，切换到另一个目录前需移除插件和旧市场注册。首次安装或来自其他市场时请跳过这两条命令。
+
+```sh
+codex plugin remove codex-jupyter-viewer@mrlqq-notebooks
+codex plugin marketplace remove mrlqq-notebooks
+```
+
+升级时用新版目录重新执行安装步骤。回退时再次移除并注册保留的旧目录。Windows 若未移动 Node，可直接复用之前生成的本地市场。核对安装版本后重新打开 Notebook。只想卸载时，执行移除命令即可。原始文件和本机草稿仍会保留。
 
 ### 初次打开
 
@@ -78,11 +140,15 @@ py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
 
 已有环境时，可在 `~/.codex-jupyter-viewer/python-paths` 中按行填写解释器绝对路径，文件使用 UTF-8 编码。插件优先读取该列表，随后检查专用环境、pyenv 全局选择、宿主传入的活动 venv 或 Conda 路径、Conda 环境清单及 uv 管理的 CPython 目录。插件不会在项目中搜索解释器。要使用可信的项目虚拟环境，请手动填写其 Python 绝对路径。发现阶段只检查可执行文件，启动失败时请检查所选环境中的依赖。
 
+点击工具栏的内核状态，选择当前标签页的解释器。改用另一个环境会关闭原内核并清空变量。「检查依赖」会启动所选 Python，查找两个内核依赖和代码里最多 128 个静态导入的顶层模块。它不执行单元格，也不安装包。动态导入、项目本地模块和版本兼容性仍需自行核对。缺少内核依赖时，请安装后重新检查。
+
+单元格下方的耗时从向内核发出执行请求开始计算，不含内核启动时间，只在当前页面显示，不写入文件。
+
 打开[运行示例](tests/运行验收.ipynb)，点击「全部运行」，核对解释器和工作目录并确认。应能看到两条进度信息、数字 **42** 和结果表格。
 
 ![深色模式下的项目文件树和真实 Python 内核运行结果，包含数字 42 和表格](docs/run.png)
 
-点击 ▶ 运行单格，或按 Shift+Enter 运行并前进。后续单格会复用当前会话。「全部运行」每次都会确认，遇错停止。方形按钮中断执行，圆箭头重启内核，电源按钮关闭内核。运行后需手动保存才能写入输出。
+点击 ▶ 运行单格，或按 Shift+Enter 运行并前进。后续单格会复用当前会话。「全部运行」每次都会确认，遇错停止。方形按钮中断执行，圆箭头重启内核，电源按钮关闭内核。默认需要手动保存运行输出。
 
 ## 限制与开发
 
@@ -95,10 +161,15 @@ npm ci --ignore-scripts
 npm test
 # macOS 完整集成测试。请确认候选列表中第一项 Python 可信且依赖齐全
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
-# 重新生成两张 README 截图
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png node --test tests/viewer.test.mjs
+# 重新生成 README 截图
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
+# 对 500 个合成单元格和 249 张图表做三轮测量
+node scripts/profile.mjs
 ```
 
 测试使用合成文件与临时 Codex 配置。真实超时测试约需两分钟。跨平台测试范围见[工作流](.github/workflows/check.yml)。
+
+维护者可在干净的 Git 工作区运行 `python3 scripts/package_release.py`。脚本通过 Python 标准库和 Git 打包已提交的文件，输出到 `release/`，文件名带有插件版本和提交编号。
 
 本项目独立于 OpenAI 和 Project Jupyter。原创代码采用 [Apache-2.0](LICENSE)。另见[项目致谢](NOTICE.md)和[第三方依赖许可](plugin/dist/THIRD_PARTY_NOTICES.txt)。
