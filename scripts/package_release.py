@@ -2,6 +2,7 @@
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import zipfile
@@ -17,7 +18,8 @@ paths = [
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], cwd=root)
+    # Git writes ZIP timestamps in local time. Match UTC runners on every machine.
+    return subprocess.check_output(["git", *args], cwd=root, env={**os.environ, "TZ": "UTC"})
 
 
 commit = git("rev-parse", "HEAD").decode().strip()

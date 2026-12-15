@@ -49,6 +49,11 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 scripts/package_release.py
+      - name: Require identical archives across time zones
+        run: |
+          sha256sum release/*.zip > "$RUNNER_TEMP/archive.sha256"
+          TZ=Asia/Shanghai python3 scripts/package_release.py
+          sha256sum -c "$RUNNER_TEMP/archive.sha256"
       - run: cd release && sha256sum -c *.zip.sha256
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push'
