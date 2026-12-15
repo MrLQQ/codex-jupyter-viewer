@@ -8,6 +8,14 @@
 
 **不装 Python 也能试。** 在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)。内核未启动时，应该能看到柱状图、计算公式和已保存的周六占比 22.6%。点击图表可以放大。演示图都由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
 
+<details>
+<summary>观看 15 秒操作演示 · 搜索标题、编辑、运行和保存</summary>
+
+![在目录中搜索 Saturday，编辑 Python 显示精度后运行并保存 22.58% 的结果](docs/walkthrough.gif)
+
+演示使用模拟宿主中的真实插件和本机 Python 内核。为便于观看，已压缩等待时间，并略去含本机路径的解释器确认画面。实际运行前请核对解释器和工作目录。
+</details>
+
 ## 需要安装什么
 
 | 用途 | 前提 |
@@ -16,7 +24,13 @@
 | 编辑并保存 | 宿主提供写入权限和文件版本。默认手动保存。 |
 | 执行 Python | 本地可信的 Python 环境，装有 `jupyter_client`、`ipykernel` 以及代码使用的依赖。 |
 
-日常使用无需浏览器扩展，无需手动启动 Jupyter 服务或执行 npm 安装。插件默认跟随宿主语言。点击工具栏中的 EN 或「中文」即可切换，未保存内容会保留。若宿主禁止存储，语言选择只在本次会话有效。已有 macOS 桌面使用验证，Windows 提供实验性安装方式，Linux 桌面尚未验证。
+日常使用无需浏览器扩展，无需手动启动 Jupyter 服务或执行 npm 安装。插件默认跟随宿主语言。点击工具栏中的 EN 或「中文」即可切换，未保存内容会保留。若宿主禁止存储，语言选择只在本次会话有效。
+
+| 平台 | 自动化检查 | 桌面验证 |
+| --- | --- | --- |
+| macOS | 内核、草稿、本地安装包、浏览器交互 | Apple 芯片 Mac 已验证早期版本。当前预览版和 Intel Mac 仍待桌面验收。 |
+| Windows | 内核、草稿、指定 Node 路径的本地安装包 | 实验性支持，按下方 PowerShell 步骤安装。 |
+| Linux（Ubuntu） | 内核、草稿、本地安装包 | 桌面集成尚未验证。 |
 
 ## 草稿恢复和自动保存
 
@@ -53,6 +67,8 @@
 
 当前分支为预览版。稳定版请使用 [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main)。
 
+**带校验文件的 ZIP** · 在 [Plugin checks](https://github.com/MrLQQ/codex-jupyter-viewer/actions/workflows/check.yml?query=branch%3Afeature%2Fv0.6) 中打开本分支一次成功的推送记录，下载 `codex-jupyter-viewer` 构建产物，将外层压缩包解压到新目录。内层 ZIP 和对应的 SHA-256 校验文件保留 14 天。在该目录中，macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 与 `Get-Content *.zip.sha256` 的结果。校验一致后再解压内层 ZIP，按下方本地安装步骤操作。校验值仅适用于对应的内层 ZIP。
+
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
@@ -80,6 +96,17 @@ codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 目标目录必须是**尚不存在的新目录**，创建后请保留。如果 Node 路径改变，请生成新目录并更新本地市场配置。上方 macOS 的 Git 直装方式依赖 /bin/sh，原生 Windows 请使用本节步骤。
+
+### 升级、回退和卸载
+
+保存工作，关闭 Notebook 标签，保留旧版安装目录。先执行 `codex plugin list --marketplace mrlqq-notebooks --json` 核对来源。如果已经通过本项目的专用市场安装，切换到另一个目录前需移除插件和旧市场注册。首次安装或来自其他市场时请跳过这两条命令。
+
+```sh
+codex plugin remove codex-jupyter-viewer@mrlqq-notebooks
+codex plugin marketplace remove mrlqq-notebooks
+```
+
+升级时用新版目录重新执行安装步骤。回退时再次移除并注册保留的旧目录。Windows 若未移动 Node，可直接复用之前生成的本地市场。核对安装版本后重新打开 Notebook。只想卸载时，执行移除命令即可。原始文件和本机草稿仍会保留。
 
 ### 初次打开
 
@@ -140,5 +167,7 @@ node scripts/profile.mjs
 ```
 
 测试使用合成文件与临时 Codex 配置。真实超时测试约需两分钟。跨平台测试范围见[工作流](.github/workflows/check.yml)。
+
+维护者可在干净的 Git 工作区运行 `python3 scripts/package_release.py`。脚本通过 Python 标准库和 Git 打包已提交的文件，输出到 `release/`，文件名带有插件版本和提交编号。
 
 本项目独立于 OpenAI 和 Project Jupyter。原创代码采用 [Apache-2.0](LICENSE)。另见[项目致谢](NOTICE.md)和[第三方依赖许可](plugin/dist/THIRD_PARTY_NOTICES.txt)。

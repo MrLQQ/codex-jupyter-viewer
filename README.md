@@ -8,6 +8,14 @@ Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equat
 
 **Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
 
+<details>
+<summary>Watch the 15-second walkthrough · Find a heading, edit, run and save</summary>
+
+![Filter the outline for Saturday, edit the Python format and save the updated 22.58% result](docs/walkthrough.gif)
+
+The built plugin runs in a simulated host with a real local Python kernel. This time-compressed demo skips the interpreter confirmation screen to keep local paths private. Confirm the interpreter and working directory before running your own code.
+</details>
+
 ## What you need
 
 | Task | Requirements |
@@ -16,7 +24,13 @@ Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equat
 | Edit and save | A writable, versioned resource supplied by the host. Manual save is the default. |
 | Execute Python | A trusted local Python with `jupyter_client`, `ipykernel` and the packages used by your notebook. |
 
-No browser extension, separate Jupyter server or npm install is required for normal use. The viewer follows the host language. Use **EN** or **中文** in the toolbar to switch without losing edits. If the host blocks storage, the choice lasts for this session. macOS is the desktop platform tested so far. Windows has an experimental local setup. Linux desktop behavior is unverified.
+No browser extension, separate Jupyter server or npm install is required for normal use. The viewer follows the host language. Use **EN** or **中文** in the toolbar to switch without losing edits. If the host blocks storage, the choice lasts for this session.
+
+| Platform | Automated checks | Desktop verification |
+| --- | --- | --- |
+| macOS | Kernel, drafts, local package and browser tests | Earlier viewer tested on Apple Silicon. The current preview and Intel Macs still need an in-app check. |
+| Windows | Kernel, drafts and local package with a pinned Node executable | Experimental. Use the PowerShell steps below. |
+| Linux (Ubuntu) | Kernel, drafts and local package | Desktop integration unverified. |
 
 ## Drafts and autosave
 
@@ -53,6 +67,8 @@ Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/
 
 This branch is a preview. For the stable plugin use [main](https://github.com/MrLQQ/codex-jupyter-viewer/tree/main).
 
+**Checked ZIP** · Open a successful push for this branch in [Plugin checks](https://github.com/MrLQQ/codex-jupyter-viewer/actions/workflows/check.yml?query=branch%3Afeature%2Fv0.6). Download the `codex-jupyter-viewer` artifact and unpack the outer archive into a new folder. The inner ZIP and its SHA-256 file are kept for 14 days. In that folder run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. If the hashes differ, stop. Otherwise extract the inner ZIP and use the local install instructions. The checksum applies only to that exact ZIP.
+
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
@@ -80,6 +96,17 @@ codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 Use a **new** directory and keep it in place. If Node moves, generate a fresh directory and update the local marketplace registration. The direct Git install above uses /bin/sh and is unsuitable for native Windows.
+
+### Upgrade, roll back or uninstall
+
+Save your work, close notebook tabs and keep the old installation folder. Check `codex plugin list --marketplace mrlqq-notebooks --json` first. For an existing installation from this dedicated marketplace, remove the plugin and its marketplace registration before switching to a different directory. Skip these commands for a first install or a different marketplace.
+
+```sh
+codex plugin remove codex-jupyter-viewer@mrlqq-notebooks
+codex plugin marketplace remove mrlqq-notebooks
+```
+
+To upgrade, follow the install steps with the new folder. To roll back, repeat the removal and register the previous folder. On Windows reuse the existing prepared marketplace if Node has not moved. Check the installed version and reopen the notebook. To uninstall, stop after removal. Your notebooks and local drafts remain on disk.
 
 ### Open a notebook
 
@@ -140,5 +167,7 @@ node scripts/profile.mjs
 ```
 
 The suite uses synthetic files and a temporary Codex profile. The real timeout case takes about two minutes. See [the checks](.github/workflows/check.yml) for the portable subset.
+
+Maintainers can run `python3 scripts/package_release.py` from a clean Git checkout. This uses the Python standard library and Git to package committed files under `release/`. The filename includes the plugin version and commit ID.
 
 Independent of OpenAI and Project Jupyter. Original code is licensed under [Apache-2.0](LICENSE). See [acknowledgements](NOTICE.md) and [bundled licenses](plugin/dist/THIRD_PARTY_NOTICES.txt).

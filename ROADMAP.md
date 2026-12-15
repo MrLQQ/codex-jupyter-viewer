@@ -25,5 +25,5 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 
 ## 1.0 · Distribution / 稳定发布
 
-- Verify install, upgrade and removal on each supported desktop. Publish versioned packages with checksums and a compatibility table. Record a short walkthrough using only the public examples.
-- 逐平台验证安装、升级和卸载，提供带校验值的版本包和兼容表。使用公开示例录制简短操作演示。
+- **Preview** · Versioned ZIP and SHA-256, [compatibility notes](README.md), [15-second walkthrough](docs/walkthrough.gif) and local CLI tests for switching versions and uninstalling. / 预览版提供带校验值的 ZIP、[兼容表](README.zh-CN.md)、[15 秒演示](docs/walkthrough.gif)和本机 CLI 版本切换及卸载测试。
+- **Pending** · Complete the desktop checks above, verify upgrade and removal on supported desktops, then publish a stable release. / 继续完成上方联合桌面验收，逐平台实测升级、回退和卸载，再发布稳定版。

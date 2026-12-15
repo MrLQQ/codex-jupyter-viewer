@@ -100,7 +100,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   },{data,name});
   const load=cells=>send({text:JSON.stringify({nbformat:4,cells})});
   await t.test('weekly orders demo renders its local chart, formula and saved result without Python',async()=>{
-    await page.setViewportSize({width:1040,height:820});
+    await page.setViewportSize({width:1040,height:880});
     const demo=await readFile('examples/weekly-orders.ipynb','utf8');
     const before=events.length;
     await send({text:demo,_meta:{'openai/resource':{etag:'v1',writable:true}}},'weekly-orders.ipynb');
@@ -119,6 +119,11 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       await page.screenshot({path:process.env.PREVIEW_SCREENSHOT});
       await view.getByLabel('切换到中文').click();
     }
+    await view.getByRole('button',{name:'标题目录'}).click();
+    const filter=view.getByLabel('筛选标题');
+    await filter.fill('Saturday');
+    await filter.press('Enter');
+    await view.locator('h2:focus').filter({hasText:'Saturday'}).waitFor();
   });
   await t.test('generated sample: 42 cells and 18 decoded images, collapse and zoom',
     async()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -41,6 +41,39 @@ test('packaged plugin starts in a minimal GUI PATH and restricts Python tools to
 });
 
 const cli=process.env.CODEX_CLI || '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+test('switch marketplace versions, roll back and remove without losing user data',
+  {skip:!process.env.CODEX_CLI && !existsSync(cli) && 'Desktop Codex CLI unavailable',timeout:30000},async t=>{
+    const home=await mkdtemp(join(tmpdir(),'插件 switch-'));
+    t.after(()=>rm(home,{recursive:true,force:true}));
+    const env={...process.env,HOME:home,USERPROFILE:home,CODEX_HOME:join(home,'codex')};
+    await mkdir(env.CODEX_HOME);
+    const market='mrlqq-notebooks',id='codex-jupyter-viewer@'+market;
+    const plugin=(...args)=>JSON.parse(execFileSync(cli,['plugin',...args,'--json'],
+      {cwd:home,env,encoding:'utf8',timeout:10000}));
+    const draft=join(home,'.codex-jupyter-viewer','drafts');
+    await mkdir(draft,{recursive:true});
+    await writeFile(join(draft,'keep.json'),'{}');
+    const old=join(home,'previous'),current=join(home,'current');
+    for (const path of [old,current]) execFileSync(process.execPath,['scripts/prepare-local.mjs',path]);
+    // Only the CLI's version and cache handling are under test. No old code is executed.
+    const manifest=join(old,'plugin','.codex-plugin','plugin.json');
+    const meta=JSON.parse(await readFile(manifest,'utf8'));
+    await writeFile(manifest,JSON.stringify({...meta,version:'0.0.0-test.1'}));
+    for (const path of [old,current,old]) {
+      plugin('marketplace','add',path);
+      const install=plugin('add',id);
+      assert.equal(install.version,path===old?'0.0.0-test.1':meta.version);
+      const entry=plugin('list','--marketplace',market).installed.find(p=>p.pluginId===id);
+      assert.equal(entry.version,install.version);
+      assert.equal(entry.enabled,true);
+      assert.ok(existsSync(join(install.installedPath,'dist/viewer.html')));
+      plugin('remove',id);
+      assert.equal(existsSync(install.installedPath),false);
+      plugin('marketplace','remove',market);
+      assert.equal(await readFile(join(draft,'keep.json'),'utf8'),'{}');
+    }
+  });
+
 for (const local of [false,true]) test('Codex discovers the .ipynb entrypoint in a clean profile with '+(local?'pinned Node':'shell launcher'),
   {skip:!process.env.CODEX_CLI && !existsSync(cli) && 'Desktop Codex CLI unavailable',timeout:30000}, async t=>{
     const home=await mkdtemp(join(tmpdir(),'jupyter-viewer-'));
