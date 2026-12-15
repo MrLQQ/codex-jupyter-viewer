@@ -1,9 +1,9 @@
 # Changelog · 更新日志
 
-## Unreleased · 尚未发布
+## v0.6.0 · 2026-12-16
 
-- Installation instructions now pin the preview to its tag. The checked ZIP includes this changelog. The plugin itself is unchanged from v0.6.0-beta.1.
-- 预览版安装说明改用固定版本标签。带校验值的 ZIP 包含本更新日志。插件本身与 v0.6.0-beta.1 一致。
+- Brings the 0.5 and 0.6 previews together in a stable release. Manual save remains the default. The runtime changes only its version from v0.6.0-beta.1.
+- 正式版整合下方两个预览阶段的编辑、导航和执行功能。默认手动保存。与通过桌面验收的 v0.6.0-beta.1 相比，运行文件仅更新版本号。
 
 ## [v0.6.0-beta.1](https://github.com/MrLQQ/codex-jupyter-viewer/tree/v0.6.0-beta.1)
 
