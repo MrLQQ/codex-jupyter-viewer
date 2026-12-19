@@ -9,7 +9,7 @@ Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equat
 **Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
 
 <details>
-<summary>Watch the 15-second walkthrough · Find a heading, edit, run and save</summary>
+<summary>Watch the 15-second walkthrough · Find a heading, edit, run and save (earlier outline layout)</summary>
 
 ![Filter the outline for Saturday, edit the Python format and save the updated 22.58% result](docs/walkthrough.gif)
 
@@ -49,7 +49,11 @@ Drafts are **plaintext copies**, including code, attachments and outputs, under 
 
 ## Outline and cell actions
 
-Open **Outline** on the left of the toolbar. Filter Markdown headings and press Enter to jump to the first match, or click any match. The outline includes unsaved edits, skips fenced code and expands folded cells.
+Click **Outline** next to Find to show or hide the list. Hover over the button for a quick look. With at least 880 px available beside the file tree, notebooks with headings open with the outline docked on the left. The viewer remembers your choice when local storage is available. In narrower panels the outline floats over the notebook and closes when you jump, click outside or press Esc.
+
+Use the arrows to fold sections. Filter Markdown headings and press Enter for the first match, or click any heading. The viewer expands the destination cell and briefly highlights the heading in blue. Scrolling updates the current entry without flashing the text. The outline includes unsaved edits and skips fenced code.
+
+![The docked outline points to Saturday’s share and the matching heading is highlighted in blue](docs/outline.png)
 
 Select a cell and click **…** for the actions menu.
 
@@ -75,32 +79,32 @@ In a Python cell, type `pr` to see suggestions automatically. Type `i` to narrow
 
 Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
 
-## Install v0.7.0
+## Install v0.7.1
 
-Download the ZIP and its matching SHA-256 file from [the v0.7.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.0). Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+Download the ZIP and its matching SHA-256 file from [the v0.7.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.0
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.0.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
 
 If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite free space, try `ditto -x -k "viewer.zip" "viewer-files"` in the download folder. Replace `viewer.zip` with the actual ZIP name and use a fresh destination. Open the extracted folder containing `package.json` before registering the marketplace.
 
 ### Windows · experimental
 
-Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.0.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
+Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.7.0"
+$market = Join-Path $HOME "codex-notebooks-0.7.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -172,7 +176,7 @@ npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # Regenerate the README images
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # Three runs with 500 synthetic cells and 249 charts
 node scripts/profile.mjs

@@ -24,6 +24,8 @@ const en:Record<string,string>={
   '保留已有输出。可一次撤销全部替换。':'Saved outputs will be preserved. Undo all replacements in one step.',
   '编辑匹配项':'Edit match',
   '标题目录':'Outline','筛选标题':'Filter headings','关闭':'Close','无标题':'Untitled',
+  '收起目录':'Hide outline','展开目录':'Show outline','固定目录':'Pin outline','清空标题筛选':'Clear heading filter',
+  '展开章节':'Expand section','折叠章节':'Collapse section','没有 Markdown 标题':'No Markdown headings',
   '没有匹配的 Markdown 标题':'No matching Markdown headings','单元格操作':'Cell actions',
   '请先选择单元格':'Select a cell first','复制单元格':'Copy cell','剪切单元格':'Cut cell','粘贴到下方':'Paste below',
   '已复制单元格，可按 V 粘贴到下方。':'Cell copied. Press V to paste below.',
