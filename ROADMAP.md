@@ -1,11 +1,21 @@
 # Roadmap · 开发路线
 
-**[v0.7.2](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)** adds [one-prompt installation](README.md#one-prompt-installation) and keeps [manual installation](README.md#install-v072). In the [desktop check](docs/plans/v0.7.2.md), the full marketplace query timed out for an unknown reason. Installation stops on incomplete results. Preview and interaction passed after manual installation and file approval. Public end-to-end verification is pending. Later milestones are proposals. See the [changelog](CHANGELOG.md).
+**[v0.8.0](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0)** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v080) and [changelog](CHANGELOG.md).
 
-**v0.7.2** 新增[一句话安装](README.zh-CN.md#一句话安装)，保留[手动安装](README.zh-CN.md#安装-v072)。[桌面实测](docs/plans/v0.7.2.md)中远程市场全量查询超时，原因未定。预检不完整时停止安装。手动安装并确认文件权限后，预览与交互通过。公开包仍待端到端验证。后续版本为规划，变更见[更新日志](CHANGELOG.md)。
+**v0.8.0** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v080)及[更新日志](CHANGELOG.md)。
+
+## [0.8.0 · Ask Codex / 向 Codex 提问](docs/plans/v0.8.0.md)
+
+Review one cell’s current source, including unsaved edits, or a single error summary. Edit or remove the reference locally, copy the preview and paste it into Codex yourself. This action sends no messages, writes no chat drafts and runs no cells.
+
+在本地预览一格当前源码（含未保存修改）或一条报错摘要。可编辑或移除引用，复制后自行粘贴到 Codex。提问不发送消息、不写对话草稿、不执行单元格。
+
+Independent checks passed in Chrome with a simulated host and clipboard. The desktop app, system clipboard and input methods remain unverified for this feature. / 独立验收在真实 Chrome、模拟宿主和替身剪贴板下通过。提问功能尚未在真实桌面端、系统剪贴板及输入法下验证。
 
 ## 0.7.2 · First install / 首次安装
 
+- The public v0.7.2 package passed installation and repeat verification in an isolated profile. The full one-prompt flow in a fresh desktop chat remains unverified. / v0.7.2 公开包已通过隔离配置首装和同版复验，全新桌面对话的一句话流程仍待验证。
+- In the [desktop check](docs/plans/v0.7.2.md), the remote marketplace query timed out after 60 seconds for an unknown reason. Incomplete checks stop installation. Preview and interaction passed after manual installation and file approval. / [桌面实测](docs/plans/v0.7.2.md)中远程市场全量查询在 60 秒后超时，原因未定。预检不完整时停止安装。手动安装并确认文件权限后，预览与交互通过。
 - Use a short prompt, a versioned installation guide and a tested installer. Reuse a compatible Node.js runtime or ask before downloading a private copy. / 采用短提示词、与发行版配套的安装指南和可测试的安装程序。优先复用现有 Node.js，缺失时经确认再下载插件专用版本。
 - Check the host, runtime and existing installation before making changes. Verify the release archive. Leave other plugin sources, notebooks and Python environments untouched. / 先检查宿主、运行环境及已有安装，校验发布包，保留其他安装来源、笔记本和 Python 环境。
 - Verify the installed version, enabled state and `.ipynb` handler. Ask Codex to open a copy of [Weekly orders](examples/weekly-orders.ipynb) without running code. If desktop confirmation is pending, show the next action. / 检查已安装版本、启用状态和文件入口。请求 Codex 打开[每周订单](examples/weekly-orders.ipynb)副本验证预览，不运行代码。桌面验证尚未完成时给出下一步。
@@ -15,7 +25,6 @@
 
 | Version / 版本 | What users can do / 目标 | How to verify / 验收方式 |
 | --- | --- | --- |
-| **0.8.0** | Ask Codex about the selected cell or error. / 选中单元格或报错向 Codex 提问。 | Preview the current unsaved text and remove it before sending. / 发送前可核对、移除选中的未保存内容，默认不附带整份笔记本。 |
 | **0.8.1** | Choose an interpreter or prepare a dedicated Python environment. / 选择已有解释器，或按需创建专用 Python 环境。 | Explain missing dependencies, show the install location and ask before downloading. / 显示缺失依赖及安装位置，下载前确认，保留原有环境。 |
 | **0.8.2** | Inspect variables and preview DataFrames. / 查看变量与数据表。 | Limit previews to the active kernel, load values on request and clear them on restart. / 仅按需预览当前内核的有限数据，重启后清空。 |
 | **0.9.0** | Review changes from Codex or another editor by cell. / 按单元格审阅 Codex 或其他编辑器的修改。 | Accept or reject a change without losing unsaved edits, attachments or unrelated outputs. / 可接受或拒绝单格修改，保护未保存内容、附件和其他格的输出。 |

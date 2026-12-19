@@ -27,7 +27,7 @@ main{max-width:1120px;margin:auto;padding:18px clamp(10px,2vw,28px) 54px}
 section{position:relative;margin-bottom:14px;background:var(--surface);border-radius:14px;border:1px solid var(--line);padding:20px 22px 20px 34px;min-height:54px}
 section:focus-within{border-color:var(--accent)}
 .fold{position:absolute;left:5px;top:18px;width:24px;height:24px;color:var(--muted);opacity:.6;z-index:1}
-.folded svg{transform:rotate(-90deg)}
+.folded .fold svg{transform:rotate(-90deg)}
 .folded{padding-block:17px}
 .summary{display:block;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
 .markdown>:nth-child(2),pre{margin-top:0}
@@ -63,6 +63,7 @@ pre code{padding:0}
 .copy{width:auto;min-width:26px;height:26px;flex-shrink:0;color:var(--muted);font-size:11px}
 .output{border-top:1px solid var(--line);padding:14px 20px}
 .output pre{white-space:pre-wrap}
+.ask-error{color:var(--accent);font-size:13px;padding:3px 6px;margin:6px 0 0 -6px}
 .error{color:light-dark(#ad2532,#ff949d)}
 .hljs-keyword,.hljs-literal{color:light-dark(#853ba8,#d09dff)}
 .hljs-string{color:light-dark(#116f38,#91d9a3)}
@@ -199,6 +200,27 @@ dialog.saving{width:min(450px,92vw);max-height:92vh}
 .saving textarea{height:155px;font:12px/1.5 monospace}
 .saving footer{margin-top:16px;text-align:right}
 dialog.saving footer button:last-child{margin:0;color:white;background:#1968c8}
+
+dialog.ask{width:min(520px,94vw);max-height:94vh;border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 12px 48px #0003;cursor:auto;padding:clamp(14px,4vw,22px);font-size:14px}
+.ask::backdrop{background:#10121459}
+.ask strong,.ask-reference,.ask footer{display:flex;align-items:center;gap:8px}
+.ask strong{font-size:17px}
+.ask strong svg{color:var(--accent);width:20px;height:20px}
+.ask p,.ask [role=status]{margin:5px 0 0;color:var(--muted);font-size:13px}
+.ask [role=alert]{color:light-dark(#ad2532,#ff949d)}
+.ask label{display:block;font-weight:600;font-size:13px;margin-top:12px}
+.ask textarea{display:block;width:100%;resize:vertical;padding:8px 10px;margin-top:5px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;font:14px/1.5 ui-monospace,monospace;tab-size:4}
+.ask textarea[placeholder]{font-family:inherit}
+.ask textarea:read-only{background:var(--canvas)}
+.ask textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+.ask button{position:static;font-size:13px}
+.ask-reference{justify-content:space-between;margin-top:12px}
+.ask-reference label{margin:0}
+.ask-reference button{color:var(--accent);padding:2px 5px}
+.ask footer{justify-content:flex-end;margin-top:16px}
+.ask footer button{border:1px solid var(--line);padding:6px 12px}
+.ask footer button:last-child{background:#1968c8;color:white;border-color:transparent}
+.ask footer button:last-child:enabled:hover{background:#1455a7}
 .long>section:not(.selected):not(.folded){content-visibility:auto;contain-intrinsic-block-size:auto 180px}
 
 .environment{gap:2px;height:26px;padding:0 3px}

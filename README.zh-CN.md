@@ -4,7 +4,7 @@
 
 在 Codex 桌面端的对话旁边直接打开、编辑和保存 Jupyter Notebook（`.ipynb`）。读长篇教程时，可以沿着左侧目录跳转，查看已保存的图表和公式，也可以在本机运行可信的 Python 代码。这款独立社区插件不会修改 Codex 应用本体。
 
-**一句话安装** · 在 Codex 桌面端新建本地对话，复制并发送下面这句话。
+**一句话安装稳定版 v0.8.0** · 在 Codex 桌面端新建本地对话，复制并发送下面这句话。
 
 ```text
 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
@@ -12,7 +12,7 @@
 
 下载、写入或打开文件时，Codex 可能请你确认。阅读和编辑无需 Python，保存需要写入权限。
 
-[安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.7.2](#安装-v072) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
+[向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.8.0](#安装-v080) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
@@ -73,6 +73,20 @@
 
 ![单元格操作菜单中的剪贴、分段运行和清除输出选项](docs/actions.png)
 
+## 向 Codex 提问
+
+从 v0.8.0 起，你可以在本地整理问题，无需先保存 Notebook。复制哪些内容、是否粘贴到对话中，都由你决定。
+
+1. 在单元格右上角点问号气泡，引用这一格的当前源码，包含未保存的修改。也可点某条报错下的「就此报错向 Codex 提问」，只引用错误类型和消息首行，省略源码和调用栈。
+2. 补充问题，编辑或移除引用。核对「复制预览」里的密钥和路径。引用来源变化时，请移除引用或取消后重新选择。
+3. 点「复制提问」，自行粘贴到 Codex 对话并决定是否发送。剪贴板不可用或复制超时时，可选中预览文本手动复制。若曾超时，粘贴前请核对剪贴板内容。复制前按 Esc 可取消。
+
+提问只在本地准备文本，不写入对话草稿、不发送消息，也不会运行单元格或保存 Notebook。下图在模拟宿主中用[每周订单](examples/weekly-orders.ipynb)演示如何只保留两行计算代码，询问如何把周日也计入占比。
+
+![英文提问窗口中显示周末订单占比问题、可编辑的两行源码和最终复制预览](docs/ask-codex.png)
+
+[独立验收](docs/plans/v0.8.0.md#交接记录)在真实 Chrome 中使用模拟宿主和替身剪贴板，覆盖 11 个场景、29 次预览核对。此功能尚未在 Codex 桌面端、系统剪贴板及真实输入法下验证。
+
 ## 全文查找、替换与 Python 补全
 
 1. 点击工具栏的放大镜，或在查看器中按 **⌘F / Ctrl+F**。用[每周订单](examples/weekly-orders.ipynb)搜索 `Saturday`，共五处匹配，其中一处来自已保存的输出。按 Enter 前进，Shift+Enter 后退，点击 **Aa** 区分大小写。
@@ -95,23 +109,23 @@ Agent 按最新公开稳定版对应的[安装指南](docs/install.md)核对桌�
 
 安装后分别报告发行包、当前安装、MCP 服务和桌面显示。保持内核关闭，检查每周订单副本的图表和已保存的 **Saturday: 22.6%**。遇到文件授权提示或需要选择查看器时，参见[初次打开](#初次打开)。同源同版已启用时只验证。下载失败或摘要不符时保留原安装。升级前需确认并保留旧目录，恢复未完成时按报告核对残留项。
 
-[Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。公开包的一句话安装尚未完成端到端验证。
+[Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。v0.7.2 公开包已在隔离配置中通过首次安装和同版复验。全新桌面对话中仅凭一句话完成安装并打开示例的流程仍待验证。
 
-## 安装 v0.7.2
+## 安装 v0.8.0
 
 **手动安装前**，按[只读预检](docs/install.md#2-只读预检)核对所有来源。使用桌面端对应的 CLI 和配置，在原工作区和无项目配置的目录各执行一次 `codex plugin marketplace list --json` 和 `codex plugin list --available --json`。若有冲突、超时、警告、结果不完整或不一致，停止操作，保留现有安装，排查后重新预检。下方命令仅用于无冲突的首次安装。已有安装请先看[升级、回退和卸载](#升级回退和卸载)。
 
-需要旧版时可查阅 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。同样须先通过预检，旧版不支持一句话安装。
+需要旧版时可查阅 [v0.7.2 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.zh-CN.md#安装-v072)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)，或 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。两个版本都须先通过预检。v0.7.1 仅支持手动安装。
 
 - **Mac 已安装 Git**，通过预检后可执行下方三条命令，无需下载 ZIP。
-- **Windows 或未安装 Git 的 Mac**，请从 [v0.7.2 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Windows 或未安装 Git 的 Mac**，请从 [v0.8.0 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.2
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -127,7 +141,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.7.2"
+$market = Join-Path $HOME "codex-notebooks-0.8.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -205,7 +219,7 @@ npm test
 # macOS 完整集成测试。请确认候选列表中第一项 Python 可信且依赖齐全
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # 重新生成 README 截图
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png ASK_EXAMPLE_SCREENSHOT=docs/ask-codex.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # 对 500 个合成单元格和 249 张图表做三轮测量
 node scripts/profile.mjs

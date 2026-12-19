@@ -168,8 +168,9 @@ test('installs without Git or Python, repeats, preserves edits, respects disable
 test('upgrades only with approval, restores an old install on failure and reports failed restoration',t=>{
   const {home,run}=setup(t);
   const {save,state}=simulate(home);
-  const old=bundle(home,'0.0.1');
+  const old=bundle(home,'0.7.2');
   const previous=run(2,old);
+  assert.equal(previous.version,'0.7.2');
   assert.match(run(1).error,/approval/);
   const approved=['--upgrade-from',old.archive];
   save({...state(),fail:version});

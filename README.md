@@ -4,7 +4,7 @@
 
 Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the Codex desktop app. Follow the outline through a long notebook, inspect saved charts and equations, or run trusted Python cells locally. This independent community plugin leaves the desktop app unchanged.
 
-**One-prompt installation** · Start a new local chat in the Codex desktop app and send this prompt.
+**Install the stable release (v0.8.0) with one prompt** · Start a new local chat in the Codex desktop app and send this prompt.
 
 ```text
 Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
@@ -12,7 +12,7 @@ Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer t
 
 Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
 
-[Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.7.2 manually](#install-v072) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+[Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.8.0 manually](#install-v080) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
@@ -73,6 +73,20 @@ Select a cell and click **…** for the actions menu.
 
 ![Cell actions menu with clipboard, run range and clear output commands](docs/actions.png)
 
+## Ask Codex
+
+In v0.8.0 you can prepare a question locally, even while your edits are unsaved. You choose what to copy and paste into your chat.
+
+1. Click the question bubble at the top right of a cell to use its current source, including unsaved edits. For a single error, click **Ask Codex about this error** beneath it. The reference contains only the error type and the first line of the message.
+2. Add a question, edit or remove the reference, and check **Copy preview** for secrets and paths. If the source changes, remove the reference or cancel and select it again.
+3. Click **Copy question**, paste the preview into Codex and decide whether to send it. If clipboard access fails or copying times out, select the preview and copy it manually. Check the clipboard before pasting after a timeout. Press Esc before copying to cancel.
+
+Preparing a question is local. It leaves your chat draft and notebook untouched, sends no messages and runs no cells. This example in a simulated host uses just two lines from [Weekly orders](examples/weekly-orders.ipynb) to ask how to include Sunday in the calculation.
+
+![Ask Codex showing a weekend orders question, two editable lines of source and the exact copy preview](docs/ask-codex.png)
+
+[Independent checks](docs/plans/v0.8.0.md#交接记录) covered 11 scenarios and 29 preview comparisons in Chrome with a simulated host and clipboard. The Codex desktop app, system clipboard and input methods remain unverified for this feature.
+
 ## Find, replace and complete Python
 
 1. Click the magnifier or press **⌘F / Ctrl+F** with the viewer focused. Try `Saturday` in [Weekly orders](examples/weekly-orders.ipynb). There are five matches, including one in the saved output. Enter and Shift+Enter move forward and back. **Aa** toggles case sensitivity.
@@ -95,23 +109,23 @@ The Agent follows the [installation guide](docs/install.md) for the latest publi
 
 Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. For file permission and viewer selection, see [Open a notebook](#open-a-notebook). An enabled installation of the same version from the same source is verified in place. Failed downloads and checksum mismatches preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
 
-In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. End-to-end verification of the public one-prompt flow is pending.
+In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Installing and opening the example with only the prompt in a fresh desktop chat still needs verification.
 
-## Install v0.7.2
+## Install v0.8.0
 
 **Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
 
-For the older version, see the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. That version lacks the one-prompt installer.
+For older versions, see the [v0.7.2 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.md#install-v072) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2), or the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. v0.7.1 supports manual installation only.
 
 - **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
-- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.7.2 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.8.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.2
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -127,7 +141,7 @@ If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite fre
 Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.7.2"
+$market = Join-Path $HOME "codex-notebooks-0.8.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -205,7 +219,7 @@ npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # Regenerate the README images
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png ASK_EXAMPLE_SCREENSHOT=docs/ask-codex.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # Three runs with 500 synthetic cells and 249 charts
 node scripts/profile.mjs
