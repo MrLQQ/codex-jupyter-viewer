@@ -4,7 +4,7 @@ import type { App } from '@modelcontextprotocol/ext-apps';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
 import { copyPreview } from './ask';
 import { useT } from './locale';
-import { parseNotebook, precisionRisk, precisionWarning, serializeNotebook, type Cell } from './notebook';
+import { parseNotebook, precisionRisk, precisionWarning, resourceText, serializeNotebook, type Cell } from './notebook';
 import type { Document } from './workbench';
 
 type Entry={id:string;time:number};
@@ -60,7 +60,7 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
     const meta=item?._meta?.['openai/resource'] as {writable?:boolean;etag?:string}|undefined;
     if (ticket!==request.current || !dialog.current?.open || contents.length!==1 ||
         item.uri!==doc.uri || meta?.writable!==true || meta.etag!==doc.etag ||
-        ('text' in item && item.text!==doc.raw)) throw Error();
+        resourceText(item)!==doc.raw) throw Error();
   }
   function readFailed(ticket:number,message?:string) {
     if (ticket!==request.current || !dialog.current?.open) return;

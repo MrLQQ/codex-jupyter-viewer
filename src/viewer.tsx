@@ -17,7 +17,7 @@ import math from 'remark-math';
 import katex from 'rehype-katex';
 import hljs from 'highlight.js/lib/core';
 import python from 'highlight.js/lib/languages/python';
-import { imageSource, lines, markdownImage, outputText, parseNotebook, type Cell } from './notebook';
+import { imageSource, lines, markdownImage, outputText, parseNotebook, resourceText, type Cell } from './notebook';
 import './viewer.css';
 
 hljs.registerLanguage('python',python);
@@ -211,8 +211,7 @@ async function load() {
     if (ticket!==generation) return;
     const item=result.contents[0];
     if (!item) throw new Error('宿主未返回文件内容。');
-    const raw='text' in item?item.text:
-      new TextDecoder().decode(Uint8Array.from(atob(String(item.blob)), c=>c.charCodeAt(0)));
+    const raw=resourceText(item);
     const meta=item._meta?.['openai/resource'] as {writable?:boolean;etag?:string}|undefined;
     const etag=meta?.writable===true && typeof meta.etag==='string'?meta.etag:undefined;
     root.render(<Viewer key={ticket} doc={{nb:parseNotebook(raw),raw,uri,etag}}/>);

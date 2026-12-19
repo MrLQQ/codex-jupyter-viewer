@@ -65,7 +65,7 @@ test('save options in isolated viewer tabs',async t=>{
           if(window.hold===params.name)await new Promise(resolve=>window.releaseDraft=resolve);
           reply(result);
         }
-        if(method==='resources/read')reply({contents:[{uri:params.uri,text,
+        if(method==='resources/read')reply({contents:[{uri:params.uri,...(window.payload??host.payload??{text}),
           _meta:{'openai/resource':{etag:window.changedVersion?'new':etag,writable:window.writable}}}]});
         if(method==='openai/resources/write'){
           window.writes.push(params);
@@ -280,7 +280,16 @@ test('save options in isolated viewer tabs',async t=>{
     assert.deepEqual(await tab.page.evaluate(()=>window.writes),[]);
     await tab.page.close();
   });
-  await t.test('precision-only read mode exposes existing drafts on demand without mutations',async()=>{
+  const blob=text=>({blob:Buffer.from(text).toString('base64')});
+  await t.test('ordinary blob editing preserves the UTF-8 signature and exact numbers',async()=>{
+    const raw='\uFEFF'+rich.replace('Original','原文 🧪');
+    const tab=await open(raw,'v1',false,'',{payload:blob(raw)});
+    await tab.view.getByText('原文 🧪',{exact:true}).waitFor();
+    await tab.edit('Edited');
+    assert.equal(await save(tab),raw.replace('原文 🧪','Edited'));
+    await tab.page.close();
+  });
+  await t.test('precision-only read mode exposes existing drafts on demand without mutations',async t=>{
     const source=await open(rich);
     await source.enable('Keep local drafts');await source.edit('Keep exact numbers');
     await source.view.getByText(/Draft stored locally/).waitFor();
@@ -335,6 +344,47 @@ test('save options in isolated viewer tabs',async t=>{
     await tab.page.keyboard.press('ControlOrMeta+s');
     assert.deepEqual(await tab.page.evaluate(()=>window.draftCalls),['list_drafts','read_draft']);
     await check(tab);
+
+    const changed=blob(rich.replace('1e-330','0'));
+    for(const [stage,payload] of [
+      ['list',changed],['preview',changed],['copy',changed],['text',{text:rich+' '}],
+      ['signature',blob('\uFEFF'+rich)],['invalid UTF-8',{blob:'/w=='}],['invalid base64',{blob:'!'}],
+      ['late-en',changed],['late-zh',changed],['same',blob(rich)]
+    ])await t.test('check draft resource at '+stage,async()=>{
+      const late=stage.startsWith('late-'),zh=stage==='late-zh';
+      const item=await limited({payload:late?{text:rich}:blob(rich)});
+      const {page,view}=item;
+      if(zh)await view.getByLabel('切换到中文').click();
+      const panel=view.locator('dialog.saving');
+      const change=()=>page.evaluate(value=>window.payload=value,payload);
+      if(stage==='list')await change();
+      if(late)await page.evaluate(()=>window.hold='read_draft');
+      await view.getByRole('button',{name:zh?'查看本机草稿':'View local drafts'}).click();
+      if(stage!=='list'){
+        await panel.locator('select').waitFor();
+        if(stage==='preview')await change();
+        await panel.locator('select').selectOption(id);
+        if(late){
+          await page.waitForFunction(()=>window.releaseDraft);
+          await change();await page.evaluate(()=>window.releaseDraft());
+        } else if(stage!=='preview'){
+          assert.equal(await item.preview.inputValue(),expected);
+          await change();await item.copy.click();
+        }
+      }
+      if(stage==='same'){
+        await panel.getByText('Copied',{exact:true}).waitFor();
+        assert.deepEqual(await view.locator('body').evaluate(()=>window.copies),[expected]);
+      } else {
+        await panel.getByRole('alert').filter({hasText:zh?/无法确认文件权限/:/Could not verify file/}).waitFor();
+        assert.equal(await panel.locator('textarea,select').count(),0);
+        assert.equal(await panel.getByRole('button',{name:/Copy draft|复制草稿/}).count(),0);
+        assert.deepEqual(await view.locator('body').evaluate(()=>window.copies),[]);
+      }
+      assert.deepEqual(await page.evaluate(()=>window.draftCalls),
+        stage==='list'?[]:stage==='preview'?['list_drafts']:['list_drafts','read_draft']);
+      await check(item);
+    });
 
     for(const opts of [{writable:false},{noResource:true},{noVersion:true}]){
       const denied=await limited(opts,opts.noVersion?null:'v1');
