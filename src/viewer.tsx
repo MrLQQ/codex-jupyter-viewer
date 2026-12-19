@@ -8,7 +8,7 @@ import { useState, useRef, useLayoutEffect, memo, Component, type ReactNode } fr
 import { App } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions, OpenAIFileEntrypointInputSchema } from '@openai/mcp-extensions/app';
 import { useKernel, staticTable } from './use-kernel';
-import { useNotebook, type Document, type Reload } from './workbench';
+import { useNotebook, type Document } from './workbench';
 import { FileTree } from './file-tree';
 import { Folders, ChevronDown, Copy, Check, Play, X, ImageOff, ZoomIn } from 'lucide-react';
 import Markdown, {defaultUrlTransform} from 'react-markdown';
@@ -17,13 +17,13 @@ import math from 'remark-math';
 import katex from 'rehype-katex';
 import hljs from 'highlight.js/lib/core';
 import python from 'highlight.js/lib/languages/python';
-import { imageSource, lines, markdownImage, outputText, parseNotebook, precisionRisk, type Cell } from './notebook';
+import { imageSource, lines, markdownImage, outputText, parseNotebook, type Cell } from './notebook';
 import { readNotebookResource } from './resource';
 import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.8.2'});
+const app = new App({name:'Jupyter Viewer', version:'0.9.0'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
@@ -161,22 +161,28 @@ function Viewer(props:ViewerProps) {
     <Panel {...props} language={language} switchLanguage={switchLanguage}/>
   </Locale.Provider>;
 }
-function Panel({doc,language,switchLanguage}:ViewerProps & {language:Language;switchLanguage:()=>void}) {
+let interruptReload:(()=>void)|undefined;
+type LanguageProps={language:Language;switchLanguage:()=>void};
+function Panel({doc,...props}:ViewerProps & LanguageProps) {
+  const book=useNotebook(app,doc,extensions,reload);
+  useLayoutEffect(()=>{
+    hasChanges=book.changed;
+    interruptReload=book.recovery?.interrupt;
+    return ()=>{hasChanges=false;interruptReload=undefined;};
+  },[book.changed,book.recovery]);
+  return book.recovery?<Recovery snapshot={book.recovery} protection={book.protection} status={book.status}/>:<Workspace book={book} {...props}/>;
+}
+function Workspace({book,language,switchLanguage}:LanguageProps & {book:Workbench}) {
   const t=useT();
   const [visible,setVisible]=useState(()=>window.innerWidth>=690);
   const [visited,setVisited]=useState(visible);
-  const book=useNotebook(app,doc,extensions,snapshot=>void load(snapshot));
   const kernel=useKernel(app,book);
   const find=useFind(book,kernel.busy);
   const outline=useOutline(book,visible,()=>setVisible(false));
-  useLayoutEffect(()=>{
-    hasChanges=book.changed;
-    return ()=>{hasChanges=false;};
-  },[book.changed]);
   return <div className="viewer">
     <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{find.button}{outline.button}<Navigation book={book} kernel={kernel}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
       toggle={()=>{outline.dismiss();setVisited(true);setVisible(!visible);}}/>
-    {find.panel}{book.banner}{kernel.prompt}
+    {find.panel}{book.banner}{book.reviewPanel(kernel.busy)}{kernel.prompt}
     <div className="workspace">
       <div className="notebook" ref={outline.container}>
         {outline.panel}
@@ -202,25 +208,15 @@ function Notice({message,failed}:{message:string;failed:boolean}) {
 function notice(message:string,failed=false) {
   root.render(<Locale.Provider value={preference??initialLanguage(connected?app.getHostContext()?.locale:undefined)}><Notice message={message} failed={failed}/></Locale.Provider>);
 }
-// No editor, kernel shortcuts or draft timers run against an unverified resource.
-function Recovery({snapshot,retry}:{snapshot:Reload;retry?:()=>void}) {
+// The workspace, kernel shortcuts and editor are unmounted throughout recovery.
+function Recovery({snapshot,protection,status}:{snapshot:NonNullable<Workbench['recovery']>;protection:string;status:ReactNode}) {
   const t=useT();
-  useLayoutEffect(()=>{
-    function warn(e:BeforeUnloadEvent) {e.preventDefault();e.returnValue=true;}
-    function shortcut(e:KeyboardEvent) {
-      if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s') e.preventDefault();
-    }
-    window.addEventListener('beforeunload',warn);
-    window.addEventListener('keydown',shortcut,true);
-    return ()=>{
-      window.removeEventListener('beforeunload',warn);
-      window.removeEventListener('keydown',shortcut,true);
-    };
-  },[]);
+  const message=protection?'重载失败，未保存的编辑仍在本页。':
+    snapshot.retry?'重载失败，未保存的编辑仍在本页。请先复制需要的内容，再重试。':'正在重新加载…';
   return <div className="viewer">
-    <div className="feedback" role={retry?'alert':'status'}>
-      <span className="unsaved">{t(retry?'重载失败，未保存的编辑仍在本页。请先复制需要的内容，再重试。':'正在重新加载…')}</span>
-      {retry && <button onClick={retry}>{t('重试并在成功后放弃修改')}</button>}
+    <div className="feedback" role={protection||snapshot.retry?'alert':'status'}>
+      <span className="unsaved">{t(message)}</span>
+      {protection?<>{status}<span>{t(protection)}</span></>:snapshot.retry && <button onClick={snapshot.retry}>{t('重试并在成功后放弃修改')}</button>}
     </div>
     <div className="reader"><main>
       <details><summary>{t('复制完整 Notebook 内容')}</summary>
@@ -232,41 +228,24 @@ function Recovery({snapshot,retry}:{snapshot:Reload;retry?:()=>void}) {
     </main></div>
   </div>;
 }
-let interruptReload:(()=>void)|undefined;
-async function load(snapshot?:Reload) {
+function reload(disk:Document) {
+  const ticket=++generation;
+  root.render(<Viewer key={ticket} doc={{...disk,current:()=>ticket===generation}}/>);
+}
+async function load() {
   if (!connected || !uri) return;
   const ticket=++generation;
   const current=()=>ticket===generation;
-  function recover(failed:boolean) {
-    if (!snapshot) return;
-    const attempt=generation;
-    interruptReload=failed?()=>{}:()=>{generation++;recover(true);};
-    const retry=()=>{if (attempt===generation) void load(snapshot);};
-    root.render(<Locale.Provider value={preference??initialLanguage(app.getHostContext()?.locale)}>
-      <Recovery snapshot={snapshot} retry={failed?retry:undefined}/>
-    </Locale.Provider>);
-  }
-  if (snapshot) recover(false);
   const resource=await readNotebookResource(app,uri,extensions.resources).catch(()=>undefined);
   if (!current()) return;
   if (!resource) {
-    if (snapshot) return recover(true);
     notice('无法核对文件身份或内容。请重新打开文件重试。',true);
     return;
   }
   try {
     const nb=parseNotebook(resource.raw);
-    if (snapshot) {
-      if (!resource.etag || nb[precisionRisk] ||
-          (resource.etag===snapshot.baseline.etag && resource.raw!==snapshot.baseline.raw)) return recover(true);
-      // The discard is committed only after the same file passes every check.
-      interruptReload=()=>{};
-      await snapshot.clear();
-      interruptReload=undefined;
-    }
-    if (current()) root.render(<Viewer key={ticket} doc={{...resource,nb,current}}/>);
+    root.render(<Viewer key={ticket} doc={{...resource,nb,current}}/>);
   } catch (error) {
-    if (current() && snapshot) return recover(true);
     if (current()) notice(error instanceof Error?error.message:'读取失败',true);
   }
 }

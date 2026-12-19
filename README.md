@@ -12,7 +12,7 @@ Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer t
 
 Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
 
-[Inspect variables](#inspect-variables) · [Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.8.2 manually](#install-v082) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+[Review changes](#review-changes-by-cell) · [Inspect variables](#inspect-variables) · [Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.9.0 manually](#install-v090) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
@@ -42,6 +42,18 @@ No browser extension, separate Jupyter server or npm install is required for nor
 | Windows | Kernel, drafts and local package with a pinned Node executable | Experimental. Use the PowerShell steps below. |
 | Linux (Ubuntu) | Kernel, drafts and local package | Desktop integration unverified. |
 
+## Review changes by cell
+
+Choose **Review changes** beside Save, or **Review disk changes** after a conflict. Compare your unsaved edits and the latest disk contents against the last save. Opening review turns off autosave and waits for any write already sent to the host. Press Esc to cancel and keep your edits. Autosave stays off until you turn it back on in **Save options**.
+
+1. Use the summary to jump to conflicts. Local-only edits are kept by default. Decide which external changes to accept, including insertions, moves and deletions. When both sides changed a cell differently, choose **Keep my version** or **Use disk version**. Each choice includes the entire cell, including its outputs and attachments.
+2. Check what each side will lose in the merge summary. Confirm file-level changes separately to keep the latest fields from disk. **Apply to editor** rechecks both versions and updates only the open tab. It runs no cells.
+3. Check the result and save manually. One Undo restores your previous edits and retains the latest disk version for the next save. Saving checks that version again. If the file changes again, choose **Check again** and review your choices before saving.
+
+If review cannot verify the file, copy your edits before checking again. **Discard and reload** replaces your edits only after the same file reloads successfully. If it fails, existing drafts stay intact and your latest edits remain in this tab, even with drafts off. Expand **Copy the full notebook text** and copy what you need before retrying or closing the tab. If permission or version checks block retry, reopen the file after copying.
+
+If older cells lack unique matches or their order is ambiguous, copy what you need from each side and compare in a separate file. Without write permission or a valid version, you can review differences but cannot apply changes or open drafts. Only the [number precision safeguard](#drafts-and-autosave) allows read-only access to drafts when the host still grants write access. If the host reuses a version ID for different contents, saving and draft access stay blocked in this tab. Copy your edits before reopening the file. Changes the viewer has never observed still depend on the host enforcing the version check.
+
 ## Drafts and autosave
 
 Open **Save options** beside the save icon in a writable notebook. Both switches start off for each tab. You can enable either one independently.
@@ -51,7 +63,7 @@ Open **Save options** beside the save icon in a writable notebook. Both switches
 | Keep local drafts | After 750 ms without changes the plugin stores a separate snapshot. Wait for **Draft stored locally** before closing. The original stays unchanged until saved. |
 | Autosave this notebook | After 2 seconds without changes the plugin writes the notebook, including outputs, through the host. It pauses while dialogs are open and turns off after a write failure or conflict. |
 
-**Number precision.** v0.8.2 preserves the original JSON spelling of unchanged numbers in files and drafts, including metadata, attachments and outputs. If the host cannot preserve those numbers, the affected file opens read-only or draft restoration stops. Keep the original and draft, update the host and reopen the file.
+**Number precision.** Since v0.8.2 the viewer preserves the original JSON spelling of unchanged numbers in files and drafts, including metadata, attachments and outputs. If the host cannot preserve those numbers, the affected file opens read-only or draft restoration stops. Keep the original and draft, update the host and reopen the file.
 
 When number precision is the only reason a file is read-only, choose **View local drafts** beside the warning. Select a draft for this file to see its original JSON, then choose **Copy draft** or copy the text manually. You cannot restore, delete, edit or save in this mode. The host must still provide write access and a file version.
 
@@ -61,7 +73,11 @@ To recover, reopen the same file, choose **Save options**, select a draft and re
 
 ![Recovery controls in the actual viewer using synthetic data](docs/saving.png)
 
-Drafts are **plaintext copies**, including code, attachments and outputs, under `~/.codex-jupyter-viewer/drafts`. Avoid enabling them for sensitive notebooks. The limit is 8 MiB per serialized draft including its envelope. Each tab keeps its own snapshot, keyed to the canonical local file path. Saving or discarding clears that tab’s active draft. Disabling the option leaves the existing copy available. Use **Delete draft** and confirm to remove it. Renaming or moving a file changes its lookup path. If host path access, secure hashing or storage is unavailable, use manual save.
+Drafts are **plaintext copies**, including code, attachments and outputs, under `~/.codex-jupyter-viewer/drafts`. Avoid enabling them for sensitive notebooks. The limit is 8 MiB per serialized draft including its envelope. Each tab keeps its own snapshot, keyed to the canonical local file path. Saving or discarding clears that tab’s active draft. Disabling the option leaves the existing copy available. Renaming or moving a file changes its lookup path. If host path access, secure hashing or storage is unavailable, use manual save.
+
+To remove one draft, preview it and choose **Delete draft**. Focus starts on **Cancel**. Check the time and ID, then choose **Confirm draft deletion**. This permanently removes only the selected draft. Your cells, unsaved edits and original file stay intact.
+
+**Using v0.8.2?** Back up important drafts first by copying their text to separate files and checking the copies. In that version, holding Enter or double-clicking **Delete draft** can delete the draft immediately. The English confirmation in this panel says **Delete cell** but deletes the draft. Press Esc to exit after previewing. Cell undo cannot recover deleted drafts.
 
 ## Outline and cell actions
 
@@ -127,23 +143,25 @@ Check the separate results for the archive, installation, MCP service and deskto
 
 In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Installing and opening the example with only the prompt in a fresh desktop chat still needs verification.
 
-## Install v0.8.2
+## Install v0.9.0
+
+Use these steps once v0.9.0 is publicly available. Until then, use the latest public stable release and its matching guide.
 
 **Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
 
-For the previous stable release, see the [v0.8.1 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.1/README.md#install-v081) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1).
+For the previous stable release, see the [v0.8.2 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.2/README.md#install-v082) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.2).
 
 For older versions, see the [v0.7.2 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.md#install-v072) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2), or the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. v0.7.1 supports manual installation only.
 
 - **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
-- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.8.2 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.2) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.9.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.0) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.2
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.9.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -159,7 +177,7 @@ If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite fre
 Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.8.2"
+$market = Join-Path $HOME "codex-notebooks-0.9.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -189,7 +207,7 @@ Open a local copy of [Weekly orders](examples/weekly-orders.ipynb) in Codex. Wit
 
 If reopening the tab after an upgrade still shows the old viewer, save your work, fully quit and reopen the desktop app, then check a fresh copy of the example. Leave the cache and installation in place.
 
-- Double-click text or code to edit. Press Esc to preview and ⌘S or Ctrl+S to save. If another program changed the file, copy your edits before reloading. A conflict blocks the overwrite.
+- Double-click text or code to edit. Press Esc to preview and ⌘S or Ctrl+S to save. A conflict blocks the overwrite. In v0.9.0, [review the changes by cell](#review-changes-by-cell) before saving again.
 - Toggle the folder icon to search the nearest Git project or the notebook folder. Hidden names may appear. The host opens other files.
 - To return to the original viewer, choose **Built-in** (内置) in the same menu.
 

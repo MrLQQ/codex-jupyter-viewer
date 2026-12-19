@@ -13,11 +13,15 @@ const singleResource=ReadResourceResultSchema.extend({
   ])])
 });
 
-export async function readNotebookResource(app:App,uri:string,resources:OpenAIExtensions['resources']) {
+export async function readNotebookResource(app:App,uri:string,resources:OpenAIExtensions['resources'],revoke?:()=>void) {
   const params=resources?{uri,_meta:{[OPENAI_RESOURCE_METADATA_KEY]:{representation:'text'}}}:{uri};
   const {contents:[item]}=await app.request({method:'resources/read',params},singleResource);
   if (item.uri!==uri) throw Error();
   const meta=OpenAIResourceContentMetadataSchema.safeParse(item._meta).data?.[OPENAI_RESOURCE_METADATA_KEY];
-  const etag=resources && meta?.writable && meta.etag?.trim()?meta.etag:undefined;
-  return {uri,raw:resourceText(item),etag};
+  // A version may indicate a change even on a read-only host. Only an
+  // explicit grant on the negotiated extension supplies a write credential.
+  const version=meta?.etag?.trim()?meta.etag:undefined;
+  const etag=resources && meta?.writable?version:undefined;
+  if (!etag) revoke?.();
+  return {uri,raw:resourceText(item),version,etag};
 }
