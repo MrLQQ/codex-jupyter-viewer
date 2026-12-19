@@ -15,7 +15,16 @@ const origin='https://pypi.org/simple';
 const roots=['jupyter_client','ipykernel'];
 const fixture=async t=>{
   const home=await realpath(await mkdtemp(join(tmpdir(),'viewer 专用-')));
-  t.after(()=>rm(home,{recursive:true,force:true}));
+  const clients=[];
+  t.after(async()=>{
+    const errors=[];
+    for(const client of clients){
+      try {await client.close();} catch(error) {errors.push(error);}
+    }
+    try {await rm(home,{recursive:true,force:true});} catch(error) {errors.push(error);}
+    if(errors.length===1)throw errors[0];
+    if(errors.length)throw new AggregateError(errors,'Environment fixture cleanup failed');
+  });
   const config=join(home,'.codex-jupyter-viewer'),root=join(config,'environments');
   const notebook=join(home,'private-999.ipynb'),base=join(home,'基础');
   const python=(await readFile(join(homedir(),'.codex-jupyter-viewer/python-paths'),'utf8')).split(/\r?\n/)[0];
@@ -66,6 +75,8 @@ def captured(args,*a,**kw):
 pathlib.Path(sysconfig.get_path('purelib'),'fixture.pth').write_text(${JSON.stringify(packages+'\n')},encoding='utf8')"""]
     return original(args,*a,**kw)
 if '--create' in sys.argv:
+    # On Windows asyncio defines a subclass of the real subprocess.Popen.
+    import asyncio
     subprocess.Popen=captured
     if (fixture/'mode').read_text()=='readonly':
         def denied(*args,**kwargs):
@@ -87,8 +98,8 @@ if '--create' in sys.argv:
   async function connect(){
     const client=new Client({name:'setup-test',version:'1'});
     const transport=new StdioClientTransport({command:process.execPath,args:[join(home,'server.mjs')],env});
+    clients.push(client);
     await client.connect(transport);
-    t.after(()=>client.close());
     const call=(name,args={})=>client.callTool({name,arguments:args,_meta:{'openai/resource':{path:notebook}}});
     const request=async(...args)=>{
       const r=await call(...args);
