@@ -25,7 +25,15 @@ function bundle(home,target=version) {
     for(const file of ['package.json','package-lock.json','plugin/.codex-plugin/plugin.json',
       'plugin/dist/server.mjs','plugin/dist/viewer.html']) {
       const path=join(root,file);
-      writeFileSync(path,read(path).replaceAll(version,target));
+      if(file.endsWith('.json')) {
+        const manifest=JSON.parse(read(path));
+        manifest.version=target;
+        // 1.0.0 also occurs in unrelated dependency versions and tarball names.
+        if(file==='package-lock.json')manifest.packages[''].version=target;
+        writeFileSync(path,JSON.stringify(manifest,null,2)+'\n');
+      } else {
+        writeFileSync(path,read(path).replace('version:"'+version+'"','version:"'+target+'"'));
+      }
     }
   }
   const archive=root+'.zip';
@@ -172,9 +180,12 @@ test('installs without Git or Python, repeats, preserves edits, respects disable
 test('upgrades only with approval, restores an old install on failure and reports failed restoration',async t=>{
   const {home,config,run}=setup(t);
   const {save,state}=simulate(home);
-  const old=bundle(home,'0.9.0');
+  const old=bundle(home,'0.9.1');
   const previous=run(2,old);
-  assert.equal(previous.version,'0.9.0');
+  assert.equal(previous.version,'0.9.1');
+  const lock=JSON.parse(read('package-lock.json'));
+  lock.version=lock.packages[''].version=previous.version;
+  assert.deepEqual(JSON.parse(read(join(old.root,'package-lock.json'))),lock);
   assert.match(run(1).error,/approval/);
   const approved=['--upgrade-from',old.archive];
   const cache=join(config,'plugins/cache',market,name);
@@ -238,6 +249,8 @@ finally:
   assert.equal(upgraded.action,'upgrade');
   assert.equal(upgraded.version,version);
   assert.notEqual(upgraded.market,previous.market);
+  assert.match(run(1,old).error,/Refusing to downgrade/);
+  assert.equal(state().root,upgraded.market);
   assert.ok(existsSync(previous.market));
   assert.ok(readFileSync(join(previous.market,'plugin/dist/viewer.html')).equals(before));
   assert.equal(state().other,'keep');
@@ -247,7 +260,7 @@ finally:
 test('a confirmed service failure rolls back upgrades, an unavailable query leaves the new install intact',t=>{
   const {home,run,config}=setup(t);
   const {state}=simulate(home);
-  const old=bundle(home,'0.9.0');
+  const old=bundle(home,'0.9.1');
   const previous=run(2,old);
   const approved=['--upgrade-from',old.archive];
   const server=join(home,'app-server');

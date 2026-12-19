@@ -1,8 +1,14 @@
 # Roadmap · 开发路线
 
-**v0.9.1** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v091) and [changelog](CHANGELOG.md).
+**v1.0.0** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v100) and [changelog](CHANGELOG.md).
 
-**v0.9.1** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v091)及[更新日志](CHANGELOG.md)。
+**v1.0.0** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v100)及[更新日志](CHANGELOG.md)。
+
+## [1.0.0 · Installation, recovery and support / 安装、恢复与支持](docs/plans/v1.0.0.md)
+
+Follow the [illustrated walkthrough](docs/walkthrough.md#english) and [privacy guide](PRIVACY.md#english). Check the [release notes](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) for desktop results. Windows is experimental.
+
+请参阅[操作图解](docs/walkthrough.md#中文)、[隐私与清理](PRIVACY.md#中文)和[本版发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0)中的桌面实测范围。Windows 仍为实验性支持。
 
 ## [0.9.1 · Long notebooks and stopping execution / 长文档与停止运行](docs/plans/v0.9.1.md)
 
@@ -37,13 +43,7 @@ Independent checks passed in Chrome with a simulated host and clipboard. The des
 - Verify the installed version, enabled state and `.ipynb` handler. Ask Codex to open a copy of [Weekly orders](examples/weekly-orders.ipynb) without running code. If desktop confirmation is pending, show the next action. / 检查已安装版本、启用状态和文件入口。请求 Codex 打开[每周订单](examples/weekly-orders.ipynb)副本验证预览，不运行代码。桌面验证尚未完成时给出下一步。
 - Keep manual installation available. Test a second run, a conflicting installation, a failed download and a checksum mismatch. / 保留手动安装，测试重复执行、来源冲突、下载失败与校验不符。
 
-## Next milestones / 后续计划
-
-| Version / 版本 | What users can do / 目标 | How to verify / 验收方式 |
-| --- | --- | --- |
-| **1.0** | Publish a stable release with documented support and limitations. / 稳定发布，明确支持范围和限制。 | Verify the release download and core workflows on supported desktops. Publish bilingual guides, demos, privacy, security and contribution notes. / 验证下载包及正式支持平台的核心流程，补齐双语指南、演示、隐私、安全和贡献说明。 |
-
-### Release checks / 发布验收
+## Release checks / 发布验收
 
 Link each approved milestone to its brief in `docs/plans/`. Record changes to scope and acceptance criteria in that brief. Update both READMEs and the changelog on release. Report automated checks and desktop tests separately. Intel Mac verification is outside the 1.0 release criteria.
 
@@ -87,4 +87,4 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 - **Beta 1** · Check docking and floating by resizing the panel and file tree. Fold a section, search for a nested heading and jump to it twice. Only that heading should briefly light up. Scroll to check the active entry. / 调整面板和文件树宽度，检查固定与浮动切换。折叠章节，搜索下级标题并连续跳转两次，检查只有目标标题短暂高亮。滚动正文，核对目录当前项。
 - **Verified on macOS** · v0.7.1-beta.1 passed acceptance in the Codex desktop app. / v0.7.1-beta.1 已通过 macOS 上的 Codex 桌面验收。
 
-Versioned ZIPs and SHA-256 files are available. See the [compatibility notes](README.md) and [15-second walkthrough](docs/walkthrough.gif). / 已提供带校验值的发行包，另见[兼容表](README.zh-CN.md)和[操作演示](docs/walkthrough.gif)。
+Versioned ZIPs and SHA-256 files are available. See the [compatibility notes](README.md) and [15-second walkthrough](docs/walkthrough.md#english). / 已提供带校验值的发行包，另见[兼容表](README.zh-CN.md)和[操作演示](docs/walkthrough.md#中文)。

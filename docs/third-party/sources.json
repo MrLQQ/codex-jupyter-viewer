@@ -1,0 +1,32 @@
+{
+  "@cfworker/json-schema": {
+    "version": "4.1.8",
+    "spdx": "MIT",
+    "archive": "https://registry.npmjs.org/@cfworker/json-schema/-/json-schema-4.1.8.tgz",
+    "integrity": "sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q==",
+    "tag": "@cfworker/json-schema@4.1.8",
+    "license_at_commit": "https://github.com/cfworker/cfworker/blob/3c661d813ada092c83a8df278e1c07132fd91e95/LICENSE.md",
+    "license_sha256": "376944252ab78ca6b41aee44ddea8894927ee67891e77e61eb9d59af63e35094",
+    "supplement": "licenses/cfworker-json-schema-4.1.8-MIT.txt"
+  },
+  "rehype-katex": {
+    "version": "7.0.1",
+    "spdx": "MIT",
+    "archive": "https://registry.npmjs.org/rehype-katex/-/rehype-katex-7.0.1.tgz",
+    "integrity": "sha512-OiM2wrZ/wuhKkigASodFoo8wimG3H12LWQaH8qSPVJn9apWKFSH3YOCtbKpBorTVw/eI7cuT21XBbvwEswbIOA==",
+    "tag": "rehype-katex@7.0.1",
+    "license_at_commit": "https://github.com/remarkjs/remark-math/blob/88a9497e1ede93b958237c85edbf5651faeca7af/license",
+    "license_sha256": "cb992262f361a5359e6771c28740d33c7041e15332ae8537fae40538992591a9",
+    "supplement": "licenses/remark-math-MIT.txt"
+  },
+  "remark-math": {
+    "version": "6.0.0",
+    "spdx": "MIT",
+    "archive": "https://registry.npmjs.org/remark-math/-/remark-math-6.0.0.tgz",
+    "integrity": "sha512-MMqgnP74Igy+S3WwnhQ7kqGlEerTETXMvJhrUzDikVZ2/uogJCb+WHUg97hK9/jcfc0dkD73s3LN8zU49cTEtA==",
+    "tag": "6.0.0",
+    "license_at_commit": "https://github.com/remarkjs/remark-math/blob/d5d0660b150810a535bbb07eac6cc96a4510aa24/license",
+    "license_sha256": "cb992262f361a5359e6771c28740d33c7041e15332ae8537fae40538992591a9",
+    "supplement": "licenses/remark-math-MIT.txt"
+  }
+}
