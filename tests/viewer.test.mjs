@@ -1388,6 +1388,59 @@ orders*7`;
     await save.click();await saved();
     await view.getByLabel('关闭内核',{exact:true}).click();
   });
+  await t.test('code and output follow review, undo, move and the current run target',kernelOnly,async()=>{
+    const nb={nbformat:4,nbformat_minor:5,metadata:{},cells:['print(10)','print(20)'].map((source,i)=>({
+      id:'code-'+i,cell_type:'code',metadata:{},source,execution_count:null,
+      outputs:[{output_type:'display_data',data:{},metadata:{}}]
+    }))};
+    const before=events.filter(n=>n==='run_cell').length;
+    const writes=await page.evaluate(()=>window.writes.length);
+    await openFixture(nb);
+    const cells=view.locator('section.code');
+    const first=cells.first();
+    await first.getByText('该输出没有可预览的静态内容。').waitFor();
+    await view.getByLabel('Switch to English').click();
+    await first.getByText('No static preview available.').waitFor();
+    await view.getByLabel('切换到中文').click();
+    await page.evaluate(()=>{
+      const disk=JSON.parse(window.data.text);
+      disk.cells[0].source='print(35)';
+      disk.cells[0].outputs=[{output_type:'stream',name:'stdout',text:'disk output'}];
+      window.data.text=JSON.stringify(disk);
+      window.data._meta['openai/resource'].etag='v2';
+    });
+    await view.getByRole('button',{name:'审阅修改',exact:true}).click();
+    const review=view.getByRole('dialog',{name:'审阅修改'});
+    await review.getByRole('button',{name:'使用磁盘版本',exact:true}).click();
+    await review.getByRole('button',{name:'应用到编辑器',exact:true}).click();
+    await first.getByText('disk output').waitFor();
+    await view.getByLabel('撤销',{exact:true}).click();
+    await first.getByText('该输出没有可预览的静态内容。').waitFor();
+    assert.equal(await first.locator('.input pre').textContent(),'print(10)');
+    await view.getByLabel('重做',{exact:true}).click();
+    await first.getByText('disk output').waitFor();
+    await first.locator('.input pre').click();
+    await view.getByLabel('下移',{exact:true}).click();
+    await cells.last().getByText('disk output').waitFor();
+    await cells.last().locator('.input pre').dblclick();
+    await textInEditor('print(6*7)');
+    await source.press('Escape');
+    await cells.last().locator('.input pre').filter({hasText:'print(6*7)'}).waitFor();
+    assert.equal(events.filter(n=>n==='run_cell').length,before);
+    await runCell.last().click();await approve();await idle();
+    await cells.last().locator('.output pre').filter({hasText:/^42\s*$/}).waitFor();
+    assert.equal(await first.locator('.input pre').textContent(),'print(20)');
+    await first.getByText('该输出没有可预览的静态内容。').waitFor();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[ ]','[1]']);
+    assert.equal(events.filter(n=>n==='run_cell').length,before+1);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    await save.click();await saved();
+    const written=JSON.parse(await readFile(copy,'utf8')).cells;
+    assert.deepEqual(written.map(c=>[c.id,c.source]),[['code-1','print(20)'],['code-0','print(6*7)']]);
+    assert.equal(written[1].outputs[0].text.trim(),'42');
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await view.getByText('内核未启动',{exact:true}).waitFor();
+  });
   await t.test('move current cell, edit queued code and prevent a conflicting write',kernelOnly,async()=>{
     const before=events.filter(n=>n==='run_cell').length;
     const nb={nbformat:4,nbformat_minor:4,metadata:{},cells:[
