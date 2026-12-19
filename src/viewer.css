@@ -229,6 +229,42 @@ dialog.ask{width:min(520px,94vw);max-height:94vh;border-radius:16px;background:v
 
 .environment{gap:2px;height:26px;padding:0 3px}
 .environment svg{width:13px}
+.status{flex-wrap:wrap;justify-content:flex-end}
+.variable-toggle{height:26px;padding:0 4px}
+@media(max-width:550px){.variable-toggle span{display:none}}
+dialog.variables{width:min(480px,94vw);max-height:90vh;padding:14px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:14px;cursor:auto;font-size:14px}
+.variables::backdrop{background:#10121459}
+.variables>div:first-child,.variables strong{display:flex;align-items:center;gap:6px}
+.variables strong{margin-right:auto;font-size:16px}
+.variables strong svg{color:var(--accent);width:21px;height:21px}
+.variables button{position:static;min-height:30px;padding:4px 8px;font-size:13px}
+.variables p{margin:12px 2px 2px;color:var(--muted)}
+.variables p:empty{display:none}
+.variable-list{max-height:60vh;overflow:auto;margin-top:12px;border-radius:8px;border:1px solid var(--line)}
+.variable-list table{table-layout:fixed;width:100%;border-collapse:separate}
+.variable-list :is(th,td){border:0;border-bottom:1px solid var(--line);min-width:0}
+.variable-list th{position:sticky;top:0;font-size:12px;color:var(--muted)}
+.variable-list th:first-child{width:62%}
+.variable-list td{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.6 ui-monospace,monospace}
+.variable-list td+td{color:var(--muted)}
+.variable-list tr:last-child td{border:0}
+.variable-list td:first-child{padding:3px 5px}
+.variable-list td button{width:100%;text-align:left;justify-content:space-between;color:var(--accent);white-space:pre-wrap}
+.variable-list td button svg{width:14px;height:14px}
+.variable-list td button:focus-visible{outline-offset:-2px}
+dialog.variables.with-table{width:min(740px,94vw)}
+.variable-title{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-top:14px;font:600 14px/1.5 ui-monospace,monospace}
+.variable-title bdi+bdi{font:13px/1.5 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--muted)}
+.variable-title+p{margin-top:4px}
+.variable-table,.variable-value{margin-top:12px;max-height:54vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px}
+.variable-table table{border-collapse:separate;font-size:13px;font-variant-numeric:tabular-nums}
+.variable-table :is(th,td){white-space:pre-wrap;border-width:0 1px 1px 0;min-width:7em;max-width:20em;vertical-align:top}
+.variable-table th{position:sticky;top:0;z-index:1}
+.variable-table tr:last-child td{border-bottom:0}
+.variable-table tr>:last-child{border-right:0}
+.variable-value{padding:12px;white-space:pre-wrap;background:var(--subtle);font:14px/1.65 ui-monospace,monospace}
+.variables em{color:var(--muted);font:italic 12px/1.6 -apple-system,BlinkMacSystemFont,sans-serif}
+.variables :is(.variable-value,.variable-table):focus-visible{outline:2px solid var(--accent)}
 .elapsed{display:block;padding:4px 15px;text-align:right;font:12px/1.6 ui-monospace,monospace;color:var(--muted);border-top:1px solid var(--line)}
 .python-check{margin:12px 0;overflow-wrap:anywhere}
 .python-actions{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}

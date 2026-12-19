@@ -7,7 +7,7 @@ import { getResourcePath } from '@openai/mcp-extensions/server';
 import { listProject } from './tree';
 import { z } from 'zod';
 
-const server = new McpServer({ name: 'codex-jupyter-viewer', version: '0.8.1' });
+const server = new McpServer({ name: 'codex-jupyter-viewer', version: '0.8.2' });
 const uri = 'ui://codex-jupyter-viewer/notebook.html';
 const mimeType = 'text/html;profile=mcp-app';
 const html = await readFile(new URL('viewer.html', import.meta.url), 'utf8');

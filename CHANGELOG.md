@@ -1,5 +1,12 @@
 # Changelog · 更新日志
 
+## v0.8.2
+
+- [Inspect variables](README.md#inspect-variables) in an idle local kernel. Open the list for names and types, then select a scalar or a pandas DataFrame for a limited, read-only preview. Queries leave execution counts and history intact.
+- 在空闲的本机内核中[查看变量](README.zh-CN.md#查看变量)。先列出名称和类型，选中后才显示标量或 pandas 数据表的有限只读预览。查询保留执行编号和历史。
+- Expired or replaced references require a refresh. A separate message explains when a scalar exceeds the 1 MiB budget for the list. Other entries remain available. Each complete response is limited to 64 KiB.
+- 引用过期或同名对象被替换后需刷新并重新选择。标量超出本批 1 MiB 保留预算时单独提示，仍可查看其他可用项。每次完整响应最多 64 KiB。
+
 ## v0.8.1
 
 - [Choose Python](README.md#run-python-locally) from the kernel status or first run. Review an absolute path and its target before starting the interpreter. Reading and editing still work without Python.

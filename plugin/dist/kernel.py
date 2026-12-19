@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import weakref
 from pathlib import Path
 
 
@@ -191,6 +192,252 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--create"]:
     prepare(Path(sys.argv[2]))
     sys.exit(0)
 
+
+def variable_list(shell, identities):
+    namespace, hidden = shell.user_ns, shell.user_ns_hidden
+    if type(namespace) is not dict or type(hidden) is not dict:
+        raise ValueError()
+    # Never hash custom keys, inspect an instance, or ask a metaclass for its name.
+    internal = {key for key in hidden if type(key) is str}
+    internal.update(("In", "Out", "get_ipython", "exit", "quit", "open"))
+    type_name = type.__dict__["__name__"].__get__
+    numbers, string, _ = numpy_types()
+    budget = 1024 * 1024
+
+    def bind(name, value):
+        nonlocal budget
+        # A dead object's address can be reused before the next click. Keep
+        # only weak references to tables and other weak-referenceable objects.
+        size = str.__sizeof__(name)
+        try:
+            ref = weakref.ref(value)
+        except TypeError:
+            kind = type(value)
+            if kind is str or kind is string:
+                size += str.__sizeof__(value)
+            elif kind is int:
+                size += int.__sizeof__(value)
+            elif value is None or kind is bool or kind is float or kind is complex or any(kind is t for t in numbers):
+                size += 64
+            else:
+                return None  # Unsupported. Never inspect a replacement.
+            ref = value
+        if size > budget:
+            return False  # Cannot establish identity within the retention budget.
+        budget -= size
+        return name, ref
+
+    items = []
+    reply = {"items": items, "truncated": False}
+    # Reserve space for the envelope and up to 100 opaque UI references.
+    remaining = 59 * 1024
+    for name, value in namespace.items():
+        if type(name) is not str or name.startswith("_") or name in internal:
+            continue
+        if len(items) == 100:
+            reply["truncated"] = True
+            break
+        label = type_name(type(value))
+        if type(label) is not str:
+            label = "?"
+        if len(name) > 200 or len(label) > 200:
+            reply["truncated"] = True
+        row = {"name": name[:200].encode("utf8", "replace").decode("utf8"), "type": label[:200]}
+        remaining -= len(json.dumps(row)) + 2
+        if remaining < 0:
+            reply["truncated"] = True
+            break
+        items.append(row)
+        identities.append(bind(name, value))
+    return reply
+
+
+def loaded(name):
+    module = sys.modules.get(name)
+    return vars(module) if type(module) is type(sys) else {}
+
+
+def numpy_types():
+    # Never hash or compare arbitrary classes. Both can invoke a metaclass.
+    numpy = loaded("numpy")
+    numeric = loaded("numpy._core.numerictypes") or loaded("numpy.core.numerictypes")
+
+    def numpy_type(name):
+        cls = numeric.get(name)
+        return cls if cls is numpy.get(name) else None
+
+    numbers = [numpy_type(name) for name in (
+        "bool_", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "uint64",
+        "float16", "float32", "float64", "complex64", "complex128")]
+    return numbers, numpy_type("str_"), numpy_type("ndarray")
+
+
+def variable_preview(value):
+    numbers, string, ndarray = numpy_types()
+    pandas = loaded("pandas")
+    reply = {"truncated": False}
+
+    # Only strings are literal text. Null means missing and false means unsupported.
+    def text(item):
+        kind = type(item)
+        if item is None or item is pandas.get("NA") or item is pandas.get("NaT"):
+            return None
+        if any(kind is cls for cls in numbers):
+            item = item.item()
+            kind = type(item)
+        if kind is str or kind is string:
+            if str.__len__(item) > 200:
+                reply["truncated"] = True
+                item = str.__getitem__(item, slice(199)) + "…"
+            return str.__getitem__(item, slice(200)).encode("utf8", "replace").decode("utf8")
+        if kind is float and item != item:
+            return None
+        if kind is int and item.bit_length() > 660:
+            reply["truncated"] = True
+            return "…"
+        if kind is bool or kind is int or kind is float or kind is complex:
+            return str(item)
+        return False
+
+    if type(value) is not pandas.get("DataFrame") or type(value) is not loaded("pandas.core.frame").get("DataFrame"):
+        reply.update(kind="scalar", value=text(value))
+        return reply
+
+    # Indexing a frame can copy user attrs or invoke custom extension arrays.
+    # Allow only standard axes and storage, and read by position, not label.
+    arrays = loaded("pandas.arrays")
+    blocks = loaded("pandas.core.internals.blocks")
+
+    def axis(index):
+        if type(index) is pandas.get("RangeIndex") and type(index._range) is range:
+            return index._range
+        if type(index) is pandas.get("Index"):
+            data = index._data
+            if type(data) is arrays.get("StringArray"):
+                data = data._ndarray
+            if type(data) is ndarray:
+                return data
+        raise ValueError()
+
+    def column(i):
+        block = manager.blocks[manager.blknos[i]]
+        if (type(block) is blocks.get("NumpyBlock") and type(block.values) is ndarray
+                and block.values.dtype.kind in "biufcO"):
+            return block.values[manager.blklocs[i]]
+        if type(block) is blocks.get("ExtensionBlock"):
+            data = block.values
+            if type(data) is arrays.get("StringArray") and type(data._ndarray) is ndarray:
+                return data._ndarray
+            if (any(type(data) is arrays.get(name) for name in ("IntegerArray", "BooleanArray", "FloatingArray"))
+                    and type(data._data) is ndarray and type(data._mask) is ndarray):
+                return data
+        return None
+
+    try:
+        manager = value._mgr
+        if (type(manager) is not loaded("pandas.core.internals.managers").get("BlockManager")
+                or type(manager.axes) is not list or type(manager.blocks) is not tuple):
+            raise ValueError()
+        labels, index = map(axis, manager.axes)
+        rows, columns = len(index), len(labels)
+        width = min(columns, 10)
+        head = [text(labels[i]) for i in range(width)]
+        sample = [column(i) for i in range(width)]
+        data = []
+        remaining = 60 * 1024 - len(json.dumps(head))
+        for row in range(min(rows, 20) if width else 0):
+            cells = [text(col[row]) if col is not None else False for col in sample]
+            remaining -= len(json.dumps(cells)) + 2
+            if remaining < 0:
+                break
+            data.append(cells)
+        if width < columns or (width and len(data) < rows):
+            reply["truncated"] = True
+        return dict(reply, kind="table", rows=rows, columns=columns, head=head, data=data)
+    except (AttributeError, IndexError, TypeError, ValueError, OverflowError):
+        return {"kind": "scalar", "value": False, "truncated": False}
+
+
+def launch_kernel():
+    # Mirror ipykernel_launcher, registering the optional handler outside user_ns.
+    from importlib.util import find_spec
+    if sys.path[0] == "" or Path(sys.path[0]) == Path.cwd():
+        del sys.path[0]
+    sys.argv[:2] = [find_spec("ipykernel_launcher").origin]
+    from ipykernel.kernelapp import IPKernelApp
+    app = IPKernelApp.instance()
+    app.initialize()
+
+    listing, identities, expiry = None, [], None
+
+    def release():
+        nonlocal listing, expiry
+        listing = None
+        identities.clear()
+        if expiry is not None:
+            expiry.cancel()
+            expiry = None
+
+    def receive(stream, ident, message):
+        nonlocal listing, expiry
+        session = app.kernel.session
+        try:
+            args = message["content"]
+            if set(args) == {"release"}:
+                if args["release"] == listing:
+                    release()
+                return
+            if getattr(session, "debug", False) or type(args.get("listing")) is not str:
+                raise ValueError()
+            shell = app.kernel.shell
+            if set(args) == {"listing"}:
+                release()
+                listing = args["listing"]
+                # Bound retention even if the host disappears without closing the panel.
+                expiry = asyncio.get_running_loop().call_later(60, release)
+                result = variable_list(shell, identities)
+            elif (set(args) == {"listing", "index"} and args["listing"] == listing
+                  and type(args["index"]) is int and 0 <= args["index"] < len(identities)
+                  and type(shell.user_ns) is dict):
+                identity = identities[args["index"]]
+                if identity is False:
+                    # Report the limit only on selection. Other references remain valid.
+                    result = {"kind": "capacity"}
+                elif identity is None:
+                    result = {"kind": "scalar", "value": False, "truncated": False}
+                else:
+                    name, ref = identity
+                    original = ref
+                    if type(ref) is weakref.ReferenceType:
+                        original = ref()
+                        if original is None:
+                            raise ValueError()
+                    # Do not hash, compare or evaluate arbitrary keys. Re-read the
+                    # selected object so in-place edits are visible on re-selection.
+                    if not any(k is name and v is original for k, v in shell.user_ns.items()):
+                        raise ValueError()
+                    result = variable_preview(original)
+            else:
+                raise ValueError()
+            reply = session.msg("viewer_list_reply", content=result, parent=message)
+            if sum(map(len, session.serialize(reply, ident))) > 65536:
+                raise ValueError()
+        except Exception:
+            release()
+            reply = session.msg("viewer_list_reply", content={}, parent=message)
+        session.send(stream, reply, ident=ident)
+
+    handlers = getattr(getattr(app, "kernel", None), "shell_handlers", None)
+    if type(handlers) is dict and "viewer_list_request" not in handlers:
+        handlers["viewer_list_request"] = receive
+    app.start()
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--viewer-kernel"]:
+    launch_kernel()
+    sys.exit(0)
+
+
 from jupyter_client import AsyncKernelManager
 from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 
@@ -198,13 +445,41 @@ from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 class LocalPython(KernelSpecManager):
     def get_kernel_spec(self, kernel_name):
         # Ignore notebook metadata, shell PATH and third-party kernelspec commands.
+        launcher = (["-m", "ipykernel_launcher"] if sys.argv[1] == "--verify"
+                    else [str(Path(__file__).resolve()), "--viewer-kernel"])
         return KernelSpec(language="python", display_name="Python",
-                          argv=[sys.executable, "-I", "-B", "-X", "utf8", "-m", "ipykernel_launcher",
+                          argv=[sys.executable, "-I", "-B", "-X", "utf8", *launcher,
                                 "-f", "{connection_file}"])
 
 
 def send(job, **fields):
     print(json.dumps(dict(job=job, **fields)), flush=True)
+
+
+async def list_variables(client, key, selection):
+    async def read():
+        message = client.session.msg("viewer_list_request", content=selection or {"listing": key})
+        msg_id = message["header"]["msg_id"]
+        client.shell_channel.send(message)
+        while True:
+            event = await client.get_iopub_msg()
+            if (event["parent_header"].get("msg_id") == msg_id and event["msg_type"] == "status"
+                    and event["content"]["execution_state"] == "idle"):
+                break
+        while True:
+            reply = await client.get_shell_msg()
+            if reply["parent_header"].get("msg_id") == msg_id:
+                return reply["content"] if reply["msg_type"] == "viewer_list_reply" else None
+
+    # A missing handler or a slow reply must never enter the execution timeout path.
+    try:
+        result = await asyncio.wait_for(read(), 2)
+        line = json.dumps({"query": key, "variables": result})
+        if len(line.encode("utf8")) + len(os.linesep) > 65536:
+            raise ValueError()
+    except Exception:
+        line = json.dumps({"query": key})
+    print(line, flush=True)
 
 
 async def execute(client, request, started):
@@ -300,7 +575,7 @@ async def serve(root):
             loop.call_soon_threadsafe(reader.feed_eof)
 
     threading.Thread(target=read_commands, daemon=True).start()
-    client = job = interrupt = incoming = None
+    client = job = interrupt = incoming = query = None
     started = asyncio.Event()
 
     async def run(request):
@@ -350,11 +625,28 @@ async def serve(root):
                     if job and request["job"] == key and not interrupt:
                         interrupt = asyncio.create_task(stop())
                 elif job is None:
+                    # One channel reader at a time. Execution always takes priority.
+                    if query:
+                        query.cancel()
+                        await asyncio.gather(query, return_exceptions=True)
+                        query = None
+                    if "release" in request:
+                        if client is not None:
+                            try:
+                                client.shell_channel.send(client.session.msg(
+                                    "viewer_list_request", content={"release": request["release"]}))
+                            except Exception:
+                                pass  # The kernel's expiry still applies. Never block execution.
+                        continue
+                    if "query" in request:
+                        if client is not None:
+                            query = asyncio.create_task(list_variables(client, request["query"], request.get("selection")))
+                        continue
                     key = request["job"]
                     started.clear()
                     job = asyncio.create_task(run(request))
     finally:
-        for task in (interrupt, incoming, job):
+        for task in (interrupt, incoming, job, query):
             if task:
                 task.cancel()
                 await asyncio.gather(task, return_exceptions=True)

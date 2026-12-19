@@ -22,7 +22,7 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.8.1'});
+const app = new App({name:'Jupyter Viewer', version:'0.8.2'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
@@ -232,6 +232,7 @@ app.addEventListener('toolinput',({arguments:args})=>{
   if (!input.success || !/\.ipynb$/i.test(input.data.file.name)) {
     uri=''; notice('请选择 .ipynb 文件。'); return;
   }
+  if (uri) notice('正在读取 Notebook…');
   uri=input.data.file.resourceUri;
   void load();
 });

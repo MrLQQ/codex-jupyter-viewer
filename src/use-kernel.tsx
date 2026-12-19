@@ -2,11 +2,12 @@ import { PythonCheck, type Setup, type Selection, type Report } from './python-c
 import { useT } from './locale';
 import { useEffect, useRef, useState } from 'react';
 import type { App } from '@modelcontextprotocol/ext-apps';
-import { ChevronDown, Power, ChevronsRight, Square, RotateCw } from 'lucide-react';
+import { ChevronDown, Power, ChevronsRight, Square, RotateCw, Variable } from 'lucide-react';
+import { VariablesDialog, type Preview, type VariableList } from './variables';
 import { lines, type Cell } from './notebook';
 import type { useNotebook } from './workbench';
 
-type Active={session:string;candidate:string};
+type Active={session:string;candidate:string;job?:string};
 type Request={cells:Cell[]; select?:boolean; range?:'above'|'below'|'from'; all?:boolean; advance?:boolean; restart?:boolean};
 type Pending=Request & {setup?:Setup;initial?:Selection};
 export type Result=Pick<Cell,'execution_count'|'outputs'>;
@@ -64,6 +65,14 @@ const runnable=(cell:Cell)=>cell.cell_type==='code' && !!lines(cell.source).trim
 export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   const t=useT();
   const current=useRef<Active|null>(null);
+  const [mount]=useState(()=>{
+    try {return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');}
+    catch {return undefined;}
+  });
+  const batch=useRef(0);
+  const listing=useRef<{session:string;mount:string;job:string;batch:number}|undefined>(undefined);
+  const [variables,setVariables]=useState(false);
+  const variableButton=useRef<HTMLButtonElement>(null);
   const [interpreter,setInterpreter]=useState('');
   const preparing=useRef<Setup|undefined>(undefined);
   const prepared=useRef<{setup:Setup;initial:Selection;expires:number}|undefined>(undefined);
@@ -84,8 +93,16 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   function close(session:string) {
     return call(app,'close_kernel',{session}).catch(()=>{});
   }
+  function closeVariables() {
+    const scope=listing.current;
+    listing.current=undefined;
+    setVariables(false);
+    if (scope) void call(app,'close_variables',scope).catch(()=>{});
+  }
   function release() {
     version.current++;
+    listing.current=undefined;
+    setVariables(false);
     const sessions=[current.current,preparing.current,prepared.current?.setup];
     current.current=null;
     preparing.current=prepared.current=undefined;
@@ -114,6 +131,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   async function start(request:Request) {
     if (locked.current || (!request.cells.length&&!request.restart&&!request.select)) return;
     locked.current=true;
+    closeVariables();
     book.finish();setPhase('准备中…');setError('');
     const ticket=version.current;
     try {
@@ -122,7 +140,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
         prepared.current=undefined;
         const reuse=saved && saved.expires>Date.now()?saved:undefined;
         if (saved && !reuse) void close(saved.setup.session);
-        const setup=reuse?.setup??await call<Setup>(app,'prepare_kernel',{active:current.current?.session});
+        const setup=reuse?.setup??await call<Setup>(app,'prepare_kernel',{active:current.current?.session,mount});
         if (version.current!==ticket) {
           void close(setup.session);
           return;
@@ -185,7 +203,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
         setPhase(restart?'重启中…':all?'运行中 '+(i+1)+'/'+cells.length:'运行中…');
         setRunning(cell??null);setPartial([]);
         const {job}=restart ? await call<{job:string}>(app,'restart_kernel',{session})
-          : await call<{job:string}>(app,'run_cell',{...active,code:lines(cell.source)});
+          : await call<{job:string}>(app,'run_cell',{session,candidate:active.candidate,code:lines(cell.source)});
         let revision=0,interrupted=false;
         let reply:Reply;
         do {
@@ -196,7 +214,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
           }
           reply=await call<Reply>(app,'kernel_result',{session,job,revision});
           if (ticket!==version.current) return;
-          if (reply.done) break;
+          if (reply.done) {active.job=job;break;}
           if (reply.revision!==undefined) {
             revision=reply.revision;setPartial(outputs(reply));
           }
@@ -249,6 +267,8 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
       {t(pending?'等待确认':phase||(interpreter?'Python 空闲':'内核未启动'))}<ChevronDown/>
     </button>
     {interpreter && <button className="shutdown" aria-label={t('关闭内核')} title={t('关闭内核，结束运行并清空变量')} onClick={()=>reset()}><Power/></button>}
+    <button ref={variableButton} className="variable-toggle" aria-label={t('变量')} title={t('变量')}
+      aria-haspopup="dialog" onClick={()=>setVariables(true)}><Variable/><span>{t('变量')}</span></button>
   </>;
   const cancel=()=>{
     version.current++;
@@ -259,6 +279,26 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   };
   const switchRequested=pending?.select && interpreter && ready && ready.entry.path!==interpreter;
   const prompt=<>
+    {variables && <VariablesDialog busy={!!phase} active={!!current.current?.job}
+      close={()=>{closeVariables();variableButton.current?.focus();}}
+      read={async()=>{
+        const active=current.current;
+        if (!mount || !active?.job || locked.current) throw Error();
+        const {session,job}=active;
+        const scope=listing.current={session,mount,job,batch:++batch.current};
+        const valid=()=>listing.current===scope && current.current===active && active.job===job && !locked.current;
+        const reply=await app.callServerTool({name:'list_variables',arguments:scope});
+        const result=reply.structuredContent as Omit<VariableList,'preview'>|undefined;
+        const refs=reply._meta?.refs;
+        if (!valid() || reply.isError || !Array.isArray(result?.items) ||
+            result.items.some(row=>typeof row?.name!=='string'||typeof row.type!=='string')) throw Error();
+        return {...result,preview:async index=>{
+          if (!valid() || !Array.isArray(refs) || typeof refs[index]!=='string') throw Error();
+          const detail=await call<Preview>(app,'preview_variable',{...scope,ref:refs[index]});
+          if (!valid()) throw Error();
+          return detail;
+        }};
+      }}/>}
     {error && <div role="alert" className="feedback"><span>{t(error)}</span><button onClick={()=>setError('')}>{t('知道了')}</button></div>}
     {pending && <dialog ref={dialog} className="confirm kernel" aria-label={t('运行本机 Python')} onCancel={e=>{e.preventDefault();cancel();}}>
       <strong>{t(pending.select?'选择 Python 环境':pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？')}</strong>
