@@ -108,6 +108,122 @@ test('save options in isolated viewer tabs',async t=>{
     const save=view.getByRole('button',{name:'Save',exact:true});
     return {page,view,options,dialog,finish,enable,editor,edit,review,panel,save};
   }
+  async function draftPair(name) {
+    const file=join(home,name+'.ipynb');
+    await writeFile(file,original);
+    const {binding}=(await call('list_drafts',{},file)).structuredContent;
+    const ids=[];
+    for(const value of ['Draft A','Draft B']) {
+      const {id}=(await call('store_draft',{binding,etag:'v1',base:createHash('sha256').update(original).digest('hex'),
+        text:original.replace('Original',value)},file)).structuredContent;
+      ids.push(id);
+    }
+    const bytes=id=>readFile(join(home,'.codex-jupyter-viewer','drafts',binding,id+'.json'));
+    const before=await Promise.all(ids.map(bytes));
+    const tab=await open(original,'v1',false,true,'',{path:file});
+    async function check(deleted=false) {
+      const {entries}=(await call('list_drafts',{},file)).structuredContent;
+      assert.deepEqual(entries.map(e=>e.id).sort(),ids.slice(deleted?1:0).sort());
+      if(deleted)await assert.rejects(bytes(ids[0]),{code:'ENOENT'});
+      for(const {id} of entries)assert.deepEqual(await bytes(id),before[ids.indexOf(id)]);
+      assert.equal(await readFile(file,'utf8'),original);
+      assert.deepEqual(await tab.page.evaluate(()=>[window.writes,window.tools.filter(n=>['delete_draft','store_draft','run_cell'].includes(n))]),
+        [[],deleted?['delete_draft']:[]]);
+    }
+    return {...tab,ids,check};
+  }
+  for(const zh of [false,true])await t.test('draft deletion requires an independent action in '+(zh?'Chinese':'English'),async()=>{
+    const {page,view,edit,ids,check}=await draftPair(zh?'中文':'English');
+    if(zh)await view.getByLabel('切换到中文').click();
+    await edit('Still editing');
+    await page.setViewportSize({width:320,height:600});
+    const dialog=view.locator('dialog.saving'),pick=dialog.locator('select');
+    const button=name=>dialog.getByRole('button',{name,exact:true});
+    const start=button(zh?'删除草稿':'Delete draft'),confirm=button(zh?'确认删除草稿':'Confirm draft deletion');
+    const cancel=button(zh?'取消':'Cancel');
+    const focused=locator=>locator.evaluate(el=>el===document.activeElement);
+    const choose=async id=>{
+      await pick.selectOption(id);await start.waitFor();
+      assert.ok(await start.isEnabled());
+      assert.equal(await confirm.count(),0);
+    };
+    const openDraft=async()=>{
+      await view.getByRole('button',{name:zh?'保存选项':'Save options',exact:true}).click();
+      await choose(ids[0]);
+    };
+    await openDraft();
+    for(const key of ['Enter','Space']) {
+      await start.focus();
+      await page.keyboard.down(key);await page.keyboard.down(key);await page.keyboard.down(key);
+      await page.keyboard.up(key);
+      await cancel.waitFor();
+      assert.ok(await focused(cancel));
+      await check();
+      await page.keyboard.press('Enter');
+      await start.waitFor({state:'attached'});assert.ok(await start.isEnabled());
+    }
+    await start.scrollIntoViewIfNeeded();
+    const pos=await start.boundingBox();
+    const x=pos.x+pos.width/2,y=pos.y+pos.height/2;
+    await page.mouse.dblclick(x,y);
+    await page.mouse.click(x,y);
+    await confirm.waitFor();
+    assert.deepEqual(await start.boundingBox(),pos);
+    assert.ok(await start.isDisabled()&&await focused(cancel));
+    assert.ok((await dialog.getByRole('group').innerText()).includes(ids[0].slice(0,6)));
+    assert.ok(await confirm.evaluate(el=>{
+      const bounds=el.parentElement.getBoundingClientRect(),button=el.getBoundingClientRect();
+      return button.top>=bounds.top&&button.bottom<=bounds.bottom&&button.right<=bounds.right;
+    }));
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.equal(await button(zh?'确认删除':'Delete cell').count(),0);
+    await check();
+    await choose(ids[1]);await start.click();await cancel.waitFor();
+    await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+    await openDraft();await start.click();await cancel.waitFor();await check();
+    await page.keyboard.press('Tab');assert.ok(await focused(confirm));
+    await page.keyboard.press('Enter');
+    await pick.locator('option[value="'+ids[0]+'"]').waitFor({state:'detached'});
+    await check(true);
+    await button(zh?'完成':'Done').click();
+    await view.getByText('Still editing',{exact:true}).waitFor();
+    await page.close();
+  });
+  for(const mode of ['cancel','switch draft','close','switch file','revoked','reused version','wrong file','new version'])
+    await t.test('draft deletion rechecks access and selection: '+mode,async()=>{
+      const {page,view,options,dialog,ids,check,finish}=await draftPair(mode);
+      await options.click();
+      const pick=dialog.locator('select');
+      await pick.selectOption(ids[0]);
+      await dialog.getByText('Delete draft',{exact:true}).click();
+      await page.evaluate(({mode,original})=>{
+        window.holdRead=true;
+        if(mode==='revoked')window.writable=false;
+        if(mode==='reused version')window.external(' '+original,'v1');
+        if(mode==='wrong file')window.disk={uri:'host-resource://other'};
+        if(mode==='new version')window.external(original,'v2');
+      },{mode,original});
+      await dialog.getByText('Confirm draft deletion',{exact:true}).click();
+      await page.waitForFunction(()=>window.releaseRead);
+      await page.evaluate(()=>window.holdRead=false);
+      if(mode==='cancel')await dialog.getByText('Cancel',{exact:true}).click();
+      if(mode==='switch draft')await pick.selectOption(ids[1]);
+      if(mode==='close'){await finish();await dialog.waitFor({state:'hidden'});await options.click();await pick.selectOption(ids[0]);}
+      if(mode==='switch file'){
+        await page.evaluate(raw=>{window.external(raw,'v2');window.loadFile();},original.replace('Original','Another file'));
+        await view.getByText('Another file',{exact:true}).waitFor();
+      }
+      await page.evaluate(()=>window.releaseRead());
+      if(['revoked','reused version','wrong file','new version'].includes(mode)){
+        await dialog.getByRole('alert').waitFor();
+        assert.equal(await dialog.locator('select,textarea').count(),0);
+      }else if(mode!=='switch file'){
+        await dialog.getByText('Restore to editor',{exact:true}).waitFor();
+        assert.equal(await dialog.getByText('Confirm draft deletion').count(),0);
+      }
+      await view.locator('body').evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      await check();await page.close();
+    });
   await t.test('opt-in local recovery across tabs, mismatched bases, cleanup and disabled storage',async()=>{
     const one=await open();
     await one.edit('First tab');
@@ -402,6 +518,7 @@ test('save options in isolated viewer tabs',async t=>{
     assert.ok(await tab.preview.evaluate(el=>el.readOnly));
     assert.equal(await tab.panel.locator('input').count(),0);
     assert.equal(await tab.panel.getByText(/Restore to editor|Delete draft/).count(),0);
+    assert.equal(await tab.panel.getByText('Confirm draft deletion',{exact:true}).count(),0);
     assert.deepEqual(await tab.preview.evaluate(()=>window.copies),[]);
     await tab.copy.click();await tab.panel.getByText('Copied',{exact:true}).waitFor();
     assert.deepEqual(await tab.preview.evaluate(()=>window.copies),[expected]);

@@ -2,6 +2,9 @@
 
 ## v0.9.0 · Unreleased / 未发布
 
+- **Confirm draft deletion** now requires a separate action with **Cancel** focused first. In v0.8.2, holding Enter or double-clicking **Delete draft** could delete the selected draft. The English prompt incorrectly said **Delete cell**. Back up important drafts first and press Esc after previewing.
+- 「确认删除草稿」现在需要单独操作，默认聚焦「取消」。v0.8.2 中长按 Enter 或双击「删除草稿」可能误删选中的草稿，英文确认按钮还误写为「Delete cell」。请先备份重要草稿，预览后按 Esc 退出。
+
 - Review your edits and the disk version against the last save. Choose whole cells, check affected outputs and attachments, then apply to the editor. Undo keeps the latest version check. Save manually and turn autosave back on when ready.
 - 以上次保存为基准审阅本地与磁盘改动。整格选择，核对受影响的输出和附件，再应用到编辑器。撤销保留最新版本校验。请手动保存，需要时重新开启自动保存。
 - Block unsafe merges and writes when cell matches are ambiguous, access is lost or a version ID is reused for different contents. Keep local drafts intact. The precision-only draft viewer still requires a valid host grant and version.

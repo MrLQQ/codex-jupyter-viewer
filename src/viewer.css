@@ -201,7 +201,11 @@ dialog.saving{width:min(450px,92vw);max-height:92vh}
 .saving input{margin:0;accent-color:var(--accent)}
 .saving p{margin:4px 0 12px;font-size:13px}
 .saving select,.saving textarea{width:100%;display:block;padding:7px 9px;margin:10px 0;border-radius:6px;border:1px solid var(--line);background:var(--canvas);color:inherit}
-.saving textarea{height:155px;font:12px/1.5 monospace}
+.draft-preview{position:relative;margin:10px 0}
+.saving textarea{height:155px;margin:0;font:12px/1.5 monospace}
+.draft-delete{position:absolute;inset:0;overflow:auto;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--canvas)}
+.draft-delete p{margin:0 0 4px;line-height:1.25}
+.draft-delete button{margin-bottom:4px;line-height:1.25}
 .saving footer{margin-top:16px;text-align:right}
 dialog.saving footer button:last-child{margin:0;color:white;background:#1968c8}
 

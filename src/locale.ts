@@ -110,6 +110,8 @@ const en:Record<string,string>={
   '为保护数字精度，只能查看或复制草稿原文。':'To preserve number precision, you can only view or copy the original draft text.',
   '无法确认文件权限、版本或草稿。请重新打开文件。':'Could not verify file permissions, version or draft. Reopen the file.',
   '恢复到编辑器':'Restore to editor','删除草稿':'Delete draft','等待自动保存…':'Waiting for autosave…',
+  '确认删除草稿':'Confirm draft deletion','仅删除这份本机草稿，无法撤销。':'Delete only this local draft? This cannot be undone.',
+  '无法核对当前文件，未删除草稿。请保留修改并重新打开文件。':'Could not verify the current file. Draft kept. Keep your edits and reopen the file.',
   '已保留本机草稿，原文件尚未保存。':'Draft stored locally. The original file has unsaved changes.',
   '文件版本已改变，只能查看或复制草稿。':'File version changed. View or copy this draft only.',
   '请先保存或放弃当前修改。':'Save or discard the current edits first.',

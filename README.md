@@ -73,7 +73,11 @@ To recover, reopen the same file, choose **Save options**, select a draft and re
 
 ![Recovery controls in the actual viewer using synthetic data](docs/saving.png)
 
-Drafts are **plaintext copies**, including code, attachments and outputs, under `~/.codex-jupyter-viewer/drafts`. Avoid enabling them for sensitive notebooks. The limit is 8 MiB per serialized draft including its envelope. Each tab keeps its own snapshot, keyed to the canonical local file path. Saving or discarding clears that tab’s active draft. Disabling the option leaves the existing copy available. Use **Delete draft** and confirm to remove it. Renaming or moving a file changes its lookup path. If host path access, secure hashing or storage is unavailable, use manual save.
+Drafts are **plaintext copies**, including code, attachments and outputs, under `~/.codex-jupyter-viewer/drafts`. Avoid enabling them for sensitive notebooks. The limit is 8 MiB per serialized draft including its envelope. Each tab keeps its own snapshot, keyed to the canonical local file path. Saving or discarding clears that tab’s active draft. Disabling the option leaves the existing copy available. Renaming or moving a file changes its lookup path. If host path access, secure hashing or storage is unavailable, use manual save.
+
+To remove one draft, preview it and choose **Delete draft**. Focus starts on **Cancel**. Check the time and ID, then choose **Confirm draft deletion**. This permanently removes only the selected draft. Your cells, unsaved edits and original file stay intact.
+
+**Using v0.8.2?** Back up important drafts first by copying their text to separate files and checking the copies. In that version, holding Enter or double-clicking **Delete draft** can delete the draft immediately. The English confirmation in this panel says **Delete cell** but deletes the draft. Press Esc to exit after previewing. Cell undo cannot recover deleted drafts.
 
 ## Outline and cell actions
 

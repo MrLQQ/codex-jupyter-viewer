@@ -7,17 +7,19 @@ import { parseNotebook, precisionRisk, precisionWarning, serializeNotebook, type
 import type { Document } from './workbench';
 
 type Entry={id:string;time:number};
+const draftLabel=({id,time}:Entry)=>new Date(time).toLocaleString()+' · '+id.slice(0,6);
 type Snapshot={etag:string;base:string;text:string};
 type Props={
   app:App; doc?:Document; cells:Cell[]; dirty:boolean; saving:boolean; conflict:boolean; reviewing:boolean;
-  writable:boolean; checkDraft?:()=>Promise<boolean>; protection:string; save:()=>Promise<void>; restore:(cells:Cell[])=>void;
+  writable:boolean; checkDraft?:()=>Promise<boolean>; checkDelete:()=>Promise<boolean>;
+  protection:string; save:()=>Promise<void>; restore:(cells:Cell[])=>void;
 };
 export async function digest(text:string) {
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
 
-export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writable,checkDraft,protection,save,restore}:Props) {
+export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writable,checkDraft,checkDelete,protection,save,restore}:Props) {
   const t=useT();
   const [auto,setAuto]=useState(false);
   const [draft,setDraft]=useState(false);
@@ -30,7 +32,9 @@ export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writabl
   const dialog=useRef<HTMLDialogElement>(null);
   const binding=useRef('');
   const request=useRef(0);
-  const [deleting,setDeleting]=useState(false);
+  const [deleting,setDeleting]=useState<Entry>();
+  const [checking,setChecking]=useState(false);
+  const cancelButton=useRef<HTMLButtonElement>(null);
   const owned=useRef('');
   const reloading=useRef(false);
   const generation=useRef(0);
@@ -39,10 +43,17 @@ export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writabl
 
   const restricted=!!doc?.nb[precisionRisk];
   const permitted=useRef(writable);
+  function invalidate() {
+    setDeleting(undefined);setChecking(false);
+    return ++request.current;
+  }
+  useLayoutEffect(()=>{
+    if (deleting) cancelButton.current?.focus({preventScroll:true});
+  },[deleting]);
   useLayoutEffect(()=>{
     permitted.current=writable;
     if (!writable && !checkDraft) {
-      request.current++;generation.current++;
+      invalidate();generation.current++;
       setReady(false);setEntries([]);select('');show(undefined);setCopyStatus('idle');
     }
     return ()=>{permitted.current=false;};
@@ -85,7 +96,7 @@ export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writabl
     return result.structuredContent as T;
   }
   async function list() {
-    const ticket=++request.current;
+    const ticket=invalidate();
     select('');show(undefined);report('');setReady(false);
     try {
       if (!crypto.subtle) throw Error();
@@ -153,14 +164,30 @@ export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writabl
   },[writable,cells,dirty,draft,saving,savedDraft,doc,reviewing,protection]);
 
   async function inspect(id:string) {
-    const ticket=++request.current;
-    select(id);show(undefined);setDeleting(false);setCopyStatus('idle');
+    const ticket=invalidate();
+    select(id);show(undefined);setCopyStatus('idle');
     if (!id) return;
     try {
       const data=await call<Snapshot>('read_draft',{binding:binding.current,id},ticket);
       const matches=writable && !!doc && data.etag===doc.etag && data.base===await digest(doc.raw);
       if (ticket===request.current) show({text:data.text,matches});
     } catch {readFailed(ticket,'草稿读取失败，请重新打开保存选项。');}
+  }
+  async function confirmDelete() {
+    if (!deleting || deleting.id!==selected || checking || !writable || !preview || !dialog.current?.open) return;
+    const ticket=++request.current;
+    setChecking(true);
+    const valid=await checkDelete().catch(()=>false);
+    if (ticket!==request.current || !dialog.current?.open || !doc?.current() || !permitted.current) return;
+    invalidate();
+    if (!valid) {
+      setReady(false);select('');show(undefined);
+      report('无法核对当前文件，未删除草稿。请保留修改并重新打开文件。');return;
+    }
+    if (owned.current===selected) {setDraft(false);void clear();}
+    else void remove(selected);
+    select('');show(undefined);
+    dialog.current.querySelector<HTMLButtonElement>('footer button')?.focus({preventScroll:true});
   }
   async function copyDraft() {
     if (writable || !preview || copyStatus==='pending') return;
@@ -192,7 +219,10 @@ export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writabl
       <span>{t(problem)}</span><button onClick={()=>report('')}>{t('知道了')}</button>
     </div>}
     <dialog ref={dialog} className="confirm saving" aria-label={title}
-      onClose={()=>{request.current++;setOptionsOpen(false);show(undefined);select('');}}>
+      onKeyDownCapture={e=>{
+        if (e.repeat && (e.key==='Enter'||e.key===' ') && e.target instanceof HTMLButtonElement) e.preventDefault();
+      }}
+      onClose={()=>{invalidate();setOptionsOpen(false);show(undefined);select('');}}>
       <strong>{title}</strong>
       {!restricted ? <>
         <label><input type="checkbox" checked={auto} disabled={conflict}
@@ -213,20 +243,28 @@ export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writabl
         <select aria-label={t('本机草稿')} value={selected} disabled={!!selected&&!preview&&!problem}
           onChange={e=>void inspect(e.target.value)}>
           <option value="">{t('选择草稿以预览')}</option>
-          {entries.map(({id,time})=><option key={id} value={id}>{new Date(time).toLocaleString()} · {id.slice(0,6)}</option>)}
+          {entries.map(entry=><option key={entry.id} value={entry.id}>{draftLabel(entry)}</option>)}
         </select>
         {preview && <>
-          <textarea aria-label={t('草稿内容')} readOnly value={preview.text}/>
+          {/* Preserve geometry so repeated clicks land on the disabled original button. */}
+          <div className="draft-preview">
+            <textarea aria-label={t('草稿内容')} readOnly value={preview.text} style={deleting?{visibility:'hidden'}:undefined}/>
+            {deleting && writable && <div className="draft-delete" role="group" aria-labelledby="draft-target">
+              <p id="draft-target">{t('仅删除这份本机草稿，无法撤销。')}<br/>{draftLabel(deleting)}</p>
+              <button ref={cancelButton} onClick={()=>{
+                invalidate();dialog.current?.querySelector('select')?.focus({preventScroll:true});
+              }}>{t('取消')}</button>
+              <button disabled={checking} onClick={confirmDelete}>{t('确认删除草稿')}</button>
+            </div>}
+          </div>
           {writable ? <>
             {!preview.matches || conflict ? <p>{t('文件版本已改变，只能查看或复制草稿。')}</p>
               : dirty ? <p>{t('请先保存或放弃当前修改。')}</p>
-              : <button onClick={recover}>{t('恢复到编辑器')}</button>}
-            <button onClick={()=>{
-              if (!deleting) {setDeleting(true);return;}
-              if (owned.current===selected) {setDraft(false);void clear();}
-              else void remove(selected);
-              select('');show(undefined);
-            }}>{t(deleting?'确认删除':'删除草稿')}</button>
+              : <button disabled={!!deleting} onClick={recover}>{t('恢复到编辑器')}</button>}
+            <button disabled={!!deleting} onPointerDown={e=>{if (deleting) e.preventDefault();}}
+              onClick={()=>setDeleting(entries.find(entry=>entry.id===selected))}>
+              {t('删除草稿')}
+            </button>
           </> : <p role="status">
             {copyStatus==='copied' && t('已复制')}
             {copyStatus==='manual' && t('无法访问剪贴板，请手动复制预览文本。')}

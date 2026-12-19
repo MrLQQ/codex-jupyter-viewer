@@ -159,7 +159,11 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     record(next);
   }
   const options=useSaving({app,doc:base,cells,dirty,saving,reviewing:reviewing||!!recovery,writable,protection:revoked?unverifiable:protection,
-    checkDraft:draftOnly?checkDraft:undefined,conflict:blocked||!!manual,save,restore:next=>{
+    checkDraft:draftOnly?checkDraft:undefined,checkDelete:async()=>{
+      if (!base || !writable || locked.current) return false;
+      const disk=await latest(base.uri);
+      return !locked.current && !!disk.etag && disk.etag===base.etag && disk.raw===base.raw;
+    },conflict:blocked||!!manual,save,restore:next=>{
     finish();select(-1);record(next);
   }});
   function protect(reason:string) {
