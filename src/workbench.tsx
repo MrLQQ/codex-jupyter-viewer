@@ -4,7 +4,7 @@ import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, MessageCircleQuestionMark, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
-import { changeType, newCell, serializeNotebook, withSource, withText, type Cell, type Notebook } from './notebook';
+import { changeType, formatNumber, newCell, precisionRisk, precisionWarning, serializeNotebook, withSource, withText, type Cell, type Notebook } from './notebook';
 import type { Result } from './use-kernel';
 import { Editor } from './editor';
 
@@ -28,7 +28,9 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   const typing=useRef<Cell[]|null>(null);
   const tag=useRef(doc?.etag);
   const writing=useRef(false);
-  const writable=!!tag.current && !!extensions.resources;
+  const blocked=doc?.nb[precisionRisk];
+  const minor=formatNumber(doc?.nb.nbformat_minor);
+  const writable=!blocked && !!tag.current && !!extensions.resources;
   const dirty=writable && cells!==saved;
   const changed=dirty||saving;
 
@@ -61,7 +63,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   }
   function insert(type:Cell['cell_type'],index=selected<0?cells.length:selected+1) {
     const next=cells.slice();
-    next.splice(index,0,newCell(type,doc?.nb.nbformat_minor));
+    next.splice(index,0,newCell(type,minor));
     record(next);select(index);edit({index});
   }
   function clip(action:'copy'|'cut'|'paste') {
@@ -72,7 +74,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       const index=selected<0?cells.length:selected+1;
       // Cell data is immutable. A fresh identity also isolates results of queued runs.
       const pasted={...clipboard};
-      if (pasted.id || (doc?.nb.nbformat_minor??0)>=5) pasted.id=newCell(pasted.cell_type,5).id;
+      if (pasted.id || (minor??0)>=5) pasted.id=newCell(pasted.cell_type,5).id;
       next.splice(index,0,pasted);
       finish();record(next);select(index);
     } else if (cells[selected]) {
@@ -214,11 +216,12 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     <i/><button disabled={!writable} onClick={()=>insert('code')}><Plus/>{t('代码')}</button>
     <button disabled={!writable} onClick={()=>insert('markdown')}><Plus/>Markdown</button><i/>
   </>;
-  const status=<span className={changed?'unsaved':''} role="status" title={!writable?t('宿主未提供写入权限或文件版本标识'):undefined}>
+  const status=<span className={changed?'unsaved':''} role="status" title={!writable?t(blocked?precisionWarning:'宿主未提供写入权限或文件版本标识'):undefined}>
     {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
   </span>;
   const banner=<>
     {options.panel}
+    {blocked && <div className="feedback" role="alert"><span>{t(precisionWarning)}</span></div>}
     {(message||conflict||dirty) && <div className="feedback" role="alert">
       <span>{t(conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||(options.hasDraft?'已保留本机草稿，原文件尚未保存。':options.auto?'等待自动保存…':'修改仅在当前页，关闭前请保存。'))}</span>
       {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}

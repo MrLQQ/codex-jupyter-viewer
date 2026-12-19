@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -25,10 +26,19 @@ test('save options in isolated viewer tabs',async t=>{
   const call=(name,args={})=>client.callTool({name,arguments:args,_meta:{'openai/resource':{path}}});
   const drafts=async()=> (await call('list_drafts')).structuredContent.entries;
   const errors=[];
-  async function open(text=original,etag='v1',blocked=false) {
+  async function open(text=original,etag='v1',blocked=false,fault='') {
     const page=await browser.newPage({viewport:{width:900,height:740}});
     page.setDefaultTimeout(6000);
     page.on('pageerror',err=>errors.push(err.message));
+    if (fault) await page.addInitScript(mode=>{
+      if (['source','ignored','rounded'].includes(mode)) {
+        const parse=JSON.parse;
+        JSON.parse=(text,revive)=>mode==='ignored'||!revive?parse(text):parse(text,(k,v)=>
+          revive(k,v,mode==='rounded' && typeof v==='number'?{source:String(v)}:undefined));
+      } else if (mode==='broken') JSON.rawJSON=source=>Number(source);
+      else if (mode==='throws') JSON.rawJSON=()=>{throw Error('unsupported');};
+      else JSON.rawJSON=undefined;
+    },fault);
     await page.route('https://viewer.test/',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}));
     await page.goto('https://viewer.test/');
     await page.exposeFunction('tool',({name,arguments:args})=>blocked&&name.endsWith('_drafts')?
@@ -59,7 +69,7 @@ test('save options in isolated viewer tabs',async t=>{
       panel.srcdoc=html;document.body.append(panel);
     },{html,text,etag});
     const view=page.frameLocator('iframe');
-    await view.getByText('Saved',{exact:true}).waitFor();
+    await view.getByText(fault?/^(Saved|Read only)$/:'Saved',{exact:true}).waitFor();
     const options=view.getByRole('button',{name:'Save options',exact:true});
     const dialog=view.getByRole('dialog',{name:'Save options'});
     const finish=()=>dialog.getByText('Done',{exact:true}).click();
@@ -175,6 +185,91 @@ test('save options in isolated viewer tabs',async t=>{
     await view.getByRole('button',{name:'Save',exact:true}).click();
     await view.getByText('Saved',{exact:true}).waitFor();
     assert.equal(await page.evaluate(()=>window.writes.length),2);
+  });
+  // Compare the original JSON tokens, never numbers already rounded by the test runner.
+  const numbers='[1.0000000000000001,1e-330,9007199254740991.1,90071992547409931234567890,0.25,0.1234567890123456789012345,-0,1.0,2e+1,1e400]';
+  const rich='{"nbformat":4,"nbformat_minor":5,"metadata":{"nested":{"n":'+numbers+'}},"ext":'+numbers+',"cells":['+
+    '{"id":"a","cell_type":"markdown","metadata":{"n":'+numbers+'},"source":"Original","attachments":{"a.json":{"application/json":'+numbers+'}}},'+
+    '{"id":"b","cell_type":"code","metadata":{},"source":"6 * 7","execution_count":1,"outputs":['+
+    '{"output_type":"display_data","data":{"text/plain":"42","application/json":'+numbers+'},"metadata":{},"extra":'+numbers+'}]}]}';
+  const save=async tab=>{
+    await tab.view.getByRole('button',{name:'Save',exact:true}).click();
+    await tab.view.getByText('Saved',{exact:true}).waitFor();
+    return tab.page.evaluate(()=>window.writes.at(-1).text);
+  };
+  await t.test('exact numeric tokens survive undo, redo, save, reopen and autosave',async()=>{
+    const tab=await open(rich);
+    await tab.edit('Edited');
+    await tab.view.getByRole('button',{name:'Undo',exact:true}).click();
+    await tab.view.getByText('Original',{exact:true}).waitFor();
+    await tab.view.getByRole('button',{name:'Redo',exact:true}).click();
+    const written=await save(tab);
+    assert.equal(written,rich.replace('Original','Edited'));
+    await tab.page.close();
+    const next=await open(written,'v2');
+    await next.enable('Autosave this notebook');await next.edit('Automatic');
+    await next.view.getByText('Autosave · Saved',{exact:true}).waitFor();
+    assert.deepEqual(await next.page.evaluate(()=>window.writes.map(w=>w.text)),[rich.replace('Original','Automatic')]);
+    await next.page.close();
+  });
+  await t.test('format checks and execution labels handle noncanonical numeric tokens',async()=>{
+    const text=rich.replace('"nbformat":4','"nbformat":4.0').replace('"nbformat_minor":5','"nbformat_minor":5e0')
+      .replace('"execution_count":1','"execution_count":1.0');
+    const tab=await open(text);
+    assert.equal(await tab.view.locator('.count').textContent(),'[1.0]');
+    await tab.edit('Changed');
+    assert.equal(await save(tab),text.replace('Original','Changed'));
+    await tab.page.close();
+  });
+  await t.test('draft storage and restoration preserve numeric tokens without writing the original',async()=>{
+    const tab=await open(rich);
+    await tab.enable('Keep local drafts');await tab.edit('Recovered');
+    await tab.view.getByText(/Draft stored locally/).waitFor();
+    const {binding,entries:[{id}]}=(await call('list_drafts')).structuredContent;
+    const snapshot=(await call('read_draft',{binding,id})).structuredContent;
+    assert.equal(await tab.page.evaluate(()=>window.writes.length),0);
+    await tab.page.close();
+    const next=await open(rich);
+    await next.options.click();
+    await next.dialog.getByLabel('Local drafts',{exact:true}).selectOption(id);
+    await next.dialog.getByText('Restore to editor').click();
+    await next.view.getByText('Recovered',{exact:true}).waitFor();
+    assert.equal(await next.page.evaluate(()=>window.writes.length),0);
+    const written=await save(next);
+    assert.deepEqual([snapshot.text,written],Array(2).fill(rich.replace('Original','Recovered')));
+    await next.page.close();
+  });
+  for (const fault of ['raw','source','broken','ignored','rounded','throws']) await t.test('numeric protection with unavailable or unreliable '+fault,async()=>{
+    const risk=original.replace('"metadata":{}','"metadata":{"n":1e-330}');
+    const tab=await open(risk,'v1',false,fault);
+    assert.ok(await tab.view.getByText('Read only',{exact:true}).isVisible());
+    await tab.view.getByRole('alert').getByText(/number precision.*original/i).waitFor();
+    assert.ok(await tab.view.getByRole('button',{name:'Save',exact:true}).isDisabled());
+    assert.equal(await tab.options.count(),0);
+    await tab.page.keyboard.press('ControlOrMeta+s');
+    assert.deepEqual(await tab.page.evaluate(()=>window.writes),[]);
+    await tab.page.close();
+    const safe=original.replace('"metadata":{}','"metadata":{"n":0.25,"s":'+JSON.stringify('"-0 \\ 1e-330')+'}');
+    const normal=await open(safe,'v1',false,fault);
+    await normal.edit('Safe');
+    assert.equal(await save(normal),safe.replace('Original','Safe'));
+    await normal.page.close();
+  });
+  await t.test('a risky draft stays available for copying but cannot enter a writable document',async()=>{
+    const {binding}=(await call('list_drafts')).structuredContent;
+    const base=createHash('sha256').update(original).digest('hex');
+    const {id}=(await call('store_draft',{binding,etag:'v1',base,text:rich})).structuredContent;
+    const tab=await open(original,'v1',false,'source');
+    await tab.options.click();
+    await tab.dialog.getByLabel('Local drafts',{exact:true}).selectOption(id);
+    await tab.dialog.getByText('Restore to editor').click();
+    await tab.dialog.getByRole('alert').filter({hasText:/number precision/i}).waitFor();
+    assert.equal(await tab.dialog.getByLabel('Draft contents').inputValue(),rich);
+    assert.ok((await drafts()).some(entry=>entry.id===id));
+    await tab.finish();
+    assert.ok(await tab.view.getByRole('button',{name:'Save',exact:true}).isDisabled());
+    assert.deepEqual(await tab.page.evaluate(()=>window.writes),[]);
+    await tab.page.close();
   });
   assert.deepEqual(errors,[]);
 });

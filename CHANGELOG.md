@@ -2,6 +2,9 @@
 
 ## v0.8.2
 
+- Preserve unchanged JSON numbers during manual saves, autosaves and draft recovery. Block unsafe writes on incompatible hosts. v0.8.1 could round unrelated values. Lost digits require a trusted backup or version history.
+- 手动保存、自动保存和草稿写入与恢复均保留未修改的 JSON 数字原文。宿主无法无损保存时阻止相关写入。v0.8.1 可能舍入未编辑的数字，已丢失的精度只能从可信备份或历史版本中找回。
+
 - [Inspect variables](README.md#inspect-variables) in an idle local kernel. Open the list for names and types, then select a scalar or a pandas DataFrame for a limited, read-only preview. Queries leave execution counts and history intact.
 - 在空闲的本机内核中[查看变量](README.zh-CN.md#查看变量)。先列出名称和类型，选中后才显示标量或 pandas 数据表的有限只读预览。查询保留执行编号和历史。
 - Expired or replaced references require a refresh. A separate message explains when a scalar exceeds the 1 MiB budget for the list. Other entries remain available. Each complete response is limited to 64 KiB.
