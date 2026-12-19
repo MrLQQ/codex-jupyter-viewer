@@ -9,7 +9,7 @@ Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equat
 **Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
 
 <details>
-<summary>Watch the 15-second walkthrough · Find a heading, edit, run and save</summary>
+<summary>Watch the 15-second walkthrough · Find a heading, edit, run and save (earlier outline layout)</summary>
 
 ![Filter the outline for Saturday, edit the Python format and save the updated 22.58% result](docs/walkthrough.gif)
 
@@ -49,7 +49,11 @@ Drafts are **plaintext copies**, including code, attachments and outputs, under 
 
 ## Outline and cell actions
 
-Open **Outline** on the left of the toolbar. Filter Markdown headings and press Enter to jump to the first match, or click any match. The outline includes unsaved edits, skips fenced code and expands folded cells.
+**Outline sidebar · v0.7.1-beta.1 preview.** Click **Outline** next to Find to show or hide the list. Hover over the button for a quick look. With at least 880 px available beside the file tree, notebooks with headings open with the outline docked on the left. The viewer remembers your choice when local storage is available. In narrower panels the outline floats over the notebook and closes when you jump, click outside or press Esc.
+
+Use the arrows to fold sections. Filter Markdown headings and press Enter for the first match, or click any heading. The viewer expands the destination cell and briefly highlights the heading in blue. Scrolling updates the current entry without flashing the text. The outline includes unsaved edits and skips fenced code.
+
+![The docked outline points to Saturday’s share and the matching heading is highlighted in blue](docs/outline.png)
 
 Select a cell and click **…** for the actions menu.
 
@@ -172,7 +176,7 @@ npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # Regenerate the README images
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # Three runs with 500 synthetic cells and 249 charts
 node scripts/profile.mjs

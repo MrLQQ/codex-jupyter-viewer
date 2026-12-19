@@ -32,6 +32,11 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 - **Verified on macOS** · Source replacement preserved the saved output in beta 1. Typing `prin` brought up `print` in beta 2. / macOS 桌面实测确认，第一版替换后保留了已保存的输出，第二版输入 `prin` 后自动出现 `print`。
 - **Desktop check** · On a copy of [Weekly orders](examples/weekly-orders.ipynb), find `Saturday` (5 hits), replace all (4 in sources) and undo. With Python off, type `pri` in a code cell and press Tab to accept the automatic `print` suggestion. / 在每周订单副本中查找 `Saturday`（5 处），全部替换（仅 4 处源码），撤销。保持内核关闭，在代码格输入 `pri`，应自动弹出 `print`，按 Tab 接受。
 
+## 0.7.1 · Outline sidebar / 左侧目录
+
+- **Beta 1** · Check docking and floating by resizing the panel and file tree. Fold a section, search for a nested heading and jump to it twice. Only that heading should briefly light up. Scroll to check the active entry. / 调整面板和文件树宽度，检查固定与浮动切换。折叠章节，搜索下级标题并连续跳转两次，检查只有目标标题短暂高亮。滚动正文，核对目录当前项。
+- **Desktop acceptance pending.** / 待 Codex 桌面验收。
+
 ## 0.8–0.9 · Planned / 后续计划
 
 - **0.8** · Python environments, variables and execution controls. / Python 环境管理、变量查看与运行交互。

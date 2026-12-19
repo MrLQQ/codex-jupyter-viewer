@@ -1,4 +1,5 @@
 import { Navigation } from './navigation';
+import { useOutline } from './outline';
 import { useFind } from './find';
 import { Locale, initialLanguage, remember, useT, type Language } from './locale';
 import { createRoot } from 'react-dom/client';
@@ -20,7 +21,7 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.7.0'});
+const app = new App({name:'Jupyter Viewer', version:'0.7.1-beta.1'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
@@ -158,22 +159,26 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
   const book=useNotebook(app,doc,extensions,()=>{notice('正在重新加载…');void load();});
   const kernel=useKernel(app,book);
   const find=useFind(book,kernel.busy);
+  const outline=useOutline(book,visible,()=>setVisible(false));
   useLayoutEffect(()=>{
     hasChanges=book.changed;
     return ()=>{hasChanges=false;};
   },[book.changed]);
   return <div className="viewer">
-    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{find.button}<Navigation book={book} kernel={kernel}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
-      toggle={()=>{setVisited(true);setVisible(!visible);}}/>
+    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{find.button}{outline.button}<Navigation book={book} kernel={kernel}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
+      toggle={()=>{outline.dismiss();setVisited(true);setVisible(!visible);}}/>
     {find.panel}{book.banner}{kernel.prompt}
     <div className="workspace">
-      <div className="reader"><main className={book.cells.length>=100?'long':undefined}>
-        {error?<p role="status" className="message">{t('无法打开 Notebook')} · {t(error)}</p>:
-          !book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
-        {book.cells.map((cell,i)=><CellBoundary key={cell.id?'id:'+cell.id:'index:'+i} index={i+1}>
-          <CellView cell={cell} index={i} book={book} kernel={kernel}/>
-        </CellBoundary>)}
-      </main></div>
+      <div className="notebook" ref={outline.container}>
+        {outline.panel}
+        <div className="reader"><main className={book.cells.length>=100?'long':undefined}>
+          {error?<p role="status" className="message">{t('无法打开 Notebook')} · {t(error)}</p>:
+            !book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
+          {book.cells.map((cell,i)=><CellBoundary key={cell.id?'id:'+cell.id:'index:'+i} index={i+1}>
+            <CellView cell={cell} index={i} book={book} kernel={kernel}/>
+          </CellBoundary>)}
+        </main></div>
+      </div>
       {visited && <div className="sidebar" hidden={!visible}>
         <FileTree app={app} extensions={extensions} close={()=>setVisible(false)} canOpen={book.canOpen}/>
       </div>}

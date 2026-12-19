@@ -9,7 +9,7 @@
 **不装 Python 也能试。** 在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)。内核未启动时，应该能看到柱状图、计算公式和已保存的周六占比 22.6%。点击图表可以放大。演示图都由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
 
 <details>
-<summary>观看 15 秒操作演示 · 搜索标题、编辑、运行和保存</summary>
+<summary>观看 15 秒操作演示 · 搜索标题、编辑、运行和保存（旧版目录布局）</summary>
 
 ![在目录中搜索 Saturday，编辑 Python 显示精度后运行并保存 22.58% 的结果](docs/walkthrough.gif)
 
@@ -49,7 +49,11 @@
 
 ## 目录和单元格操作
 
-点击工具栏左侧的「标题目录」，搜索 Markdown 标题。按 Enter 跳到第一项，或点选任意一项。目录会读取当前未保存的文本，跳过代码围栏中的伪标题，并展开目标单元格。
+**左侧目录 · v0.7.1-beta.1 预览版**。单击查找旁的「标题目录」展开或收起，悬停可临时查看。扣除右侧文件树后，若可用宽度达到 880 像素，含标题的 Notebook 默认在左侧固定显示目录。宿主允许本地存储时会记住你的选择。空间不足时，目录浮在正文上方，跳转、点击外部或按 Esc 可收起。
+
+点击箭头折叠或展开章节。可以直接点标题跳转，也可以筛选 Markdown 标题后按 Enter 跳到第一项。目标单元格会自动展开，对应标题整行短暂亮蓝。手动滚动正文时，目录会标出当前章节。目录包含未保存的修改，忽略代码围栏中的伪标题。
+
+![左侧目录选中周六占比，正文对应标题整行以浅蓝色高亮](docs/outline.png)
 
 选中单元格后点击「…」打开操作菜单。
 
@@ -172,7 +176,7 @@ npm test
 # macOS 完整集成测试。请确认候选列表中第一项 Python 可信且依赖齐全
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # 重新生成 README 截图
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # 对 500 个合成单元格和 249 张图表做三轮测量
 node scripts/profile.mjs

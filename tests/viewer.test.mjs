@@ -104,7 +104,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     const demo=await readFile('examples/weekly-orders.ipynb','utf8');
     const before=events.length;
     await send({text:demo,_meta:{'openai/resource':{etag:'v1',writable:true}}},'weekly-orders.ipynb');
-    await view.getByText(/Weekly orders ·/).waitFor();
+    await view.getByRole('heading',{name:/Weekly orders ·/}).waitFor();
     const tree=view.getByLabel('项目文件',{exact:true});
     if (await tree.getAttribute('aria-expanded')==='true') await tree.click();
     await view.waitForFunction(()=>document.images[0]?.naturalWidth===840);
@@ -133,7 +133,19 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       await page.screenshot({path:process.env.PREVIEW_SCREENSHOT});
       await view.getByLabel('切换到中文').click();
     }
-    await view.getByRole('button',{name:'标题目录'}).click();
+    await view.getByRole('navigation',{name:'标题目录'}).waitFor();
+    if (process.env.OUTLINE_SCREENSHOT) {
+      await view.getByLabel('Switch to English').click();
+      await view.evaluate(()=>document.fonts.ready);
+      await view.getByRole('navigation').getByText(/Saturday/).click();
+      await page.mouse.move(0,0);
+      await view.waitForFunction(()=>{
+        const heading=document.querySelector('h2.outline-flash');
+        return heading && Number(getComputedStyle(heading,'::after').opacity)>=.19;
+      });
+      await page.screenshot({path:process.env.OUTLINE_SCREENSHOT});
+      await view.getByLabel('切换到中文').click();
+    }
     const filter=view.getByLabel('筛选标题');
     await filter.fill('Saturday');
     await filter.press('Enter');
@@ -212,7 +224,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   await t.test('project tree, search, keyboard, same-name files, native open and narrow mode',async()=>{
     await load([]);
     const toggle=view.getByLabel('项目文件',{exact:true});
-    const active=view.locator('[aria-current]');
+    await view.getByText('这个 Notebook 暂无单元格。').waitFor();
+    const active=view.locator('aside [aria-current=page]');
     await active.waitFor();
     assert.equal(await active.getAttribute('title'),'课件/example.ipynb');
     const resize=view.getByRole('separator');
@@ -295,7 +308,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   await t.test('find follows folded cells and saved text outputs without write permission',async()=>{
     await load([{cell_type:'markdown',source:'## First Zebra'},
       {cell_type:'code',source:'value = 1',outputs:[{output_type:'stream',text:'zebra!'}]}]);
-    await view.getByText('First Zebra',{exact:true}).waitFor();
+    await view.getByRole('heading',{name:'First Zebra',exact:true}).waitFor();
     await view.getByLabel('折叠单元格 1',{exact:true}).click();
     await view.getByRole('button',{name:'查找',exact:true}).click();
     const find=view.getByRole('search');
@@ -478,7 +491,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   });
   await t.test('dirty navigation, failed save, concurrent typing, conflict and discard',async()=>{
     await editable(JSON.stringify(sample));
-    await view.getByText('标题',{exact:true}).dblclick();
+    await view.getByRole('heading',{name:'标题',exact:true}).dblclick();
     await textInEditor('draft');
     await page.evaluate(()=>{window.opened=null;window.mode='too-large';});
     await view.getByTitle('README.md').click();
@@ -573,7 +586,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.getByRole('heading',{name:'Start'}).waitFor();
     await view.locator('section.markdown .fold').click();
     await view.getByRole('button',{name:'标题目录'}).click();
-    assert.deepEqual(await view.locator('.commands[open] button span').allTextContents(),['Start','Deep link']);
+    assert.deepEqual(await view.locator('nav .outline-link').allTextContents(),['Start','Deep link']);
     await view.getByLabel('筛选标题').fill('deep');
     await view.getByLabel('筛选标题').press('Enter');
     await view.locator('section.selected h2:focus').waitFor();
@@ -601,6 +614,123 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.deepEqual(cells[2].outputs,[]);
     assert.equal(cells[2].execution_count,null);
     assert.deepEqual({...cells[3],id:first.id},first);
+  });
+  await t.test('outline docks in the available reader space and floats without moving narrow content',async()=>{
+    await page.setViewportSize({width:1210,height:760});
+    await load([{cell_type:'markdown',source:'# Overview\n\n## Details\n\n### Notes\n\n# End'}]);
+    const nav=view.getByRole('navigation',{name:'标题目录'});
+    const toggle=view.getByRole('button',{name:'标题目录',exact:true});
+    const tree=view.getByRole('button',{name:'项目文件',exact:true});
+    await nav.waitFor();
+    await view.waitForFunction(()=>document.querySelector('.reader').getBoundingClientRect().left>=200);
+    const resize=view.getByRole('separator');
+    await resize.press('ArrowLeft');
+    await nav.waitFor({state:'hidden'});
+    await view.waitForFunction(()=>document.querySelector('.reader').getBoundingClientRect().left===0);
+    await toggle.click();
+    await nav.waitFor();
+    assert.equal(await view.locator('dialog[open]').count(),0);
+    assert.equal((await view.locator('.reader').boundingBox()).x,0);
+    await nav.getByText('Details',{exact:true}).click();
+    await view.locator('h2:focus').waitFor();
+    await nav.waitFor({state:'hidden'});
+    await tree.click();
+    await nav.waitFor();
+    await toggle.click();
+    await nav.waitFor({state:'hidden'});
+    await page.mouse.move(450,250);
+    await toggle.hover();
+    await nav.waitFor();
+    await page.mouse.move(450,250);
+    await nav.waitFor({state:'hidden'});
+    await page.setViewportSize({width:879,height:760});
+    await view.locator('nav.docked').waitFor({state:'detached'});
+    await page.setViewportSize({width:880,height:760});
+    await view.locator('nav.docked').waitFor({state:'attached'});
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    await toggle.click();
+    await nav.waitFor();
+    await view.waitForFunction(()=>document.querySelector('.reader').getBoundingClientRect().left>=200);
+    await page.setViewportSize({width:879,height:760});
+    await nav.waitFor({state:'hidden'});
+    await toggle.click();
+    await nav.getByLabel('筛选标题').press('Escape');
+    await nav.waitFor({state:'hidden'});
+    await page.setViewportSize({width:360,height:650});
+    await tree.click();await toggle.click();
+    await nav.waitFor();
+    assert.equal(await tree.getAttribute('aria-expanded'),'false');
+    assert.equal(await view.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await view.locator('.reader').click({position:{x:330,y:340}});
+    await nav.waitFor({state:'hidden'});
+    await page.setViewportSize({width:1050,height:820});
+  });
+  await t.test('outline handles empty documents and reduced motion in read-only previews',async()=>{
+    await page.setViewportSize({width:1340,height:740});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    try {
+      await load([{cell_type:'markdown',source:'No headings here'}]);
+      await view.getByText('No headings here').waitFor();
+      const nav=view.getByRole('navigation');
+      const toggle=view.getByRole('button',{name:'标题目录',exact:true});
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+      await toggle.click();
+      await nav.getByText('没有 Markdown 标题').waitFor();
+      await nav.getByLabel('筛选标题').press('Escape');
+      await nav.waitFor({state:'hidden'});
+      await load([{cell_type:'markdown',source:'# Read only\n\n## Destination'}]);
+      const search=nav.getByLabel('筛选标题');
+      await search.fill('missing');
+      await nav.getByText('没有匹配的 Markdown 标题').waitFor();
+      await nav.getByLabel('清空标题筛选').click();
+      await nav.getByText('Destination',{exact:true}).click();
+      await view.locator('h2:focus.outline-flash').waitFor();
+      assert.equal(await nav.evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+      assert.equal(await view.locator('h2:focus').evaluate(el=>getComputedStyle(el,'::after').opacity),'0.2');
+    } finally {
+      await page.emulateMedia({reducedMotion:'no-preference'});
+    }
+  });
+  await t.test('outline tracks scroll, folds subtrees, reveals filtered duplicate headings and replays a single flash',async()=>{
+    await page.setViewportSize({width:1340,height:740});
+    const chapters=Array.from({length:9},(_,i)=>({cell_type:'markdown',
+      source:'# Chapter '+i+'\n\n## Repeat\n\n#### Note '+i+'\n\n'+('Paragraph\n\n').repeat(6)}));
+    await editable(JSON.stringify({nbformat:4,cells:chapters}));
+    const nav=view.getByRole('navigation');
+    const active=nav.locator('[aria-current=location]');
+    await nav.getByText('Chapter 0',{exact:true}).waitFor();
+    await nav.getByRole('button',{name:'折叠章节 Chapter 0',exact:true}).click();
+    assert.equal(await nav.getByText('Repeat',{exact:true}).count(),8);
+    const filter=nav.getByLabel('筛选标题');
+    await filter.fill('Note 0');await filter.press('Enter');
+    await view.locator('h4:focus').waitFor();
+    await filter.fill('');
+    await nav.getByText('Chapter 1',{exact:true}).click();
+    await nav.getByText('Repeat',{exact:true}).first().click();
+    const flash=view.locator('main :is(h1,h2,h3,h4,h5,h6).outline-flash');
+    await view.locator('main > section:nth-child(2) h2.outline-flash:focus').waitFor();
+    assert.equal(await flash.count(),1);
+    assert.deepEqual(await flash.evaluate(el=>{
+      const s=getComputedStyle(el,'::after');
+      return [s.animationDuration,s.borderRadius,s.pointerEvents,s.left,s.right];
+    }),['2s','6px','none','-2px','-2px']);
+    await view.waitForFunction(()=>Number(getComputedStyle(document.querySelector('h2:focus'),'::after').opacity)>=.19);
+    await flash.evaluate(el=>el.addEventListener('animationstart',()=>el.dataset.replayed='yes',{once:true}));
+    await nav.getByText('Repeat',{exact:true}).first().click();
+    await view.locator('h2:focus[data-replayed=yes]').waitFor();
+    await flash.waitFor({state:'detached'});
+    assert.equal(await active.textContent(),'Repeat');
+    await view.locator('main > section:nth-child(6) h4').evaluate(el=>el.scrollIntoView({block:'start'}));
+    await view.waitForFunction(()=>document.querySelector('nav [aria-current]')?.textContent==='Note 5');
+    assert.equal(await flash.count(),0);
+    await view.locator('main > section:nth-child(6) h4').dblclick();
+    await textInEditor('# New section');
+    await nav.getByText('New section',{exact:true}).click();
+    await view.locator('h1:focus').filter({hasText:'New section'}).waitFor();
+    await view.getByLabel('撤销',{exact:true}).click();
+    await nav.getByText('Note 5',{exact:true}).waitFor();
+    await saved();
+    await page.setViewportSize({width:1050,height:820});
   });
   await t.test('missing Python does not block editing or saving',async()=>{
     const cells=[{cell_type:'code',metadata:{},source:'x=1',outputs:[],execution_count:null}];
