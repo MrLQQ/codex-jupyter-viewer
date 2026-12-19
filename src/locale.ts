@@ -16,6 +16,13 @@ export function remember(language:Language) {
 
 // Only UI messages pass through this catalog. Keep notebook text and output intact.
 const en:Record<string,string>={
+  '查找':'Find','查找内容':'Find text','替换为':'Replace with','没有匹配项':'No matches',
+  '区分大小写':'Match case','上一个匹配':'Previous match','下一个匹配':'Next match',
+  '显示替换':'Show replace','隐藏替换':'Hide replace','替换':'Replace','全部替换':'Replace all',
+  '输出（只读）':'Output (read-only)','源码':'Source','确认替换':'Confirm replacement',
+  '替换源码中的 # 个匹配项？':'Replace # matches in cell sources?',
+  '保留已有输出。可一次撤销全部替换。':'Saved outputs will be preserved. Undo all replacements in one step.',
+  '代码补全':'Complete code','编辑匹配项':'Edit match',
   '标题目录':'Outline','筛选标题':'Filter headings','关闭':'Close','无标题':'Untitled',
   '没有匹配的 Markdown 标题':'No matching Markdown headings','单元格操作':'Cell actions',
   '请先选择单元格':'Select a cell first','复制单元格':'Copy cell','剪切单元格':'Cut cell','粘贴到下方':'Paste below',

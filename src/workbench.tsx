@@ -4,7 +4,7 @@ import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
-import { changeType, newCell, serializeNotebook, withText, type Cell, type Notebook } from './notebook';
+import { changeType, newCell, serializeNotebook, withSource, withText, type Cell, type Notebook } from './notebook';
 import type { Result } from './use-kernel';
 import { Editor } from './editor';
 
@@ -17,7 +17,8 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   const [clipboard,copy]=useState<Cell>();
   const timings=useRef(new WeakMap<Cell,number>());
   const [selected,select]=useState(-1);
-  const [editing,edit]=useState<number|null>(null);
+  const [activeEditor,edit]=useState<{index:number;selection?:{anchor:number;head:number}}|null>(null);
+  const editing=activeEditor?.index??null;
   const [message,notify]=useState('');
   const [saving,setSaving]=useState(false);
   const [conflict,setConflict]=useState(false);
@@ -61,7 +62,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   function insert(type:Cell['cell_type'],index=selected<0?cells.length:selected+1) {
     const next=cells.slice();
     next.splice(index,0,newCell(type,doc?.nb.nbformat_minor));
-    record(next);select(index);edit(index);
+    record(next);select(index);edit({index});
   }
   function clip(action:'copy'|'cut'|'paste') {
     if (!writable) return;
@@ -106,6 +107,14 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     const next=base.slice();
     next[index]=withText(base[index],text);
     record(next[index]===base[index]?base:next,true);
+  }
+  function replaceSources(changes:Map<number,string>) {
+    if (!writable || !changes.size) return;
+    const next=cells.map((cell,i)=>{
+      const text=changes.get(i);
+      return text===undefined?cell:withSource(cell,text);
+    });
+    if (next.some((cell,i)=>cell!==cells[i])) {finish();record(next);}
   }
   function advance(cell:Cell) {
     const index=cells.indexOf(cell);
@@ -239,16 +248,16 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
         <button aria-label={t('编辑单元格 ')+(index+1)} title={t('编辑')} onClick={()=>begin(index)}><Pencil/></button>}
     </div>;
   }
-  function begin(index:number) {
+  function begin(index:number,selection?:{anchor:number;head:number}) {
     if (!writable||editing===index) return;
-    typing.current=null;select(index);edit(index);
+    typing.current=null;select(index);edit({index,selection});
   }
   function choose(index:number) {
     if (index===selected) return;
     finish();select(index);
   }
-  const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} finish={finish}
+  const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} selection={activeEditor?.selection} finish={finish}
     onChange={text=>update(editing,text)}/>;
-  return {actions,status,banner,controls,editor,writable,clip,canPaste:!!clipboard,
+  return {actions,status,banner,controls,editor,writable,clip,replaceSources,canPaste:!!clipboard,
     hasOutput,clearOutputs,clearAll:()=>ask('clear'),timings:timings.current,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
 }

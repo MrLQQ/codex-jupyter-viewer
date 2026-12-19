@@ -1,5 +1,10 @@
 # Changelog · 更新日志
 
+## v0.7.0-beta.1
+
+- Search cell sources and text outputs, select individual matches in the editor and replace source text with one-step undo. Python completion works offline without starting a kernel.
+- 支持跨单元格搜索源码和文本输出、定位编辑、单次或批量替换，整批操作可一步撤销。按需 Python 补全在本地完成，不启动内核。
+
 ## v0.6.0 · 2026-12-16
 
 - Brings the 0.5 and 0.6 previews together in a stable release. Manual save remains the default. The runtime changes only its version from v0.6.0-beta.1.
