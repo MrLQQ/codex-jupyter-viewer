@@ -13,7 +13,6 @@ from pathlib import Path
 # Preparation runs on the trusted base interpreter, which may not have Jupyter.
 def prepare(target):
     import contextlib
-    import shutil
     import signal
     import stat
     import uuid
@@ -136,12 +135,12 @@ def prepare(target):
                     json.dump({"id": target.name}, out)
                 os.link(record, ready)
             except Exception:
-                # Never follow a replaced directory, or discard unexpected user files.
-                allowed = {"bin", "Scripts", "lib", "lib64", "Lib", "include", "Include",
-                           "pyvenv.cfg", ".gitignore", ".viewer-ready", "share", "etc"}
-                if (check_directory(root) == parent and check_directory(target) == owned and
-                        not os.path.lexists(ready) and all(p.name in allowed for p in target.iterdir())):
-                    shutil.rmtree(target)
+                # Even standard venv subdirectories can now contain unrelated files.
+                # Let the filesystem reject non-empty targets without traversing them.
+                with contextlib.suppress(OSError, ValueError, RuntimeError):
+                    if (not os.path.lexists(ready) and check_directory(root) == parent and
+                            check_directory(target) == owned):
+                        target.rmdir()
                 raise
         emit(done=True)
     except BlockingIOError:

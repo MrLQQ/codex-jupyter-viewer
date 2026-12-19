@@ -49,6 +49,7 @@ const en:Record<string,string>={
   '专用环境':'Dedicated environment','创建专用环境':'Create dedicated environment',
   '确认创建专用环境':'Review dedicated environment','基础解释器':'Base interpreter',
   '下载来源':'Download source','安装位置':'Install location','同意创建并下载':'Approve creation and download',
+  '取消、失败或中断后，未完成的目录可能占用空间。确认进程已停止后，仅清理此处能确认属于本次的文件。保留父目录和来源不明的内容。':'Incomplete directories may use disk space after cancellation, failure or interruption. Once setup stops, remove only files you can verify came from this attempt. Keep the parent folder and any unfamiliar files.',
   '及必要依赖，仅使用预编译包。':'and required dependencies, using wheels only.',
   '仅隔离软件包。将验证临时内核并检查依赖，不运行单元格。代码仍有本机用户权限。':'Only packages are isolated. A temporary kernel and dependencies will be checked without running cells. Code retains your local permissions.',
   '移除前关闭相关内核，核对后仅删除上述目录和同级匹配的 ready.json。':'To remove, close the affected kernels. Verify and delete only this directory and its matching ready.json in the parent folder.',

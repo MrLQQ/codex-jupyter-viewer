@@ -48,6 +48,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   const events=[];
   const diagnostics=[];
   let progress=0;
+  let installFails=false;
   await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
     if(name!=='list_project_files' && file==='missing.ipynb'){
       diagnostics.push(name);
@@ -65,6 +66,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
         return ok({started:true});
       }
       if(name==='environment_status'){
+        if(installFails)return ok({phase:'install',done:true,error:'install'});
         if(progress<3)return ok({phase:['create','install','verify'][progress++],done:false});
         return ok({phase:'verify',done:true,entry:{id:'/demo/env/python',path:'/demo/env/python',target:'/demo/env/python',source:'专用环境'}});
       }
@@ -827,12 +829,14 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       await dialog.getByText('信任并检查').click();
       await dialog.getByText('创建专用环境',{exact:true}).click();
       await dialog.getByText('/demo/env',{exact:true}).waitFor();
+      await dialog.getByText(/未完成的目录可能占用空间/).waitFor();
       assert.match(await dialog.textContent(),/https:\/\/pypi.org\/simple/);
       assert.match(await dialog.textContent(),/jupyter_client.*ipykernel/);
       assert.ok(!diagnostics.includes('create_python'));
       if(confirm) {
         await dialog.getByText('同意创建并下载',{exact:true}).click();
         await dialog.getByText('内核依赖已就绪',{exact:true}).waitFor();
+        assert.equal(await dialog.getByText(/未完成的目录可能占用空间/).count(),0);
         assert.equal(diagnostics.filter(n=>n==='create_python').length,1);
         assert.equal(await dialog.getByText('使用此环境',{exact:true}).isEnabled(),true);
         assert.ok(!diagnostics.includes('run_cell'));
@@ -863,6 +867,24 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await page.keyboard.press('Escape');
     await en.waitFor({state:'hidden'});
     assert.equal(diagnostics.filter(n=>n==='check_python').length,before);
+    await view.getByRole('button',{name:'Python environment'}).press('Enter');
+    await en.getByText('Specify Python manually').press('Enter');
+    await input.fill('/base/python');
+    await en.getByText('Review path').press('Enter');
+    await en.getByText('Trust and check').press('Enter');
+    await en.getByText('Create dedicated environment',{exact:true}).press('Enter');
+    await en.getByText(/Incomplete directories may use disk space/).waitFor();
+    installFails=true;
+    await en.getByText('Approve creation and download').press('Enter');
+    await en.getByRole('alert').filter({hasText:/Installation failed/}).waitFor();
+    await en.getByText('/demo/env',{exact:true}).waitFor();
+    await en.getByText(/Keep the parent folder/).waitFor();
+    assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    assert.equal(diagnostics.filter(n=>n==='create_python').length,2);
+    assert.ok(!diagnostics.includes('run_cell'));
+    await page.keyboard.press('Escape');
+    await en.waitFor({state:'hidden'});
+    installFails=false;
     await page.setViewportSize({width:1050,height:820});
     await view.getByLabel('切换到中文').click();
   });

@@ -188,6 +188,8 @@ If reopening the tab after an upgrade still shows the old viewer, save your work
 
 Discovery checks existing `~/.codex-jupyter-viewer/python-paths` entries first, then the legacy `venv`, a ready dedicated environment, global pyenv selections, active venv or Conda paths, Conda’s environment list and uv-managed CPython. No path file edits are needed. Specify project interpreters yourself.
 
+**Interrupted setup** · Cancellation, failure or interruption can leave a non-empty directory that uses disk space. The viewer keeps it in place and blocks selection. Approving a retry uses a new directory. Find the previous **Install location** under `~/.codex-jupyter-viewer/environments/<id>/`. After setup has stopped, check that no `ready.json` in the parent refers to that ID. Remove only files you know came from that attempt. If unsure, leave them in place. Never clear the parent folder.
+
 **Removal** · Close kernels using the dedicated environment. Under `~/.codex-jupyter-viewer/environments/`, verify that the `id` in `ready.json` matches the directory shown during setup. Remove only the matching record and directory. Do not move the environment, delete its parent or remove unfamiliar files. Keep existing interpreters, legacy environments, settings and drafts.
 
 Cell timings start when the execution request is sent to the kernel and exclude startup. They remain in the current page and are never written to the notebook.

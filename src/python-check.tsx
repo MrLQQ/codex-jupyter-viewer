@@ -87,10 +87,11 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
   const [limited,setLimited]=useState(initial?.limited??false);
   const [reviewing,setReviewing]=useState(false);
   const [phase,setPhase]=useState<Progress['phase']>();
+  const [destination,setDestination]=useState<string>();
   const live=useRef(true);
   useLayoutEffect(()=>{live.current=true;return ()=>{live.current=false;};},[]);
   function select(next?:Candidate) {
-    choose(next);setReviewing(false);setReport(undefined);setError('');onReady();
+    choose(next);setReviewing(false);setReport(undefined);setError('');setDestination(undefined);onReady();
   }
   async function review() {
     if (!path || busy) return;
@@ -104,6 +105,7 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
   }
   async function probe(candidate:Candidate) {
     setReviewing(false);
+    setDestination(undefined);
     setBusy(true);setReport(undefined);setError('');onReady();
     try {
       const names=imports(cells);
@@ -125,12 +127,14 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
     setBusy(true);setReviewing(false);setReport(undefined);setPhase('create');
     try {
       await create(plan);
+      if (live.current) setDestination(plan.target);
       while (live.current) {
         const info=await status(plan.token);
         if (!live.current) return;
         setPhase(info.phase);
         if (info.done) {
           if (!info.entry) {
+            if (info.error==='busy'||info.error==='occupied') setDestination(undefined);
             const message=failures[info.error??info.phase]??failures[info.phase];
             throw Error(info.error==='timeout'?t(phases[info.phase])+' '+t(message):message);
           }
@@ -150,6 +154,9 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
   const core=(name:string)=>name==='ipykernel'||name==='jupyter_client';
   const missing=report?.missing.filter(core)??[];
   const other=report?.missing.filter(n=>!core(n))??[];
+  const location=(target:string)=><p>{t('安装位置')}<br/><code>{target}</code>
+    <small>{t('取消、失败或中断后，未完成的目录可能占用空间。确认进程已停止后，仅清理此处能确认属于本次的文件。保留父目录和来源不明的内容。')}</small>
+  </p>;
   return <div className="python-check">
     {!choices.length && <p>{t('未找到可用的 Python，仍可阅读和编辑。')}</p>}
     {setup.unavailable && <p>{t('有候选路径不可执行或无法访问。')}</p>}
@@ -179,6 +186,7 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
         <button disabled={busy} onClick={()=>void probe(entry)}>{t(busy?'检查中…':report?'检查依赖':'信任并检查')}</button>}
     </>}
     {error && <p role="alert">{t(error)}</p>}
+    {destination && location(destination)}
     {report && <div role="status">
       <strong>Python {report.version} · {t('已检查')} {report.checked.length}</strong>
       <p><code>{report.executable}</code></p>
@@ -193,7 +201,7 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
     {report?.plan && (reviewing?<div className="python-plan">
       <strong>{t('确认创建专用环境')}</strong>
       <p>{t('基础解释器')}<br/><code>{report.plan.base}</code></p>
-      <p>{t('安装位置')}<br/><code>{report.plan.target}</code></p>
+      {location(report.plan.target)}
       <p>{t('下载来源')} · <code>{report.plan.source}</code></p>
       <p><code>{report.plan.packages.join(', ')}</code> {t('及必要依赖，仅使用预编译包。')}</p>
       <p>{t('仅隔离软件包。将验证临时内核并检查依赖，不运行单元格。代码仍有本机用户权限。')}</p>

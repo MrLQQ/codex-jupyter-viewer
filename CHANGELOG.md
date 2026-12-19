@@ -6,6 +6,8 @@
 - 从内核状态或首次运行窗口[选择 Python](README.zh-CN.md#在本机运行-python)。支持手动指定路径，启动前显示来源和链接目标。没有可用解释器时仍可阅读和编辑。
 - Approve a dedicated environment to install missing kernel packages from PyPI using wheels only. A temporary kernel verifies the environment without running cells. Switching and the first run each require confirmation.
 - 缺少内核包时，可单独授权创建专用环境。仅从官方 PyPI 安装预编译包及必要依赖。临时内核验证不执行单元格，切换与首次运行分别确认。
+- Cancelled or failed setup preserves non-empty directories to protect unrelated files. Incomplete environments remain unavailable. Approving a retry uses a new directory.
+- 取消、失败或中断后保留非空目录，保护其中的其他文件。未完成的环境不可用，重新授权后在新目录重试。
 - [Developer checks](docs/plans/v0.8.1.md#交接记录) used isolated profiles on Apple Silicon. Windows and Ubuntu checks and desktop verification are tracked separately.
 - [开发自测](docs/plans/v0.8.1.md#交接记录)使用 Apple 芯片 Mac 的隔离配置。Windows、Ubuntu 和真实桌面验证单独记录。
 

@@ -9,6 +9,7 @@ import {Client} from '@modelcontextprotocol/sdk/client/index.js';
 import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js';
 
 const enabled=process.env.VIEWER_KERNEL_TESTS==='1';
+const bin=process.platform==='win32'?'Scripts':'bin';
 const entry=process.platform==='win32'?'Scripts/python.exe':'bin/python';
 const origin='https://pypi.org/simple';
 const roots=['jupyter_client','ipykernel'];
@@ -51,7 +52,12 @@ def captured(args,*a,**kw):
             args=[sys.executable,'-I','-c','import time;time.sleep(90)']
         elif mode=='block-'+phase:
             args=[sys.executable,'-I','-c','import time;time.sleep(90)']
+            proc=original(args,*a,**kw)
+            (fixture/Path(sys.argv[-1]).name).write_text(json.dumps([os.getpid(),proc.pid]))
+            return proc
         elif mode=='fail-'+phase:
+            if phase=='install':
+                (Path(args[0]).parent/'备注.txt').write_bytes(b'unrelated')
             args=[sys.executable,'-I','-c','raise SystemExit(3)']
         elif phase=='create':
             args=[*args,'--without-pip']
@@ -68,6 +74,14 @@ if '--create' in sys.argv:
 `;
   await writeFile(join(home,'kernel.py'),hook+helper);
   const mode=value=>writeFile(join(home,'mode'),value);
+  const worker=async auth=>{
+    for(let i=0;i<200;i++){
+      const data=await readFile(join(home,auth.plan.token),'utf8').catch(()=>'');
+      if(data)return JSON.parse(data);
+      await wait(50);
+    }
+    assert.fail('Preparation did not reach the blocked subprocess');
+  };
   const events=async()=> (await readFile(join(home,'events'),'utf8').catch(()=>'')).trim().split('\n').filter(Boolean).map(x=>JSON.parse(x));
   await mode('ok');
   async function connect(){
@@ -103,12 +117,23 @@ if '--create' in sys.argv:
     };
     return {call,request,plan,start,status,cancel,finished,transport};
   }
-  return {home,root,config,notebook,paths,connect,mode,events};
+  return {home,root,config,notebook,paths,connect,mode,events,worker};
 };
+
+async function assertStopped(pids) {
+  for (const pid of pids) {
+    for(let i=0;i<200;i++){
+      try {process.kill(pid,0);}
+      catch(e) {assert.equal(e.code,'ESRCH');break;}
+      if(i===199)assert.fail('Preparation process still running');
+      await wait(50);
+    }
+  }
+}
 
 test('creation consent binds every field, cancellation and duplicate actions never install',
   {skip:!enabled,timeout:60000},async t=>{
-    const {root,connect,mode,events}=await fixture(t);
+    const {root,connect,mode,events,worker}=await fixture(t);
     const a=await connect();
     const denied=await a.plan();
     assert.equal((await a.call('create_python',{...denied,approved:false})).isError,true);
@@ -129,12 +154,14 @@ test('creation consent binds every field, cancellation and duplicate actions nev
     const first=await a.plan(),second=await b.plan();
     await a.start(first);
     assert.equal((await a.call('create_python',{...first,approved:true})).isError,true);
-    for(let i=0;i<100 && !(await events()).length;i++)await wait(50);
+    const pids=await worker(first);
     await b.start(second);
     assert.equal((await b.finished(second)).error,'busy');
     assert.equal((await events()).length,1);
     await a.cancel(first);
     await b.cancel(second);
+    await assertStopped(pids);
+    assert.deepEqual(await readdir(root),['.prepare.lock']);
   });
 
 async function runCell(client,selected,code) {
@@ -201,7 +228,7 @@ test('provision once, validate without cells, preserve the old process and reuse
 
 test('failure, cancellation, server exit and retry isolate unfinished directories',
   {skip:!enabled,timeout:90000},async t=>{
-    const {root,mode,connect,events}=await fixture(t);
+    const {home,root,mode,connect,events,worker}=await fixture(t);
     const a=await connect();
     await mkdir(root);
     const occupied=await a.plan();
@@ -227,16 +254,14 @@ test('failure, cancellation, server exit and retry isolate unfinished directorie
       const failed=await a.plan();
       await a.start(failed);
       assert.equal((await a.finished(failed)).error,phase);
+      if(phase==='install')
+        assert.equal(await readFile(join(failed.plan.target,bin,'备注.txt'),'utf8'),'unrelated');
       await a.cancel(failed);
       await mode('block-'+phase);
       const b=await connect();
       const auth=await b.plan();
-      const before=(await events()).length;
       await b.start(auth);
-      for(let i=0;i<200;i++){
-        if ((await events()).slice(before).some(e=>e[0]===phase))break;
-        await wait(50);
-      }
+      const pids=await worker(auth);
       assert.equal((await events()).at(-1)[0],phase);
       const other=await a.request('prepare_kernel');
       assert.equal(other.choices.length,2);
@@ -244,15 +269,82 @@ test('failure, cancellation, server exit and retry isolate unfinished directorie
       await a.cancel(other);
       if(phase==='install')process.kill(b.transport.pid,'SIGKILL');
       else await b.cancel(auth);
-      for(let i=0;i<100 && (await readdir(root)).includes(auth.plan.token);i++)await wait(50);
-      assert.ok(!(await readdir(root)).includes(auth.plan.token));
+      await assertStopped(pids);
+      assert.equal((await readdir(root)).includes(auth.plan.token),phase!=='create');
       assert.ok(!(await readdir(root)).includes('ready.json'));
+      if(phase!=='create'){
+        const path=join(auth.plan.target,entry);
+        await realpath(path);
+        const fresh=await a.request('prepare_kernel');
+        assert.equal(fresh.choices.length,2);
+        assert.equal((await a.call('inspect_python',{session:fresh.session,path})).isError,true);
+        const alias=join(home,'alias-'+phase);
+        await symlink(auth.plan.target,alias,'junction');
+        assert.equal((await a.call('inspect_python',{session:fresh.session,path:join(alias,entry)})).isError,true);
+        await a.cancel(fresh);
+      }
     }
     await mode('ok');
     const retry=await a.plan();
     await a.start(retry);
     assert.equal((await a.finished(retry)).entry.path,join(retry.plan.target,entry));
     assert.equal(await readFile(keep,'utf8'),'owned by someone else');
+  });
+
+test('interrupted preparation preserves unrelated contents at every depth and retries separately',
+  {skip:!enabled,timeout:90000},async t=>{
+    const {home,root,config,notebook,paths,mode,connect,worker}=await fixture(t);
+    const a=await connect();
+    const initial=await a.request('prepare_kernel');
+    const selected={session:initial.session,candidate:initial.choices[0].id};
+    await a.request('check_python',{...selected,modules:[]});
+    const old=await runCell(a,selected,'import os\nn=6\nprint(os.getpid())');
+    const {binding}=await a.request('list_drafts');
+    const draft={binding,etag:'v1',base:'a'.repeat(64),text:'{"cells":[],"nbformat":4}'};
+    const {id}=await a.request('store_draft',draft);
+    const saved=[];
+    const outside=join(home,'unrelated');
+    await mkdir(outside);
+    await writeFile(join(outside,'keep'),'external');
+    for(const [action,dir] of [['cancel',''],['cancel',bin],['cancel',join(bin,'独立文件夹')],
+                             ['exit',join(bin,'独立文件夹')]]){
+      const b=action==='exit'?await connect():a;
+      await mode(action==='cancel'?'block-create':'block-install');
+      const auth=await b.plan();
+      const {target}=auth.plan;
+      await b.start(auth);
+      const pids=await worker(auth);
+      const folder=join(target,dir);
+      await mkdir(folder,{recursive:true});
+      const file=join(folder,'备注.txt');
+      await writeFile(file,'unrelated');
+      saved.push(file);
+      if(action==='exit'){
+        await symlink(outside,join(folder,'linked'),'junction');
+        process.kill(b.transport.pid,'SIGKILL');
+      } else await b.cancel(auth);
+      await assertStopped(pids);
+      assert.equal(await readFile(file,'utf8'),'unrelated');
+      if(action==='exit')assert.equal(await realpath(join(folder,'linked')),outside);
+      assert.deepEqual(await readdir(outside),['keep']);
+      assert.equal(await readFile(join(outside,'keep'),'utf8'),'external');
+      assert.ok(!(await readdir(root)).includes('ready.json'));
+      assert.ok(!(await readdir(target)).includes('.viewer-ready'));
+    }
+    await mode('ok');
+    const retry=await a.plan(initial.session);
+    assert.ok(!(await readdir(root)).includes(retry.plan.token));
+    await a.start(retry);
+    assert.equal((await a.finished(retry)).entry.path,join(retry.plan.target,entry));
+    for(const file of saved)assert.equal(await readFile(file,'utf8'),'unrelated');
+    const preserved=await runCell(a,selected,'print(os.getpid())\nn');
+    assert.equal(preserved.outputs[0].text,old.outputs[0].text);
+    assert.equal(preserved.outputs[1].data['text/plain'],'6');
+    assert.deepEqual(await a.request('read_draft',{binding,id}),draft);
+    assert.equal(await readFile(join(config,'python-paths'),'utf8'),paths);
+    assert.equal(await readFile(notebook,'utf8'),'{}');
+    await a.cancel(retry);
+    await a.cancel(initial);
   });
 
 test('redirected environment root invalidates approval without writing through the link',

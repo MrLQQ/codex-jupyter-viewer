@@ -188,6 +188,8 @@ codex plugin marketplace remove mrlqq-notebooks
 
 插件优先读取已有的 `~/.codex-jupyter-viewer/python-paths`，随后检查旧版 `venv`、已就绪的专用环境、pyenv 全局选择、活动 venv 或 Conda、Conda 环境清单和 uv 管理的 CPython。无需修改路径文件。项目内解释器请主动指定。
 
+**准备中断后**　取消、失败或中断后，未完成的非空目录会原地保留并占用空间，不能选用。重新授权后会在新目录重试。按上次显示的「安装位置」找到 `~/.codex-jupyter-viewer/environments/<id>/`。确认准备进程已停止、父目录的 `ready.json` 没有指向该编号后，仅清理能确认属于本次的文件。归属不明时保留原样，切勿清空父目录。
+
 **移除专用环境**　关闭正在使用它的内核，在 `~/.codex-jupyter-viewer/environments/` 核对 `ready.json` 的 `id` 与安装时显示的目录名一致。仅移除匹配的 `ready.json` 和该目录。不要移动虚拟环境、删除整个父目录或清理归属不明的文件。原有解释器、旧版环境、配置和草稿应保留。
 
 单元格下方的耗时从向内核发出执行请求开始计算，不含内核启动时间，只在当前页面显示，不写入文件。
