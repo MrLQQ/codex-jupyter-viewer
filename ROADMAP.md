@@ -1,10 +1,39 @@
 # Roadmap · 开发路线
 
+**[v0.7.2](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)** adds [one-prompt installation](README.md#one-prompt-installation) and keeps [manual installation](README.md#install-v072). In the [desktop check](docs/plans/v0.7.2.md), the full marketplace query timed out for an unknown reason. Installation stops on incomplete results. Preview and interaction passed after manual installation and file approval. Public end-to-end verification is pending. Later milestones are proposals. See the [changelog](CHANGELOG.md).
+
+**v0.7.2** 新增[一句话安装](README.zh-CN.md#一句话安装)，保留[手动安装](README.zh-CN.md#安装-v072)。[桌面实测](docs/plans/v0.7.2.md)中远程市场全量查询超时，原因未定。预检不完整时停止安装。手动安装并确认文件权限后，预览与交互通过。公开包仍待端到端验证。后续版本为规划，变更见[更新日志](CHANGELOG.md)。
+
+## 0.7.2 · First install / 首次安装
+
+- Use a short prompt, a versioned installation guide and a tested installer. Reuse a compatible Node.js runtime or ask before downloading a private copy. / 采用短提示词、与发行版配套的安装指南和可测试的安装程序。优先复用现有 Node.js，缺失时经确认再下载插件专用版本。
+- Check the host, runtime and existing installation before making changes. Verify the release archive. Leave other plugin sources, notebooks and Python environments untouched. / 先检查宿主、运行环境及已有安装，校验发布包，保留其他安装来源、笔记本和 Python 环境。
+- Verify the installed version, enabled state and `.ipynb` handler. Ask Codex to open a copy of [Weekly orders](examples/weekly-orders.ipynb) without running code. If desktop confirmation is pending, show the next action. / 检查已安装版本、启用状态和文件入口。请求 Codex 打开[每周订单](examples/weekly-orders.ipynb)副本验证预览，不运行代码。桌面验证尚未完成时给出下一步。
+- Keep manual installation available. Test a second run, a conflicting installation, a failed download and a checksum mismatch. / 保留手动安装，测试重复执行、来源冲突、下载失败与校验不符。
+
+## Next milestones / 后续计划
+
+| Version / 版本 | What users can do / 目标 | How to verify / 验收方式 |
+| --- | --- | --- |
+| **0.8.0** | Ask Codex about the selected cell or error. / 选中单元格或报错向 Codex 提问。 | Preview the current unsaved text and remove it before sending. / 发送前可核对、移除选中的未保存内容，默认不附带整份笔记本。 |
+| **0.8.1** | Choose an interpreter or prepare a dedicated Python environment. / 选择已有解释器，或按需创建专用 Python 环境。 | Explain missing dependencies, show the install location and ask before downloading. / 显示缺失依赖及安装位置，下载前确认，保留原有环境。 |
+| **0.8.2** | Inspect variables and preview DataFrames. / 查看变量与数据表。 | Limit previews to the active kernel, load values on request and clear them on restart. / 仅按需预览当前内核的有限数据，重启后清空。 |
+| **0.9.0** | Review changes from Codex or another editor by cell. / 按单元格审阅 Codex 或其他编辑器的修改。 | Accept or reject a change without losing unsaved edits, attachments or unrelated outputs. / 可接受或拒绝单格修改，保护未保存内容、附件和其他格的输出。 |
+| **0.9.1** | Improve reliability on Windows and in long notebooks. / 提升 Windows 兼容性及长文档性能。 | Test installation, upgrades, rollback and removal on Windows desktop. Check scrolling, interruption and recovery. / 在 Windows 桌面实测安装、升级、回退与卸载，检查长文档滚动、运行中断与恢复。 |
+| **1.0** | Publish a stable release with documented support and limitations. / 稳定发布，明确支持范围和限制。 | Verify the release download and core workflows on supported desktops. Publish bilingual guides, demos, privacy, security and contribution notes. / 验证下载包及正式支持平台的核心流程，补齐双语指南、演示、隐私、安全和贡献说明。 |
+
+### Release checks / 发布验收
+
+Link each approved milestone to its brief in `docs/plans/`. Record changes to scope and acceptance criteria in that brief. Update both READMEs and the changelog on release. Report automated checks and desktop tests separately. Intel Mac verification is outside the 1.0 release criteria.
+
+每次确认版本计划时，在这里链接 `docs/plans/` 下对应的任务书。范围或验收标准变更时同步更新任务书并记录原因。发布时同步中英文 README 与更新日志，分开标注自动化测试和真实桌面验收。Intel Mac 不列为 1.0 发布条件。
+
+## Earlier milestones and desktop checks / 已发布版本与桌面验收
+
 ## 0.4 · Portability / 跨平台
 
-- Keep the macOS launcher. Test a local marketplace pinned to Node.js with spaces and Unicode paths.
-- Verify environment discovery, kernel shutdown and preview without Python. Test on native Windows and Intel Mac desktops before claiming full support.
-- 保留 macOS 原有启动方式。验证跨平台本地安装、中文路径、环境发现、内核回收与无 Python 预览。Windows 和 Intel Mac 桌面体验仍需实机验证。
+- Kept the macOS launcher and added a local marketplace with a fixed Node.js path. Checks cover spaces and Unicode paths, environment discovery, kernel shutdown and preview without Python.
+- 保留 macOS 启动方式，支持指定 Node.js 路径的本地市场。测试覆盖空格与中文路径、环境发现、内核回收及无 Python 预览。
 
 ## 0.5 · Editing / 编辑体验
 
@@ -37,12 +66,4 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 - **Beta 1** · Check docking and floating by resizing the panel and file tree. Fold a section, search for a nested heading and jump to it twice. Only that heading should briefly light up. Scroll to check the active entry. / 调整面板和文件树宽度，检查固定与浮动切换。折叠章节，搜索下级标题并连续跳转两次，检查只有目标标题短暂高亮。滚动正文，核对目录当前项。
 - **Verified on macOS** · v0.7.1-beta.1 passed acceptance in the Codex desktop app. / v0.7.1-beta.1 已通过 macOS 上的 Codex 桌面验收。
 
-## 0.8–0.9 · Planned / 后续计划
-
-- **0.8** · Python environments, variables and execution controls. / Python 环境管理、变量查看与运行交互。
-- **0.9** · Performance, compatibility and installation. / 性能、兼容性与安装体验。
-
-## 1.0 · Distribution / 稳定发布
-
-- **Preview** · Versioned ZIP and SHA-256, [compatibility notes](README.md), [15-second walkthrough](docs/walkthrough.gif) and local CLI tests for switching versions and uninstalling. / 预览版提供带校验值的 ZIP、[兼容表](README.zh-CN.md)、[15 秒演示](docs/walkthrough.gif)和本机 CLI 版本切换及卸载测试。
-- **Pending** · Test installation, rollback and removal on Intel Mac and Windows desktops. / 在 Intel Mac 和 Windows 桌面实测安装、回退与卸载。
+Versioned ZIPs and SHA-256 files are available. See the [compatibility notes](README.md) and [15-second walkthrough](docs/walkthrough.gif). / 已提供带校验值的发行包，另见[兼容表](README.zh-CN.md)和[操作演示](docs/walkthrough.gif)。

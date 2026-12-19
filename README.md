@@ -2,11 +2,21 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equations, edit cells beside your conversation, and run trusted Python locally. This community plugin leaves the desktop application unchanged.
+Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the Codex desktop app. Follow the outline through a long notebook, inspect saved charts and equations, or run trusted Python cells locally. This independent community plugin leaves the desktop app unchanged.
+
+**One-prompt installation** · Start a new local chat in the Codex desktop app and send this prompt.
+
+```text
+Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
+```
+
+Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
+
+[Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.7.2 manually](#install-v072) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
-**Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
+The screenshot shows [Weekly orders](examples/weekly-orders.ipynb). Click the chart in the viewer to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
 
 <details>
 <summary>Watch the 15-second walkthrough · Find a heading, edit, run and save (earlier outline layout)</summary>
@@ -28,7 +38,7 @@ No browser extension, separate Jupyter server or npm install is required for nor
 
 | Platform | Automated checks | Desktop verification |
 | --- | --- | --- |
-| macOS | Kernel, drafts, local package and browser tests | Find, replace and automatic Python suggestions were verified on an Apple Silicon Mac with the 0.7 previews. Intel Mac desktop testing is pending. |
+| macOS | Kernel, drafts, local package and browser tests | Tested on Apple Silicon with the 0.7 previews, including find, replace, Python suggestions and the outline sidebar. Intel Macs are unverified. |
 | Windows | Kernel, drafts and local package with a pinned Node executable | Experimental. Use the PowerShell steps below. |
 | Linux (Ubuntu) | Kernel, drafts and local package | Desktop integration unverified. |
 
@@ -79,32 +89,45 @@ In a Python cell, type `pr` to see suggestions automatically. Type `i` to narrow
 
 Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
 
-## Install v0.7.1
+## One-prompt installation
 
-Download the ZIP and its matching SHA-256 file from [the v0.7.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+The Agent follows the [installation guide](docs/install.md) for the latest public stable release and checks the desktop profile, all marketplaces and existing installations. It reuses Node.js 22+ or asks before downloading an official binary into a private user directory. A first install needs no Git, npm or Python. Native Windows support remains experimental.
+
+Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. For file permission and viewer selection, see [Open a notebook](#open-a-notebook). An enabled installation of the same version from the same source is verified in place. Failed downloads and checksum mismatches preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
+
+In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. End-to-end verification of the public one-prompt flow is pending.
+
+## Install v0.7.2
+
+**Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
+
+For the older version, see the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. That version lacks the one-prompt installer.
+
+- **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.7.2 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.1
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.2
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+For a local install, extract the verified release ZIP into a permanent folder, including hidden files. From the folder containing `package.json`, replace the first command above with `codex plugin marketplace add "$PWD"`. Run the other two commands as shown.
 
 If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite free space, try `ditto -x -k "viewer.zip" "viewer-files"` in the download folder. Replace `viewer.zip` with the actual ZIP name and use a fresh destination. Open the extracted folder containing `package.json` before registering the marketplace.
 
 ### Windows · experimental
 
-Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
+Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.7.1"
+$market = Join-Path $HOME "codex-notebooks-0.7.2"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -115,7 +138,7 @@ Use a **new** directory and keep it in place. If Node moves, generate a fresh di
 
 ### Upgrade, roll back or uninstall
 
-Save your work, close notebook tabs and keep the old installation folder. Check `codex plugin list --marketplace mrlqq-notebooks --json` first. For an existing installation from this dedicated marketplace, remove the plugin and its marketplace registration before switching to a different directory. Skip these commands for a first install or a different marketplace.
+Save your work, close notebook tabs and keep the old installation folder. [Check all sources](docs/install.md#2-只读预检) and confirm the installation comes from this dedicated marketplace. Stop on unknown sources, conflicts or incomplete checks. Run these commands only to uninstall or to switch directories once you can restore the previous installation.
 
 ```sh
 codex plugin remove codex-jupyter-viewer@mrlqq-notebooks
@@ -126,7 +149,13 @@ To upgrade, follow the install steps with the new folder. To roll back, repeat t
 
 ### Open a notebook
 
-If you see the built-in preview, choose **Jupyter Viewer** in the upper-right download or **Open** menu, under the in-app viewers. The host controls whether the selection is remembered. Save pending edits and reopen the tab or restart the host if an older panel remains cached.
+Open a local copy of [Weekly orders](examples/weekly-orders.ipynb) in Codex. With the kernel off, check for the **Jupyter Viewer** outline and search controls, the chart and the saved result **22.6%**.
+
+**File permission.** Codex may ask whether to let `codex-jupyter-viewer` open `.ipynb` files. Choose **Allow once** to try the plugin or **Always allow** to request ongoing access. You can also open the file in the built-in ChatGPT viewer.
+
+**Viewer selection.** If you see the built-in preview, choose **Jupyter Viewer** in the upper-right download or **Open** menu, under the in-app viewers.
+
+If reopening the tab after an upgrade still shows the old viewer, save your work, fully quit and reopen the desktop app, then check a fresh copy of the example. Leave the cache and installation in place.
 
 - Double-click text or code to edit. Press Esc to preview and ⌘S or Ctrl+S to save. If another program changed the file, copy your edits before reloading. A conflict blocks the overwrite.
 - Toggle the folder icon to search the nearest Git project or the notebook folder. Hidden names may appear. The host opens other files.
@@ -168,7 +197,7 @@ Use ▶ for one cell or Shift+Enter to advance. Subsequent single cells reuse th
 
 - nbformat 4, Python execution, static outputs. No interactive stdin, JavaScript widgets or remote image fetching. HTML tables are rebuilt from text.
 - One cell can run for 120 seconds and produce up to 256 messages and roughly 2 MiB of serialized output. Idle kernels expire after about 15 minutes. Panel cleanup depends on host teardown notifications.
-- For development use Node.js 22+, npm and Chrome. Set `CHROME_PATH` or `CODEX_CLI` to override macOS defaults. Build in a separate checkout if your active marketplace uses this folder.
+- For development use Node.js 22+, npm and Chrome. The installer tests use Python 3 to create ZIP fixtures before running with an empty PATH. Set `CHROME_PATH` or `CODEX_CLI` to override macOS defaults. Build in a separate checkout if your active marketplace uses this folder.
 
 ```sh
 npm ci --ignore-scripts
