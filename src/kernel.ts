@@ -122,7 +122,7 @@ async function unchanged(candidate:Candidate) {
 type Session={
   path:string; expires:number; choices:Candidate[]; preview?:Candidate; ready?:Candidate;
   mount?:string; batch?:number; query?:{id:string;finish:(value?:unknown)=>void};
-  listing?:{id:string;refs:string[]};
+  listing?:{id:string;refs:string[];request?:number};
   checking?:AbortController; active?:string; activeJob?:string;
   plan?:{plan:Plan;entry:Candidate;location:string}; task?:Task;
   outputs:NonNullable<Cell["outputs"]>; revision:number;
@@ -512,7 +512,7 @@ export function registerKernels(server:McpServer) {
   });
   server.registerTool('preview_variable',{
     title:'查看选定变量的有限预览',_meta:appOnly,annotations:{readOnlyHint:true,openWorldHint:false},
-    inputSchema:z.object({...scope,ref:session}).strict()
+    inputSchema:z.object({...scope,ref:session,request:sequence.optional()}).strict()
   },async(args,extra)=>{
     try {
       const s=await lookup(args.session,extra._meta);
@@ -520,9 +520,11 @@ export function registerKernels(server:McpServer) {
       if (!listing || !s.child || s.error || !s.result || s.mount!==args.mount ||
           s.job!==args.job || s.batch!==args.batch) return fail(unavailable);
       const index=listing.refs.indexOf(args.ref);
-      if (index<0) return fail(unavailable);
-      // A newer selection can finish while this request rechecks the host file.
-      const selected=s.listing={...listing};
+      // Transport or file checks can reorder selections. Reject older requests
+      // before they cancel a newer query. Older viewers never send a sequence.
+      if (index<0 || (listing.request!==undefined && (args.request??0)<=listing.request))
+        return fail(unavailable);
+      const selected=s.listing={...listing,request:args.request};
       const parsed=preview.safeParse(await queryKernel(s,randomUUID(),{listing:listing.id,index}));
       if (await lookup(args.session,extra._meta)!==s || s.error || s.listing!==selected)
         return fail(unavailable);

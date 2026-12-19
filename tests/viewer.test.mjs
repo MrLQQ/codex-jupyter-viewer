@@ -48,10 +48,10 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   const kernelPath=join(project,'课件/test-kernel.ipynb');
   const events=[];
   const diagnostics=[];
-  let delayedList,delayedPreview,executionGate;
+  let variableGate,executionGate;
   let progress=0;
   let setupFailure;
-  await page.exposeFunction('serverTool',async({name,arguments:args},file)=>{
+  await page.exposeFunction('serverTool',async({name,arguments:args},file,id)=>{
     if(name!=='list_project_files' && file==='missing.ipynb'){
       diagnostics.push(name);
       const ok=structuredContent=>({content:[],structuredContent});
@@ -83,8 +83,21 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     }
     if(name!=='list_project_files' && file==='test-kernel.ipynb' && process.env.VIEWER_KERNEL_TESTS==='1'){
       events.push(name);
-      if(name==='list_variables' && delayedList)return delayedList.promise;
-      if(name==='preview_variable' && delayedPreview)return delayedPreview.promise;
+      if(variableGate?.name===name){
+        const held=variableGate;
+        variableGate=undefined;
+        await view.evaluate(id=>{
+          window.variableHeld=true;
+          const receive=e=>{
+            if(e.source!==parent || e.data?.id!==id || !e.data.result)return;
+            window.removeEventListener('message',receive);
+            window.variableReply=e.data.result;
+          };
+          window.addEventListener('message',receive);
+        },id);
+        const mock=await held.promise;
+        if(mock)return mock;
+      }
       const gate=executionGate;
       if(name==='run_cell' && gate?.beforeRun){
         await page.evaluate(()=>window.held='run');
@@ -124,7 +137,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
         hostCapabilities:{serverTools:{},experimental:{'openai/resource':{},'openai/files':{}}},hostContext:{theme:'light',locale:'zh-CN'}
       });
       if(method==='ui/notifications/initialized')window.ready=true;
-      if(method==='tools/call')window.serverTool(params,window.file).then(reply);
+      if(id==='end-variables' && event.data.result)window.ended=true;
+      if(method==='tools/call')window.serverTool(params,window.file,id).then(reply);
       if(method==='openai/files/open'){window.opened=params.path;reply({});}
       if(method==='openai/resources/write'){
         const meta=window.data._meta['openai/resource'];
@@ -1016,7 +1030,34 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code').first().waitFor();
   };
   const kernelOnly={skip:process.env.VIEWER_KERNEL_TESTS!=='1'};
-  await t.test('variables open on demand, discard late lists and preserve edits, outputs and focus',kernelOnly,async()=>{
+  await t.test('variables open on demand, discard late lists and preserve edits, outputs and focus',kernelOnly,async t=>{
+    let pending;
+    const defer=async name=>{
+      await view.evaluate(()=>{window.variableHeld=false;window.variableReply=undefined;});
+      return pending=variableGate={name,...Promise.withResolvers()};
+    };
+    t.after(async()=>{
+      variableGate=undefined;
+      pending?.resolve({isError:true,content:[]});
+      // Even a failed English preview must not leave a modal or kernel for the next file.
+      await page.setViewportSize({width:1050,height:820});
+      try {
+        await page.evaluate(()=>{
+          const panel=document.querySelector('iframe');
+          window.ended=false;
+          panel.contentWindow.postMessage({jsonrpc:'2.0',id:'end-variables',method:'ui/resource-teardown',params:{}},'*');
+        });
+        await page.waitForFunction(()=>window.ended);
+      } finally {
+        await page.evaluate(()=>{
+          window.ready=false;
+          try { localStorage.removeItem('codex-jupyter-viewer.language'); } catch { /* Opaque test frame. */ }
+          const panel=document.querySelector('iframe');
+          panel.srcdoc=panel.srcdoc;
+        });
+        await page.waitForFunction(()=>window.ready);
+      }
+    });
     const sourceText=`orders=6
 首项='A'*600000
 超额='B'*500000
@@ -1089,34 +1130,34 @@ orders*7`;
     assert.equal(count(),prior+2);
     await dialog.getByRole('button',{name:'关闭'}).press('Enter');
     assert.equal(await button.evaluate(el=>document.activeElement===el),true);
-    const held=delayedList=Promise.withResolvers();
+    const held=await defer('list_variables');
     await button.press('Enter');
     await dialog.getByText(/正在读取变量/).waitFor();
+    await view.waitForFunction(()=>window.variableHeld);
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
-    delayedList=undefined;
     await view.getByLabel('Switch to English').click();
     await page.setViewportSize({width:360,height:710});
     await view.getByRole('button',{name:'Variables',exact:true}).press('Enter');
     const en=view.getByRole('dialog',{name:'Variables',exact:true});
     await en.getByRole('cell',{name:'orders',exact:true}).waitFor();
     held.resolve({content:[],structuredContent:{items:[{name:'STALE',type:'int'}],truncated:false}});
+    await view.waitForFunction(()=>window.variableReply);
     await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.doesNotMatch(await en.textContent(),/STALE/);
     assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth),true);
     const refresh=en.getByRole('button',{name:'Refresh',exact:true});
-    const failure=delayedList=Promise.withResolvers();
+    const failure=await defer('list_variables');
     failure.resolve({isError:true,content:[{type:'text',text:'SYNTHETIC_DIAGNOSTIC'}]});
     await refresh.press('Enter');
     await en.getByText(/Cannot read variables/).waitFor();
     assert.doesNotMatch(await en.textContent(),/orders|SYNTHETIC_DIAGNOSTIC/);
-    delayedList=undefined;
     await refresh.press('Enter');
     await en.getByRole('cell',{name:'orders',exact:true}).waitFor();
     const pick=en.getByRole('button',{name:'orders',exact:true});
     const enBack=en.getByRole('button',{name:'Back to list'});
     await checkCapacity(en,enBack,true);
-    const table=delayedPreview=Promise.withResolvers();
+    const table=await defer('preview_variable');
     const literal='<img src="https://invalid.test/">';
     table.resolve({content:[],structuredContent:{kind:'table',truncated:true,rows:200,columns:14,
       head:['City','City','Status','Notes','Notes'],data:[['上海','',null,false,literal]]}});
@@ -1130,7 +1171,7 @@ orders*7`;
     assert.equal(await sample.evaluate(el=>el.scrollWidth>el.clientWidth),true);
     assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth),true);
     await enBack.press('Enter');
-    const malformed=delayedPreview=Promise.withResolvers();
+    const malformed=await defer('preview_variable');
     malformed.resolve({content:[],structuredContent:{kind:'table',rows:1,columns:1,head:['x'],data:[{}]}});
     await pick.press('Enter');
     await en.getByText(/Cannot read variables/).waitFor();
@@ -1138,29 +1179,44 @@ orders*7`;
     assert.equal(await pick.count(),0);
     assert.equal(await en.locator('.variable-value').count(),0);
     assert.equal(await en.locator('.variable-table').count(),0);
-    delayedPreview=undefined;
     await refresh.press('Enter');
     await pick.waitFor();
-    const late=delayedPreview=Promise.withResolvers();
+    const late=await defer('preview_variable');
     await pick.press('Enter');
     await en.getByText(/Reading variables/).waitFor();
+    await view.waitForFunction(()=>window.variableHeld);
     await enBack.press('Enter');
-    delayedPreview=undefined;
     await pick.press('Enter');
     await en.locator('.variable-value').filter({hasText:/^6$/}).waitFor();
     late.resolve({content:[],structuredContent:{kind:'scalar',value:'STALE_DETAIL',truncated:false}});
+    await view.waitForFunction(()=>window.variableReply);
     await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.equal(await en.locator('.variable-value').textContent(),'6');
     await enBack.press('Enter');
-    const closed=delayedPreview=Promise.withResolvers();
+    // Send both real requests, forwarding the first only after the second succeeded.
+    const reversed=await defer('preview_variable');
+    const sent=previews();
+    await en.getByRole('button',{name:'小项',exact:true}).press('Enter');
+    await view.waitForFunction(()=>window.variableHeld);
+    await enBack.press('Enter');
+    await pick.press('Enter');
+    await en.locator('.variable-value').filter({hasText:/^6$/}).waitFor();
+    reversed.resolve();
+    await view.waitForFunction(()=>window.variableReply);
+    assert.equal(await view.evaluate(()=>window.variableReply.isError),true);
+    assert.equal(previews(),sent+2);
+    assert.equal(await en.locator('.variable-value').textContent(),'6');
+    await enBack.press('Enter');
+    const closed=await defer('preview_variable');
     await pick.press('Enter');
     await en.getByText(/Reading variables/).waitFor();
+    await view.waitForFunction(()=>window.variableHeld);
     await page.keyboard.press('Escape');
     await en.waitFor({state:'hidden'});
-    delayedPreview=undefined;
     await view.getByRole('button',{name:'Variables',exact:true}).press('Enter');
     await pick.waitFor();
     closed.resolve({content:[],structuredContent:{kind:'scalar',value:'CLOSED_DETAIL',truncated:false}});
+    await view.waitForFunction(()=>window.variableReply);
     await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.doesNotMatch(await en.textContent(),/CLOSED_DETAIL|STALE_DETAIL/);
     await page.keyboard.press('Escape');

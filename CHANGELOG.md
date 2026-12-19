@@ -8,6 +8,8 @@
 - 在 v0.9.0 中，内核启动时即使点击「停止」，首格仍可能运行。现在取消尚未提交的代码，对已提交的代码请求中断。请核对已完成和未运行的格数再重试。中断无法撤销已执行代码的副作用。
 - After cancelling the first run before dispatch, you can switch Python environments without running a cell or shutting down the session. A pending switch expires if a new job starts.
 - 在首次提交前取消运行后，可直接切换 Python 环境，无需先运行单元格或关闭会话。若有新任务启动，此前待确认的切换请求会失效。
+- Returning to the variable list and quickly choosing again no longer lets an earlier request interrupt the new preview.
+- 从变量预览返回列表后快速重新选择，迟到的旧请求不会再打断新预览。
 - Windows remains experimental. The upgrade test uses native file locking with a simulated CLI. Native desktop installation, opening, saving and recovery remain unverified.
 - Windows 仍为实验性支持。升级用例使用原生文件锁和模拟 CLI，原生桌面的安装、打开、保存和恢复尚未实测。
 

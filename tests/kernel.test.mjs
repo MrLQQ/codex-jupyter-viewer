@@ -408,12 +408,20 @@ _held=id(trap)
     await stale(a,{...selected,batch:2});
     assert.deepEqual(await preview(a,selected),{kind:'scalar',value:'SYNTHETIC_FIRST',truncated:false});
     assert.deepEqual(await preview(a,{...selected,ref:refs[0]}),{kind:'scalar',value:false,truncated:false});
+    // The second selection reaches the service first. No older request can replace it.
+    assert.equal((await preview(a,{...selected,request:2})).value,'SYNTHETIC_FIRST');
+    await stale(a,{...selected,ref:refs[2],request:1});
+    await stale(a,{...selected,request:2});
+    await stale(a,selected);
+    await stale(a,{...selected,request:4,ref:refs[2],mount:'d'.repeat(32)});
+    assert.equal((await preview(a,{...selected,request:3,ref:refs[2]})).value,'SYNTHETIC_SECOND');
     await rejected(a,direct);
     await request(a,'close_variables',direct);
     await stale(a,selected);
     await rejected(a,direct);
     const refreshed=[];
     assert.deepEqual(await list(tab,job,2,refreshed),expected);
+    assert.equal((await preview(a,{...direct,batch:2,ref:refreshed[1],request:1})).value,'SYNTHETIC_FIRST');
     await stale(a,{...selected,batch:2});
     assert.deepEqual(await list(tab,job,3),expected);
     await stale(a,{...selected,ref:refreshed[1],batch:3});

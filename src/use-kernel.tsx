@@ -325,9 +325,10 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
         const refs=reply._meta?.refs;
         if (!valid() || reply.isError || !Array.isArray(result?.items) ||
             result.items.some(row=>typeof row?.name!=='string'||typeof row.type!=='string')) throw Error();
+        let request=0;
         return {...result,preview:async index=>{
           if (!valid() || !Array.isArray(refs) || typeof refs[index]!=='string') throw Error();
-          const detail=await call<Preview>(app,'preview_variable',{...scope,ref:refs[index]});
+          const detail=await call<Preview>(app,'preview_variable',{...scope,ref:refs[index],request:++request});
           if (!valid()) throw Error();
           return detail;
         }};
