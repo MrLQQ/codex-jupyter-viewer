@@ -438,6 +438,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.getByText(/超出宿主/).waitFor();
     await page.evaluate(()=>window.mode='delay');
     await save.click();await view.getByText('保存中…').waitFor();
+    await page.waitForFunction(()=>typeof window.resumeWrite==='function');
     await source.press('End');await page.keyboard.insertText(' 2');
     await page.evaluate(()=>window.resumeWrite());
     await view.getByText('未保存',{exact:true}).waitFor();
