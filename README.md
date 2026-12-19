@@ -12,7 +12,7 @@ Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer t
 
 Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
 
-[Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.8.1 manually](#install-v081) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+[Inspect variables](#inspect-variables) · [Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.8.2 manually](#install-v082) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
@@ -73,6 +73,16 @@ Select a cell and click **…** for the actions menu.
 
 ![Cell actions menu with clipboard, run range and clear output commands](docs/actions.png)
 
+## Inspect variables
+
+1. Open [Weekly orders](examples/weekly-orders.ipynb). The saved percentage is visible with the kernel off. To inspect the live calculation, review the code and [run the cell](#run-python-locally) if you trust it.
+2. When the kernel is idle, open **Variables**. The list shows names and types only. Select `share` to see the fraction behind **22.6%**. A list such as `orders` has a type but no expandable contents.
+3. Select an ordinary pandas DataFrame to see its dimensions and top-left sample. **Back to list** returns to the selected row. Use **Refresh** after running code, replacing a variable or letting a reference expire. Press Esc to close. Selecting the same table again reads its current sample, including in-place edits.
+
+The viewer uses a fixed, read-only query in the current kernel. It never starts a kernel, runs a cell, imports pandas or adds to execution history to show a preview. It keeps previews out of notebook files, drafts and chat. Supported values include built-in numbers, booleans, strings and common NumPy scalars already loaded in the kernel. Custom objects and unsupported table layouts show a placeholder. If the kernel cannot handle the query, ordinary execution remains available.
+
+Limits are 100 names, 20 rows × 10 columns, 200 characters per field and 64 KiB per complete response, including structure and escaping. A list can retain up to 1 MiB for names and scalar identity checks for about 60 seconds. Tables use weak references. If a value exceeds the budget, return to the list and select a smaller one. [Isolation and checks](docs/plans/v0.8.2.md) apply within the app. The host identifies the file and cannot distinguish another tab of the same file presenting a complete copy of the original session credentials.
+
 ## Ask Codex
 
 In v0.8.0 you can prepare a question locally, even while your edits are unsaved. You choose what to copy and paste into your chat.
@@ -111,23 +121,23 @@ Check the separate results for the archive, installation, MCP service and deskto
 
 In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Installing and opening the example with only the prompt in a fresh desktop chat still needs verification.
 
-## Install v0.8.1
+## Install v0.8.2
 
 **Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
 
-For the previous stable release, see the [v0.8.0 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.0/README.md#install-v080) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0).
+For the previous stable release, see the [v0.8.1 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.1/README.md#install-v081) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1).
 
 For older versions, see the [v0.7.2 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.md#install-v072) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2), or the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. v0.7.1 supports manual installation only.
 
 - **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
-- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.8.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.8.2 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.2) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.1
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.2
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -143,7 +153,7 @@ If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite fre
 Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.8.1"
+$market = Join-Path $HOME "codex-notebooks-0.8.2"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks

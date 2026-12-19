@@ -47,6 +47,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   const kernelPath=join(project,'课件/test-kernel.ipynb');
   const events=[];
   const diagnostics=[];
+  let delayedList,delayedPreview;
   let progress=0;
   let setupFailure;
   await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
@@ -81,6 +82,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     }
     if(name!=='list_project_files' && file==='test-kernel.ipynb' && process.env.VIEWER_KERNEL_TESTS==='1'){
       events.push(name);
+      if(name==='list_variables' && delayedList)return delayedList.promise;
+      if(name==='preview_variable' && delayedPreview)return delayedPreview.promise;
       return client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
     }
     assert.equal(name,'list_project_files');
@@ -784,6 +787,12 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     const cells=[{cell_type:'code',metadata:{},source:'x=1',outputs:[],execution_count:null}];
     await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}}),'missing.ipynb');
     await view.locator('section.code .input pre').filter({hasText:'x=1'}).waitFor();
+    const variables=view.getByRole('button',{name:'变量',exact:true});
+    await variables.press('Enter');
+    await view.getByRole('dialog',{name:'变量'}).getByText(/请先运行可信/).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await variables.evaluate(button=>button===document.activeElement),true);
+    assert.deepEqual(diagnostics,[]);
     await view.getByRole('button',{name:'查找',exact:true}).click();
     const find=view.getByRole('search');
     await find.getByLabel('查找内容').fill('x=1');
@@ -982,6 +991,169 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code').first().waitFor();
   };
   const kernelOnly={skip:process.env.VIEWER_KERNEL_TESTS!=='1'};
+  await t.test('variables open on demand, discard late lists and preserve edits, outputs and focus',kernelOnly,async()=>{
+    const sourceText=`orders=6
+首项='A'*600000
+超额='B'*500000
+单项='中'*1048576
+小项=67
+unsupported=[]
+globals()['<img src="https://invalid.test/"/>']='SECRET_VALUE'
+orders*7`;
+    await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells:[
+      {cell_type:'code',metadata:{},source:sourceText,outputs:[],execution_count:null}
+    ]});
+    const before=await readFile(kernelPath,'utf8');
+    const writes=await page.evaluate(()=>window.writes.length);
+    const count=()=>events.filter(name=>name==='list_variables').length;
+    const previews=()=>events.filter(name=>name==='preview_variable').length;
+    const originalPreviews=previews();
+    const prior=count();
+    await runCell.first().click();await approve();await idle();
+    const executes=events.filter(n=>n==='run_cell').length;
+    assert.equal(count(),prior);
+    const button=view.getByRole('button',{name:'变量',exact:true});
+    const dialog=view.getByRole('dialog',{name:'变量',exact:true});
+    await button.press('Enter');
+    await dialog.getByRole('cell',{name:'orders',exact:true}).waitFor();
+    assert.equal(await dialog.locator('img').count(),0);
+    assert.doesNotMatch(await dialog.textContent(),/SECRET_VALUE/);
+    assert.equal(count(),prior+1);
+    assert.equal(previews(),originalPreviews);
+    const orders=dialog.getByRole('button',{name:'orders',exact:true});
+    await orders.press('Enter');
+    await dialog.locator('.variable-value').filter({hasText:/^6$/}).waitFor();
+    assert.equal(previews(),originalPreviews+1);
+    assert.doesNotMatch(await dialog.textContent(),/SECRET_VALUE/);
+    const back=dialog.getByRole('button',{name:'返回列表'});
+    assert.equal(await back.evaluate(b=>b===document.activeElement),true);
+    await back.press('Enter');
+    assert.equal(await orders.evaluate(b=>b===document.activeElement),true);
+    assert.equal(count(),prior+1);
+    assert.equal(await dialog.locator('.variable-value').count(),0);
+    const checkCapacity=async(panel,back,en)=>{
+      const lists=count();
+      const pick=name=>panel.getByRole('button',{name,exact:true}).press('Enter');
+      const value=panel.locator('.variable-value');
+      await pick('首项');
+      await panel.getByText(en?'Preview truncated.':'预览已截断。').waitFor();
+      assert.equal(await value.textContent(),'A'.repeat(199)+'…');
+      await back.press('Enter');
+      for(const name of ['超额','单项']){
+        await pick(name);
+        const status=panel.getByRole('status');
+        await status.filter({hasText:/1 MiB|引用已失效|reference expired/}).waitFor();
+        assert.match(await status.textContent(),en?/1 MiB.*select a smaller value/:/1 MiB.*选择较小的值/);
+        assert.doesNotMatch(await status.textContent(),/刷新|Refresh|截断|truncated/);
+        assert.equal(await value.count(),0);
+        assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+        await back.press('Enter');
+        assert.equal(await panel.getByRole('button',{name,exact:true}).evaluate(el=>el===document.activeElement),true);
+      }
+      await pick('unsupported');
+      await value.getByText(en?'Preview unavailable':'不支持预览').waitFor();
+      await back.press('Enter');
+      await pick('小项');
+      await value.filter({hasText:/^67$/}).waitFor();
+      await back.press('Enter');
+      assert.equal(count(),lists);
+    };
+    await checkCapacity(dialog,back,false);
+    await dialog.getByRole('button',{name:'刷新'}).press('Enter');
+    await dialog.getByRole('row',{name:'orders int'}).getByRole('cell',{name:'int',exact:true}).waitFor();
+    assert.equal(count(),prior+2);
+    await dialog.getByRole('button',{name:'关闭'}).press('Enter');
+    assert.equal(await button.evaluate(el=>document.activeElement===el),true);
+    const held=delayedList=Promise.withResolvers();
+    await button.press('Enter');
+    await dialog.getByText(/正在读取变量/).waitFor();
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    delayedList=undefined;
+    await view.getByLabel('Switch to English').click();
+    await page.setViewportSize({width:360,height:710});
+    await view.getByRole('button',{name:'Variables',exact:true}).press('Enter');
+    const en=view.getByRole('dialog',{name:'Variables',exact:true});
+    await en.getByRole('cell',{name:'orders',exact:true}).waitFor();
+    held.resolve({content:[],structuredContent:{items:[{name:'STALE',type:'int'}],truncated:false}});
+    await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert.doesNotMatch(await en.textContent(),/STALE/);
+    assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth),true);
+    const refresh=en.getByRole('button',{name:'Refresh',exact:true});
+    const failure=delayedList=Promise.withResolvers();
+    failure.resolve({isError:true,content:[{type:'text',text:'SYNTHETIC_DIAGNOSTIC'}]});
+    await refresh.press('Enter');
+    await en.getByText(/Cannot read variables/).waitFor();
+    assert.doesNotMatch(await en.textContent(),/orders|SYNTHETIC_DIAGNOSTIC/);
+    delayedList=undefined;
+    await refresh.press('Enter');
+    await en.getByRole('cell',{name:'orders',exact:true}).waitFor();
+    const pick=en.getByRole('button',{name:'orders',exact:true});
+    const enBack=en.getByRole('button',{name:'Back to list'});
+    await checkCapacity(en,enBack,true);
+    const table=delayedPreview=Promise.withResolvers();
+    const literal='<img src="https://invalid.test/">';
+    table.resolve({content:[],structuredContent:{kind:'table',truncated:true,rows:200,columns:14,
+      head:['City','City','Status','Notes','Notes'],data:[['上海','',null,false,literal]]}});
+    await pick.press('Enter');
+    await en.getByText('Rows shown 1 / 200 · Columns shown 5 / 14').waitFor();
+    await en.getByText(/limited sample of its current contents/).waitFor();
+    await en.getByText('Preview truncated.').waitFor();
+    const sample=en.getByRole('region',{name:'Table preview'});
+    assert.deepEqual(await sample.locator('td').allTextContents(),['上海','Empty string','Missing','Preview unavailable',literal]);
+    assert.equal(await sample.locator('img').count(),0);
+    assert.equal(await sample.evaluate(el=>el.scrollWidth>el.clientWidth),true);
+    assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth),true);
+    await enBack.press('Enter');
+    const malformed=delayedPreview=Promise.withResolvers();
+    malformed.resolve({content:[],structuredContent:{kind:'table',rows:1,columns:1,head:['x'],data:[{}]}});
+    await pick.press('Enter');
+    await en.getByText(/Cannot read variables/).waitFor();
+    await en.getByText(/Refresh and select it again/).waitFor();
+    assert.equal(await pick.count(),0);
+    assert.equal(await en.locator('.variable-value').count(),0);
+    assert.equal(await en.locator('.variable-table').count(),0);
+    delayedPreview=undefined;
+    await refresh.press('Enter');
+    await pick.waitFor();
+    const late=delayedPreview=Promise.withResolvers();
+    await pick.press('Enter');
+    await en.getByText(/Reading variables/).waitFor();
+    await enBack.press('Enter');
+    delayedPreview=undefined;
+    await pick.press('Enter');
+    await en.locator('.variable-value').filter({hasText:/^6$/}).waitFor();
+    late.resolve({content:[],structuredContent:{kind:'scalar',value:'STALE_DETAIL',truncated:false}});
+    await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert.equal(await en.locator('.variable-value').textContent(),'6');
+    await enBack.press('Enter');
+    const closed=delayedPreview=Promise.withResolvers();
+    await pick.press('Enter');
+    await en.getByText(/Reading variables/).waitFor();
+    await page.keyboard.press('Escape');
+    await en.waitFor({state:'hidden'});
+    delayedPreview=undefined;
+    await view.getByRole('button',{name:'Variables',exact:true}).press('Enter');
+    await pick.waitFor();
+    closed.resolve({content:[],structuredContent:{kind:'scalar',value:'CLOSED_DETAIL',truncated:false}});
+    await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    assert.doesNotMatch(await en.textContent(),/CLOSED_DETAIL|STALE_DETAIL/);
+    await page.keyboard.press('Escape');
+    await view.getByLabel('切换到中文').click();
+    await page.setViewportSize({width:1050,height:820});
+    assert.equal(events.filter(n=>n==='run_cell').length,executes);
+    assert.equal(await view.locator('.count').first().textContent(),'[1]');
+    assert.equal(await view.locator('.output pre').first().textContent(),'42');
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    assert.equal(await readFile(kernelPath,'utf8'),before);
+    await view.getByLabel('重启内核',{exact:true}).click();
+    await view.getByText('确认重启').click();await idle();
+    await button.click();
+    await dialog.getByText(/暂无可显示的变量/).waitFor();
+    await page.keyboard.press('Escape');
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+  });
   await t.test('manual selection stays prepared until a separate first run confirmation',kernelOnly,async()=>{
     await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells:[
       {cell_type:'code',metadata:{},source:'6 * 7',outputs:[],execution_count:null}
@@ -1117,6 +1289,11 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code .input pre').filter({hasText:'time.sleep'}).waitFor();
     await runAll.click();await approve();
     await view.locator('.output pre').filter({hasText:'started'}).waitFor({timeout:15000});
+    const lists=events.filter(n=>n==='list_variables').length;
+    await view.getByRole('button',{name:'变量',exact:true}).click();
+    await view.getByRole('dialog',{name:'变量'}).getByText(/内核忙碌/).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(events.filter(n=>n==='list_variables').length,lists);
     await view.getByLabel('停止',{exact:true}).click();
     await idle();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[ ]','[ ]']);

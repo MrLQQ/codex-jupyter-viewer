@@ -121,6 +121,8 @@ async function unchanged(candidate:Candidate) {
 
 type Session={
   path:string; expires:number; choices:Candidate[]; preview?:Candidate; ready?:Candidate;
+  mount?:string; batch?:number; query?:{id:string;finish:(value?:unknown)=>void};
+  listing?:{id:string;refs:string[]};
   checking?:AbortController; active?:string;
   plan?:{plan:Plan;entry:Candidate;location:string}; task?:Task;
   outputs:NonNullable<Cell["outputs"]>; revision:number;
@@ -132,6 +134,39 @@ const ok=(structuredContent:Record<string,unknown>)=>({content:[],structuredCont
 const fail=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});
 const appOnly={ui:{visibility:['app']}};
 const session=z.string().uuid();
+const mount=z.string().regex(/^[a-f0-9]{32}$/);
+const scope={session,mount,job:session,batch:z.number().int().positive()};
+const label=z.string().max(400).refine(s=>[...s].length<=200);
+const variables=z.object({
+  items:z.array(z.object({name:label,type:label}).strict()).max(100),truncated:z.boolean()
+}).strict();
+const field=z.union([label,z.null(),z.literal(false)]);
+const preview=z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('capacity')}).strict(),
+  z.object({kind:z.literal('scalar'),value:field,truncated:z.boolean()}).strict(),
+  z.object({kind:z.literal('table'),rows:z.number().int().nonnegative(),columns:z.number().int().nonnegative(),
+    head:z.array(field).max(10),data:z.array(z.array(field).max(10)).max(20),truncated:z.boolean()}).strict()
+]);
+
+function releaseListing(s:Session) {
+  s.query?.finish();
+  if (s.listing) s.child?.stdin.write(JSON.stringify({release:s.listing.id})+'\n');
+  s.listing=undefined;
+}
+
+function queryKernel(s:Session,id:string,selection?:{listing:string;index:number}) {
+  s.query?.finish();
+  return new Promise<unknown>(resolve=>{
+    const finish=(value?:unknown)=>{
+      clearTimeout(timer);
+      if (s.query?.id===id) s.query=undefined;
+      resolve(value);
+    };
+    const timer=setTimeout(finish,3000);
+    s.query={id,finish};
+    s.child!.stdin.write(JSON.stringify({query:id,selection})+'\n');
+  });
+}
 
 async function hostFile(meta:unknown) {
   const path=getResourcePath(meta);
@@ -157,6 +192,7 @@ async function stillReady(id:string,s:Session,entry:Candidate) {
 function close(id:string) {
   const s=sessions.get(id);
   sessions.delete(id);
+  s?.query?.finish();
   s?.checking?.abort();
   s?.task?.child?.stdin.end();
   s?.child?.stdin.end();
@@ -198,7 +234,10 @@ function launch(s:Session,python:string) {
   const env=environment(python);
   const child=spawn(python,['-I','-X','utf8','-B','-u',helper,dirname(s.path)],{env,windowsHide:true});
   s.child=child;
-  const failed=()=>{s.error??='内核已退出或启动失败，请检查所选环境的 jupyter_client 和 ipykernel。';};
+  const failed=()=>{
+    s.query?.finish();
+    s.error??='内核已退出或启动失败，请检查所选环境的 jupyter_client 和 ipykernel。';
+  };
   child.on('error',failed);
   child.stdin.on('error',failed);
   child.stderr.resume();
@@ -206,6 +245,10 @@ function launch(s:Session,python:string) {
   createInterface({input:child.stdout}).on('line',line=>{
     try {
       const response=JSON.parse(line);
+      if (response.query) {
+        if (s.query?.id===response.query) s.query?.finish(response.variables);
+        return;
+      }
       if (s.job!==response.job) return;
       if (response.timeout) s.error='运行超时，已关闭内核。请重新运行。';
       if (response.clear) {s.outputs=[];s.revision++;}
@@ -231,15 +274,15 @@ export function registerKernels(server:McpServer) {
   process.stdin.once('end',cleanup);
   process.once('SIGTERM',()=>{cleanup();process.exit(0);});
   server.registerTool('prepare_kernel',{
-    title:'选择本机 Python',inputSchema:{active:session.optional()},_meta:appOnly,annotations:{readOnlyHint:true,openWorldHint:false}
-  },async ({active},extra)=>{
+    title:'选择本机 Python',inputSchema:{active:session.optional(),mount:mount.optional()},_meta:appOnly,annotations:{readOnlyHint:true,openWorldHint:false}
+  },async ({active,mount},extra)=>{
     try {
       const path=await hostFile(extra._meta);
       const choices:Candidate[]=[];
       let unavailable=false;
       if (active) {
         const current=await lookup(active,extra._meta).catch(()=>undefined);
-        if (!current) return fail('会话已失效，请重新确认运行环境。');
+        if (!current || current.mount!==mount) return fail('会话已失效，请重新确认运行环境。');
         if (current.job && !current.result) return fail('当前内核正在运行。');
         // One renewal per explicit preparation. No background keep-alive.
         current.expires=Date.now()+idle;
@@ -252,7 +295,7 @@ export function registerKernels(server:McpServer) {
         catch (e) {if ((e as NodeJS.ErrnoException).code!=='ENOENT') unavailable=true;}
       }
       const id=randomUUID();
-      sessions.set(id,{path,choices,active,outputs:[],revision:0,expires:Date.now()+idle});
+      sessions.set(id,{path,choices,active,mount,outputs:[],revision:0,expires:Date.now()+idle});
       return ok({session:id,choices:choices.map(describe),unavailable,cwd:dirname(path)});
     } catch {return fail('无法验证当前 Notebook 路径，未启动 Python。');}
   });
@@ -408,6 +451,7 @@ export function registerKernels(server:McpServer) {
       if (s.error) return fail(s.error);
       if (s.job && !s.result) return fail('当前内核正在运行。');
       const child=s.child??launch(s,entry.path);
+      releaseListing(s);
       s.outputs=[];s.revision=0;
       s.job=randomUUID();s.result=undefined;s.expires=Date.now()+155_000;
       child.stdin.write(JSON.stringify({job:s.job,code:args.code})+'\n');
@@ -425,6 +469,69 @@ export function registerKernels(server:McpServer) {
       if (!s.result && args.revision===s.revision) return ok({done:false});
       return ok({done:!!s.result,revision:s.revision,outputs:s.outputs,...s.result});
     } catch {return fail('执行会话已失效。');}
+  });
+  const unavailable='无法读取变量。请确认内核空闲且支持查询，再刷新。';
+  server.registerTool('list_variables',{
+    title:'查看当前内核的变量名称和类型',_meta:appOnly,
+    annotations:{readOnlyHint:true,openWorldHint:false},
+    inputSchema:z.object(scope).strict()
+  },async(args,extra)=>{
+    try {
+      // The host identifies a file, not a tab. Require both mount and session
+      // credentials, the last run/restart ID and a fresh batch for this mount.
+      const s=await lookup(args.session,extra._meta);
+      const child=s.child;
+      if (!child || s.error || !s.result || s.job!==args.job || s.mount!==args.mount ||
+          args.batch<=(s.batch??0)) return fail(unavailable);
+      s.batch=args.batch;
+      const id=randomUUID();
+      const listing=s.listing={id,refs:[] as string[]};
+      const parsed=variables.safeParse(await queryKernel(s,id));
+      if (s.listing===listing && !parsed.success) releaseListing(s);
+      if (!parsed.success || await lookup(args.session,extra._meta)!==s || s.error ||
+          s.listing!==listing) return fail(unavailable);
+      const refs=parsed.data.items.map(()=>randomUUID());
+      const reply={...ok(parsed.data),_meta:{refs}};
+      if (Buffer.byteLength(JSON.stringify(reply))>65536) return fail(unavailable);
+      listing.refs=refs;
+      return reply;
+    } catch {return fail(unavailable);}
+  });
+  server.registerTool('preview_variable',{
+    title:'查看选定变量的有限预览',_meta:appOnly,annotations:{readOnlyHint:true,openWorldHint:false},
+    inputSchema:z.object({...scope,ref:session}).strict()
+  },async(args,extra)=>{
+    try {
+      const s=await lookup(args.session,extra._meta);
+      const listing=s.listing;
+      if (!listing || !s.child || s.error || !s.result || s.mount!==args.mount ||
+          s.job!==args.job || s.batch!==args.batch) return fail(unavailable);
+      const index=listing.refs.indexOf(args.ref);
+      if (index<0) return fail(unavailable);
+      // A newer selection can finish while this request rechecks the host file.
+      const selected=s.listing={...listing};
+      const parsed=preview.safeParse(await queryKernel(s,randomUUID(),{listing:listing.id,index}));
+      if (await lookup(args.session,extra._meta)!==s || s.error || s.listing!==selected)
+        return fail(unavailable);
+      if (!parsed.success) {releaseListing(s);return fail(unavailable);}
+      const data=parsed.data;
+      if (data.kind==='table' && (data.head.length>data.columns || data.data.length>data.rows ||
+          data.data.some(row=>row.length!==data.head.length))) return fail(unavailable);
+      const reply=ok(parsed.data);
+      return Buffer.byteLength(JSON.stringify(reply))<=65536?reply:fail(unavailable);
+    } catch {return fail(unavailable);}
+  });
+  server.registerTool('close_variables',{
+    title:'关闭变量预览',_meta:appOnly,annotations:{readOnlyHint:false,openWorldHint:false},
+    inputSchema:z.object(scope).strict()
+  },async(args,extra)=>{
+    try {
+      const s=await lookup(args.session,extra._meta);
+      if (s.mount!==args.mount || s.job!==args.job || args.batch<(s.batch??0)) return fail(unavailable);
+      s.batch=args.batch;
+      releaseListing(s);
+      return ok({closed:true});
+    } catch {return fail(unavailable);}
   });
   server.registerTool('interrupt_kernel',{
     title:'中断当前任务',inputSchema:{session,job:z.string().uuid()},_meta:appOnly,
@@ -445,6 +552,7 @@ export function registerKernels(server:McpServer) {
       const s=await lookup(args.session,extra._meta);
       if (!s.ready || !await stillReady(args.session,s,s.ready)) return fail(changed);
       if (!s.child || !s.result || s.error) return fail('请先停止运行或重新连接内核。');
+      releaseListing(s);
       s.outputs=[];s.revision=0;
       s.job=randomUUID();s.result=undefined;s.expires=Date.now()+45_000;
       s.child.stdin.write(JSON.stringify({job:s.job,restart:true})+'\n');

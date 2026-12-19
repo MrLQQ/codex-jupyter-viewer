@@ -12,7 +12,7 @@
 
 下载、写入或打开文件时，Codex 可能请你确认。阅读和编辑无需 Python，保存需要写入权限。
 
-[向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.8.1](#安装-v081) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
+[查看变量](#查看变量) · [向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.8.2](#安装-v082) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
@@ -73,6 +73,16 @@
 
 ![单元格操作菜单中的剪贴、分段运行和清除输出选项](docs/actions.png)
 
+## 查看变量
+
+1. 打开[每周订单](examples/weekly-orders.ipynb)。内核关闭时也能看到保存的百分比。要查看计算过程中的变量，请先核对代码，确认可信后再[运行这一格](#在本机运行-python)。
+2. 内核空闲时打开「变量」。列表只显示名称和类型。选择 `share`，查看 **22.6%** 对应的小数。像 `orders` 这样的列表只能查看类型，无法展开内容。
+3. 选择普通 pandas DataFrame，可查看行列总数和左上角样本。「返回列表」将焦点移回原行。运行代码、替换变量或引用过期后，点击「刷新」再选。按 Esc 关闭。原表被就地修改后，再次选择会读取当时的样本。
+
+查看器只向当前内核发出固定的只读查询。查看变量不会启动内核、运行单元格、导入 pandas 或增加执行历史，也不会把预览写入文件、草稿或对话。支持内置数字、布尔值、字符串及已加载的常用 NumPy 标量。自定义对象和不支持的表格结构会显示占位提示。内核不支持查询时仍可正常运行代码。
+
+列表最多 100 项，样本最多 20 行 × 10 列，每项文本最多 200 字符。完整响应含结构和转义最多 64 KiB。每批用于保留名称、核对标量身份的空间上限为 1 MiB，约 60 秒后释放，表格只用弱引用。超出容量时可返回列表选较小的值。[会话隔离与验证](docs/plans/v0.8.2.md)限于应用内。宿主只能标识文件，同一文件的另一标签若完整复制原会话的全套凭据，宿主无法区分。
+
 ## 向 Codex 提问
 
 从 v0.8.0 起，你可以在本地整理问题，无需先保存 Notebook。复制哪些内容、是否粘贴到对话中，都由你决定。
@@ -111,23 +121,23 @@ Agent 按最新公开稳定版对应的[安装指南](docs/install.md)核对桌�
 
 [Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。v0.7.2 公开包已在隔离配置中通过首次安装和同版复验。全新桌面对话中仅凭一句话完成安装并打开示例的流程仍待验证。
 
-## 安装 v0.8.1
+## 安装 v0.8.2
 
 **手动安装前**，按[只读预检](docs/install.md#2-只读预检)核对所有来源。使用桌面端对应的 CLI 和配置，在原工作区和无项目配置的目录各执行一次 `codex plugin marketplace list --json` 和 `codex plugin list --available --json`。若有冲突、超时、警告、结果不完整或不一致，停止操作，保留现有安装，排查后重新预检。下方命令仅用于无冲突的首次安装。已有安装请先看[升级、回退和卸载](#升级回退和卸载)。
 
-上一稳定版 [v0.8.0 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.0/README.zh-CN.md#安装-v080)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0)仍可查阅。
+上一稳定版 [v0.8.1 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.1/README.zh-CN.md#安装-v081)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1)仍可查阅。
 
 需要旧版时可查阅 [v0.7.2 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.zh-CN.md#安装-v072)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)，或 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。两个版本都须先通过预检。v0.7.1 仅支持手动安装。
 
 - **Mac 已安装 Git**，通过预检后可执行下方三条命令，无需下载 ZIP。
-- **Windows 或未安装 Git 的 Mac**，请从 [v0.8.1 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Windows 或未安装 Git 的 Mac**，请从 [v0.8.2 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.2) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.1
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.2
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -143,7 +153,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.8.1"
+$market = Join-Path $HOME "codex-notebooks-0.8.2"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
