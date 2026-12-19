@@ -25,7 +25,7 @@ Independent checks passed in Chrome with a simulated host and clipboard. The des
 
 | Version / 版本 | What users can do / 目标 | How to verify / 验收方式 |
 | --- | --- | --- |
-| **0.8.1** | Choose an interpreter or prepare a dedicated Python environment. / 选择已有解释器，或按需创建专用 Python 环境。 | Explain missing dependencies, show the install location and ask before downloading. / 显示缺失依赖及安装位置，下载前确认，保留原有环境。 |
+| **[0.8.1](docs/plans/v0.8.1.md)** · Planned / 规划中（未发布） | Choose an interpreter or prepare a dedicated Python environment. / 选择已有解释器，或按需创建专用 Python 环境。 | Explain missing dependencies, show the install location and ask before downloading. / 显示缺失依赖及安装位置，下载前确认，保留原有环境。 |
 | **0.8.2** | Inspect variables and preview DataFrames. / 查看变量与数据表。 | Limit previews to the active kernel, load values on request and clear them on restart. / 仅按需预览当前内核的有限数据，重启后清空。 |
 | **0.9.0** | Review changes from Codex or another editor by cell. / 按单元格审阅 Codex 或其他编辑器的修改。 | Accept or reject a change without losing unsaved edits, attachments or unrelated outputs. / 可接受或拒绝单格修改，保护未保存内容、附件和其他格的输出。 |
 | **0.9.1** | Improve reliability on Windows and in long notebooks. / 提升 Windows 兼容性及长文档性能。 | Test installation, upgrades, rollback and removal on Windows desktop. Check scrolling, interruption and recovery. / 在 Windows 桌面实测安装、升级、回退与卸载，检查长文档滚动、运行中断与恢复。 |
