@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
 import { mkdir, mkdtemp, writeFile, realpath, rm, symlink, readFile } from 'node:fs/promises';
@@ -92,6 +93,10 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       const reply=await client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
       if(gate && name==='interrupt_kernel' && reply.structuredContent?.requested)
         await page.evaluate(()=>window.held='stop');
+      if(gate?.verify && name==='check_python' && args.verifySwitch){
+        await page.evaluate(()=>window.held='switch');
+        await gate.promise;
+      }
       if(gate && name==='kernel_result' && reply.structuredContent?.done){
         await page.evaluate(()=>window.held='result');
         await gate.promise;
@@ -1302,33 +1307,33 @@ orders*7`;
     assert.doesNotMatch(outputs[1].data['text/html'],/onclick|img|script/);
     await view.getByLabel('关闭内核',{exact:true}).click();
   });
+  const stop=view.getByLabel('停止',{exact:true});
+  const hold=async(beforeRun,close=false)=>{
+    await page.evaluate(()=>window.held='');
+    const gate=executionGate={...Promise.withResolvers(),beforeRun};
+    try {
+      await runAll.click();await approve();
+      await page.waitForFunction(state=>window.held===state,beforeRun?'run':'result');
+      if(close)await view.getByLabel('关闭内核',{exact:true}).click();
+      else {
+        await stop.press('Enter');
+        await page.waitForFunction(()=>window.held==='stop');
+      }
+    } finally {
+      executionGate=undefined;
+      gate.resolve();
+    }
+  };
   await t.test('stop before relay, after completion and discard a closed session result',kernelOnly,async()=>{
     const cells=['n=99\nprint("ran")','globals().get("n",6)*7'].map(source=>
       ({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
     cells[0].execution_count=17;
     cells[0].outputs=[{output_type:'stream',name:'stdout',text:'saved output'}];
     await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells});
-    const stop=view.getByLabel('停止',{exact:true});
     const counts=()=>view.locator('.count').allTextContents();
     const runs=()=>events.filter(name=>name==='run_cell').length;
     const before=runs();
     const writes=await page.evaluate(()=>window.writes.length);
-    const hold=async(beforeRun,close=false)=>{
-      await page.evaluate(()=>window.held='');
-      const gate=executionGate={...Promise.withResolvers(),beforeRun};
-      try {
-        await runAll.click();await approve();
-        await page.waitForFunction(state=>window.held===state,beforeRun?'run':'result');
-        if(close)await view.getByLabel('关闭内核',{exact:true}).click();
-        else {
-          await stop.press('Enter');
-          await page.waitForFunction(()=>window.held==='stop');
-        }
-      } finally {
-        executionGate=undefined;
-        gate.resolve();
-      }
-    };
     await hold(true);await idle();
     await view.getByText(/当前格未提交给内核。 已完成 0 格，未运行 2 格/).waitFor();
     assert.equal(runs(),before+1);
@@ -1353,6 +1358,72 @@ orders*7`;
     await view.getByText(/当前格已完成，已停止队列。 已完成 1 格，未运行 1 格/).waitFor();
     assert.equal(runs(),before+5);
     assert.deepEqual(await counts(),['[2]','[1]']);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+  });
+  await t.test('switch after stop before relay, ignore a late verification and confirm the first run in B',kernelOnly,async()=>{
+    const cells=['unexpected=True','import sys\nprint(sys.executable)\nn=globals().get("n",5)+1\nn*7'].map(source=>
+      ({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    cells[0].execution_count=17;
+    cells[0].outputs=[{output_type:'stream',name:'stdout',text:'saved output'}];
+    await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells});
+    const runs=()=>events.filter(name=>name==='run_cell').length;
+    const before=runs(),writes=await page.evaluate(()=>window.writes.length);
+    await hold(true);await idle();
+    await view.getByText(/当前格未提交给内核/).waitFor();
+    const status=view.getByRole('button',{name:'Python 环境'});
+    const dialog=view.getByRole('dialog',{name:'运行本机 Python'});
+    const original=await status.getAttribute('title');
+    // A separate offline environment using the trusted test interpreter's kernel packages.
+    const folder=join(temp,'环境 B');
+    const python=(exe,args)=>execFileSync(exe,['-I','-B','-X','utf8',...args],{encoding:'utf8'}).trim();
+    python(original,['-m','venv','--without-pip',folder]);
+    const other=join(folder,process.platform==='win32'?'Scripts/python.exe':'bin/python');
+    const packages=python(other,['-c','import sysconfig;print(sysconfig.get_path("purelib"))']);
+    await writeFile(join(packages,'fixture.pth'),python(original,['-c','import site;print("\\n".join(site.getsitepackages()))'])+'\n');
+    const choose=async path=>{
+      await status.click();
+      await dialog.getByText('手动指定 Python').click();
+      await dialog.getByLabel('解释器绝对路径').fill(path);
+      await dialog.getByText('核对路径').click();
+      await dialog.getByText('信任并检查').click();
+      await dialog.getByText('内核依赖已就绪').waitFor();
+      return dialog.getByText('确认切换',{exact:true});
+    };
+    const confirm=await choose(other);
+    const gate=executionGate={...Promise.withResolvers(),verify:true};
+    try {
+      await confirm.click();
+      await page.waitForFunction(()=>window.held==='switch');
+      await page.keyboard.press('Escape');await idle();
+    } finally {
+      executionGate=undefined;
+      gate.resolve();
+    }
+    assert.equal(await status.getAttribute('title'),original);
+    await (await choose(other)).click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await status.getAttribute('title'),other);
+    await view.getByText('内核未启动',{exact:true}).waitFor();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[17]','[ ]']);
+    await view.getByText('saved output',{exact:true}).waitFor();
+    await saved();
+    await runCell.last().click();
+    await dialog.getByText('确认运行',{exact:true}).waitFor();
+    assert.equal(await dialog.locator('.python-check code').first().textContent(),other);
+    assert.equal(runs(),before+1);
+    await approve();await idle();
+    assert.equal(runs(),before+2);
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[17]','[1]']);
+    const output=view.locator('section.code').last().locator('.output pre');
+    assert.deepEqual((await output.allTextContents()).map(s=>s.trim()),[other,'42']);
+    await choose(original);
+    await dialog.getByText('取消',{exact:true}).click();await idle();
+    await runCell.last().click();await idle();
+    assert.deepEqual((await output.allTextContents()).map(s=>s.trim()),[other,'49']);
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[17]','[2]']);
+    assert.equal(runs(),before+3);
     assert.equal(await page.evaluate(()=>window.writes.length),writes);
     await view.getByLabel('关闭内核',{exact:true}).click();
     await save.click();await saved();

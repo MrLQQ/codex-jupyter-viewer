@@ -123,7 +123,7 @@ type Session={
   path:string; expires:number; choices:Candidate[]; preview?:Candidate; ready?:Candidate;
   mount?:string; batch?:number; query?:{id:string;finish:(value?:unknown)=>void};
   listing?:{id:string;refs:string[]};
-  checking?:AbortController; active?:string;
+  checking?:AbortController; active?:string; activeJob?:string;
   plan?:{plan:Plan;entry:Candidate;location:string}; task?:Task;
   outputs:NonNullable<Cell["outputs"]>; revision:number;
   child?:ChildProcessWithoutNullStreams; job?:string; result?:object; error?:string;
@@ -189,6 +189,13 @@ async function stillReady(id:string,s:Session,entry:Candidate) {
   const valid=await unchanged(entry);
   if (!valid && s.ready===entry) s.ready=undefined;
   return valid && s.ready===entry && sessions.get(id)===s;
+}
+
+// A stop can arrive before the first run_cell, leaving a checked session with
+// no process or result. Once a job exists, only its terminal reply permits a switch.
+function canSwitchFrom(s:Session,job:string|undefined) {
+  if (s.job!==job || s.error || s.checking || (s.task && !s.task.done)) return false;
+  return s.child ? !!job && !!s.result : !job && !!s.ready;
 }
 
 function close(id:string) {
@@ -282,10 +289,12 @@ export function registerKernels(server:McpServer) {
       const path=await hostFile(extra._meta);
       const choices:Candidate[]=[];
       let unavailable=false;
+      let activeJob:string|undefined;
       if (active) {
         const current=await lookup(active,extra._meta).catch(()=>undefined);
         if (!current || current.mount!==mount) return fail('会话已失效，请重新确认运行环境。');
         if (current.job && !current.result) return fail('当前内核正在运行。');
+        activeJob=current.job;
         // One renewal per explicit preparation. No background keep-alive.
         current.expires=Date.now()+idle;
       }
@@ -297,7 +306,7 @@ export function registerKernels(server:McpServer) {
         catch (e) {if ((e as NodeJS.ErrnoException).code!=='ENOENT') unavailable=true;}
       }
       const id=randomUUID();
-      sessions.set(id,{path,choices,active,mount,outputs:[],revision:0,expires:Date.now()+idle});
+      sessions.set(id,{path,choices,active,activeJob,mount,outputs:[],revision:0,expires:Date.now()+idle});
       return ok({session:id,choices:choices.map(describe),unavailable,cwd:dirname(path)});
     } catch {return fail('无法验证当前 Notebook 路径，未启动 Python。');}
   });
@@ -349,12 +358,12 @@ export function registerKernels(server:McpServer) {
           if (args.verifySwitch) {
             if (!s.active) return fail('请先停止运行或重新连接内核。');
             const old=await lookup(s.active,extra._meta);
-            if (!old.result || old.error) return fail('当前内核正在运行。');
+            if (!canSwitchFrom(old,s.activeJob)) return fail('请先停止运行或重新连接内核。');
             try {
               await promisify(execFile)(entry.path,['-I','-B','-X','utf8',helper,'--verify'],
                 {cwd:tmpdir(),env:environment(entry.path),signal:controller.signal,timeout:40000,windowsHide:true});
             } catch {return fail('临时内核验证失败，未切换环境。');}
-            if (!await unchanged(entry) || controller.signal.aborted || !old.result || old.error ||
+            if (!await unchanged(entry) || controller.signal.aborted || !canSwitchFrom(old,s.activeJob) ||
                 sessions.get(s.active)!==old || old.expires<=Date.now()) return fail('临时内核验证失败，未切换环境。');
           }
           s.ready=entry;
