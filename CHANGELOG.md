@@ -1,6 +1,11 @@
 # Changelog · 更新日志
 
-## v0.7.0-beta.2
+## v0.7.0 · 2026-12-19
+
+- Search across cells and text outputs, replace matches in source with one-step undo, and get automatic Python suggestions as you type. The plugin runtime matches v0.7.0-beta.2 except for its version.
+- 支持跨单元格查找源码和文本输出、替换源码并整批撤销。输入 Python 时自动提示候选。插件运行文件与 v0.7.0-beta.2 相比仅更新版本号。
+
+## [v0.7.0-beta.2](https://github.com/MrLQQ/codex-jupyter-viewer/tree/v0.7.0-beta.2)
 
 - Python suggestions now appear as you type and narrow by prefix. Tab accepts, Esc dismisses and Enter inserts a newline. The completion button has been removed.
 - Python 代码格随输入自动显示候选，按前缀筛选。Tab 接受，Esc 收起，回车换行。移除手动补全按钮。

@@ -29,6 +29,7 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 
 - **Beta 1** · Search current sources and text outputs, replace literals in sources, undo in one step and complete Python locally. / 跨格查找源码和文本输出、字面替换、整批撤销和本地 Python 补全。
 - **Beta 2** · Automatic Python suggestions, filtered by prefix. / 输入时自动弹出 Python 候选，按前缀筛选。
+- **Verified on macOS** · Source replacement preserved the saved output in beta 1. Typing `prin` brought up `print` in beta 2. / macOS 桌面实测确认，第一版替换后保留了已保存的输出，第二版输入 `prin` 后自动出现 `print`。
 - **Desktop check** · On a copy of [Weekly orders](examples/weekly-orders.ipynb), find `Saturday` (5 hits), replace all (4 in sources) and undo. With Python off, type `pri` in a code cell and press Tab to accept the automatic `print` suggestion. / 在每周订单副本中查找 `Saturday`（5 处），全部替换（仅 4 处源码），撤销。保持内核关闭，在代码格输入 `pri`，应自动弹出 `print`，按 Tab 接受。
 
 ## 0.8–0.9 · Planned / 后续计划
