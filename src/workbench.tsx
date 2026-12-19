@@ -30,7 +30,8 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   const writing=useRef(false);
   const blocked=doc?.nb[precisionRisk];
   const minor=formatNumber(doc?.nb.nbformat_minor);
-  const writable=!blocked && !!tag.current && !!extensions.resources;
+  const hostWritable=!!tag.current && !!extensions.resources;
+  const writable=!blocked && hostWritable;
   const dirty=writable && cells!==saved;
   const changed=dirty||saving;
 
@@ -134,7 +135,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     if (duration!==undefined) timings.current.set(next[index],duration);
     record(next);
   }
-  const options=useSaving({app,doc,cells,dirty,saving,conflict,save,restore:next=>{
+  const options=useSaving({app,doc,writable,resources:extensions.resources,cells,dirty,saving,conflict,save,restore:next=>{
     finish();select(-1);record(next);
   }});
   async function save() {
@@ -221,7 +222,9 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   </span>;
   const banner=<>
     {options.panel}
-    {blocked && <div className="feedback" role="alert"><span>{t(precisionWarning)}</span></div>}
+    {blocked && <div className="feedback" role="alert">
+      <span>{t(precisionWarning)}</span>{hostWritable && options.toggle}
+    </div>}
     {(message||conflict||dirty) && <div className="feedback" role="alert">
       <span>{t(conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||(options.hasDraft?'已保留本机草稿，原文件尚未保存。':options.auto?'等待自动保存…':'修改仅在当前页，关闭前请保存。'))}</span>
       {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}

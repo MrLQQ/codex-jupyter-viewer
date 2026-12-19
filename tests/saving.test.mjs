@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -23,10 +23,10 @@ test('save options in isolated viewer tabs',async t=>{
   t.after(async()=>{await browser.close();await client.close();await rm(home,{recursive:true,force:true});});
   await client.connect(new StdioClientTransport({command:process.execPath,args:['plugin/dist/server.mjs'],
     env:{HOME:home,USERPROFILE:home}}));
-  const call=(name,args={})=>client.callTool({name,arguments:args,_meta:{'openai/resource':{path}}});
+  const call=(name,args={},file=path)=>client.callTool({name,arguments:args,_meta:{'openai/resource':{path:file}}});
   const drafts=async()=> (await call('list_drafts')).structuredContent.entries;
   const errors=[];
-  async function open(text=original,etag='v1',blocked=false,fault='') {
+  async function open(text=original,etag='v1',blocked=false,fault='',host={}) {
     const page=await browser.newPage({viewport:{width:900,height:740}});
     page.setDefaultTimeout(6000);
     page.on('pageerror',err=>errors.push(err.message));
@@ -42,9 +42,9 @@ test('save options in isolated viewer tabs',async t=>{
     await page.route('https://viewer.test/',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}));
     await page.goto('https://viewer.test/');
     await page.exposeFunction('tool',({name,arguments:args})=>blocked&&name.endsWith('_drafts')?
-      {isError:true,content:[]}:call(name,args));
-    await page.evaluate(({html,text,etag})=>{
-      window.writes=[];
+      {isError:true,content:[]}:call(name,args,host.path));
+    await page.evaluate(({html,text,etag,host})=>{
+      window.writes=[];window.draftCalls=[];window.writable=host.writable!==false;
       const panel=document.createElement('iframe');
       panel.name='viewer';panel.style='position:fixed;inset:0;width:100%;height:100%;border:none';
       const send=(method,params)=>panel.contentWindow.postMessage({jsonrpc:'2.0',method,params},'*');
@@ -53,11 +53,20 @@ test('save options in isolated viewer tabs',async t=>{
         const {method,id,params}=event.data;
         const reply=result=>panel.contentWindow.postMessage({jsonrpc:'2.0',id,result},'*');
         if(method==='ui/initialize')reply({protocolVersion:params.protocolVersion,hostInfo:{name:'test',version:'1'},
-          hostCapabilities:{serverTools:{},experimental:{'openai/resource':{}}},hostContext:{locale:'en-US'}});
-        if(method==='ui/notifications/initialized')send('ui/notifications/tool-input',
-          {arguments:{file:{name:'notes.ipynb',resourceUri:'host-resource://'+Math.random()}}});
-        if(method==='tools/call')reply(await window.tool(params));
-        if(method==='resources/read')reply({contents:[{uri:params.uri,text,_meta:{'openai/resource':{etag,writable:true}}}]});
+          hostCapabilities:{serverTools:{},experimental:host.noResource?{}:{'openai/resource':{}}},hostContext:{locale:'en-US'}});
+        if(method==='ui/notifications/initialized'){
+          window.loadFile=()=>send('ui/notifications/tool-input',
+            {arguments:{file:{name:'notes.ipynb',resourceUri:'host-resource://'+Math.random()}}});
+          window.loadFile();
+        }
+        if(method==='tools/call'){
+          if(params.name.includes('_draft'))window.draftCalls.push(params.name);
+          const result=await window.tool(params);
+          if(window.hold===params.name)await new Promise(resolve=>window.releaseDraft=resolve);
+          reply(result);
+        }
+        if(method==='resources/read')reply({contents:[{uri:params.uri,text,
+          _meta:{'openai/resource':{etag:window.changedVersion?'new':etag,writable:window.writable}}}]});
         if(method==='openai/resources/write'){
           window.writes.push(params);
           if(window.delay)await new Promise(resolve=>window.resume=resolve);
@@ -67,7 +76,7 @@ test('save options in isolated viewer tabs',async t=>{
         }
       });
       panel.srcdoc=html;document.body.append(panel);
-    },{html,text,etag});
+    },{html,text,etag,host});
     const view=page.frameLocator('iframe');
     await view.getByText(fault?/^(Saved|Read only)$/:'Saved',{exact:true}).waitFor();
     const options=view.getByRole('button',{name:'Save options',exact:true});
@@ -270,6 +279,102 @@ test('save options in isolated viewer tabs',async t=>{
     assert.ok(await tab.view.getByRole('button',{name:'Save',exact:true}).isDisabled());
     assert.deepEqual(await tab.page.evaluate(()=>window.writes),[]);
     await tab.page.close();
+  });
+  await t.test('precision-only read mode exposes existing drafts on demand without mutations',async()=>{
+    const source=await open(rich);
+    await source.enable('Keep local drafts');await source.edit('Keep exact numbers');
+    await source.view.getByText(/Draft stored locally/).waitFor();
+    const {binding,entries}=(await call('list_drafts')).structuredContent;
+    const id=entries[0].id;
+    const expected=rich.replace('Original','Keep exact numbers');
+    assert.equal((await call('read_draft',{binding,id})).structuredContent.text,expected);
+    assert.deepEqual(await source.page.evaluate(()=>window.writes),[]);
+    await source.page.close();
+
+    const limited=async(host={},etag='v1')=>{
+      const tab=await open(rich,etag,false,'raw',host);
+      const {view,page}=tab;
+      await view.getByRole('alert').getByText(/number precision/i).waitFor();
+      assert.equal(await tab.options.count(),0);
+      assert.deepEqual(await page.evaluate(()=>window.draftCalls),[]);
+      await view.locator('body').evaluate(()=>{
+        window.copies=[];
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copies.push(text)}});
+      });
+      const button=view.getByRole('button',{name:'View local drafts'});
+      const panel=view.getByRole('dialog',{name:'View local drafts'});
+      return {...tab,button,panel,select:()=>panel.getByLabel('Local drafts',{exact:true}).selectOption(id),
+        preview:panel.getByLabel('Draft contents'),copy:panel.getByRole('button',{name:'Copy draft'})};
+    };
+    const check=async tab=>{
+      assert.deepEqual(await tab.page.evaluate(()=>window.writes),[]);
+      assert.deepEqual(await drafts(),entries);
+      assert.equal((await call('read_draft',{binding,id})).structuredContent.text,expected);
+      await tab.page.close();
+    };
+    const tab=await limited();
+    assert.equal(await tab.button.count(),1);
+    await tab.button.press('Enter');
+    await tab.panel.getByLabel('Local drafts',{exact:true}).waitFor();
+    assert.deepEqual(await tab.page.evaluate(()=>window.draftCalls),['list_drafts']);
+    await tab.select();
+    assert.equal(await tab.preview.inputValue(),expected);
+    assert.ok(await tab.preview.evaluate(el=>el.readOnly));
+    assert.equal(await tab.panel.locator('input').count(),0);
+    assert.equal(await tab.panel.getByText(/Restore to editor|Delete draft/).count(),0);
+    assert.deepEqual(await tab.preview.evaluate(()=>window.copies),[]);
+    await tab.copy.click();await tab.panel.getByText('Copied',{exact:true}).waitFor();
+    assert.deepEqual(await tab.preview.evaluate(()=>window.copies),[expected]);
+    await tab.preview.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied');};});
+    await tab.copy.click();await tab.panel.getByText(/Clipboard unavailable/).waitFor();
+    assert.equal(await tab.preview.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),expected);
+    assert.equal(await tab.panel.getByText('Copied',{exact:true}).count(),0);
+    await tab.page.keyboard.press('Escape');
+    await tab.view.locator('section.markdown').first().dblclick();
+    assert.equal(await tab.editor.count(),0);
+    await tab.page.keyboard.press('ControlOrMeta+s');
+    assert.deepEqual(await tab.page.evaluate(()=>window.draftCalls),['list_drafts','read_draft']);
+    await check(tab);
+
+    for(const opts of [{writable:false},{noResource:true},{noVersion:true}]){
+      const denied=await limited(opts,opts.noVersion?null:'v1');
+      assert.equal(await denied.button.count(),0);
+      await check(denied);
+    }
+    await mkdir(join(home,'other'));
+    const other=join(home,'other','notes.ipynb');await writeFile(other,rich);
+    const isolated=await limited({path:other});
+    await isolated.button.click();
+    await isolated.panel.getByText(/No local drafts/).waitFor();
+    assert.equal(await isolated.panel.locator('select,textarea').count(),0);
+    await check(isolated);
+
+    for(const stage of ['list_drafts','read_draft','copy','version','switch']){
+      const late=await limited();
+      await late.page.evaluate(stage=>window.hold=stage==='switch'?'read_draft':stage,stage);
+      await late.button.click();
+      if(stage!=='list_drafts')await late.select();
+      if(stage==='copy' || stage==='version'){
+        assert.equal(await late.preview.inputValue(),expected);
+        await late.page.evaluate(stage=>{
+          if(stage==='copy')window.writable=false;
+          else window.changedVersion=true;
+        },stage);
+        await late.copy.click();
+      } else {
+        await late.page.waitForFunction(()=>window.releaseDraft);
+        await late.page.evaluate(stage=>{
+          window.writable=false;
+          if(stage==='switch')window.loadFile();
+        },stage);
+        if(stage==='switch')await late.button.waitFor({state:'detached'});
+        await late.page.evaluate(()=>window.releaseDraft());
+      }
+      if(stage!=='switch')await late.panel.getByRole('alert').waitFor();
+      assert.equal(await late.view.locator('dialog.saving select,dialog.saving textarea').count(),0);
+      assert.deepEqual(await late.view.locator('body').evaluate(()=>window.copies),[]);
+      await check(late);
+    }
   });
   assert.deepEqual(errors,[]);
 });
