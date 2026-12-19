@@ -610,7 +610,16 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   await t.test('move current cell, edit queued code and prevent a conflicting write',kernelOnly,async()=>{
     const before=events.filter(n=>n==='run_cell').length;
     const nb={nbformat:4,nbformat_minor:4,metadata:{},cells:[
-      'import time\nprint("live",flush=True)\ntime.sleep(2)\n123','print(999)'
+      // Let the browser commit the edit before the kernel advances the queue.
+      `import time
+from pathlib import Path
+print("live", flush=True)
+deadline = time.monotonic() + 30
+while not Path("edit-ready").exists():
+    if time.monotonic() > deadline:
+        raise TimeoutError("Browser did not finish editing")
+    time.sleep(0.05)
+123`, 'print(999)'
     ].map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}))};
     await openFixture(nb);
     await view.locator('section.code .input pre').filter({hasText:'live'}).waitFor();
@@ -621,6 +630,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('.input pre').first().dblclick();
     await textInEditor('print(555)');
     await source.press('Escape');
+    await view.locator('.input pre').first().filter({hasText:'print(555)'}).waitFor();
+    await writeFile(join(project,'课件','edit-ready'),'');
     await view.getByText(/待运行单元格已更改/).waitFor();
     assert.equal(events.filter(n=>n==='run_cell').length,before+1);
     assert.deepEqual(await view.locator('.count').allTextContents(),['[ ]','[1]']);
