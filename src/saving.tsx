@@ -1,26 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import type { App } from '@modelcontextprotocol/ext-apps';
-import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
 import { copyPreview } from './ask';
 import { useT } from './locale';
 import { parseNotebook, precisionRisk, precisionWarning, serializeNotebook, type Cell } from './notebook';
-import { readNotebookResource } from './resource';
 import type { Document } from './workbench';
 
 type Entry={id:string;time:number};
 type Snapshot={etag:string;base:string;text:string};
 type Props={
-  writable:boolean; resources:OpenAIExtensions['resources'];
-  app:App; doc?:Document; cells:Cell[]; dirty:boolean; saving:boolean; conflict:boolean;
-  save:()=>Promise<void>; restore:(cells:Cell[])=>void;
+  app:App; doc?:Document; cells:Cell[]; dirty:boolean; saving:boolean; conflict:boolean; reviewing:boolean;
+  writable:boolean; checkDraft?:()=>Promise<boolean>; protection:string; save:()=>Promise<void>; restore:(cells:Cell[])=>void;
 };
-async function digest(text:string) {
+export async function digest(text:string) {
   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
   return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
 }
 
-export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflict,save,restore}:Props) {
+export function useSaving({app,doc,cells,dirty,saving,conflict,reviewing,writable,checkDraft,protection,save,restore}:Props) {
   const t=useT();
   const [auto,setAuto]=useState(false);
   const [draft,setDraft]=useState(false);
@@ -35,10 +32,21 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
   const request=useRef(0);
   const [deleting,setDeleting]=useState(false);
   const owned=useRef('');
+  const reloading=useRef(false);
   const generation=useRef(0);
-  const baseline=useRef({etag:doc?.etag,raw:doc?.raw});
   const [optionsOpen,setOptionsOpen]=useState(false);
   const [copyStatus,setCopyStatus]=useState<'idle'|'pending'|'copied'|'manual'|'timeout'>('idle');
+
+  const restricted=!!doc?.nb[precisionRisk];
+  const permitted=useRef(writable);
+  useLayoutEffect(()=>{
+    permitted.current=writable;
+    if (!writable && !checkDraft) {
+      request.current++;generation.current++;
+      setReady(false);setEntries([]);select('');show(undefined);setCopyStatus('idle');
+    }
+    return ()=>{permitted.current=false;};
+  },[writable,!!checkDraft]);
 
   // Only changes to the document or save controls restart the debounce.
   useEffect(()=>{
@@ -54,11 +62,8 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
   // Check the host grant on both sides of a delayed draft read. A new file
   // unmounts this dialog, and closing it invalidates the pending request.
   async function verifyAccess(ticket:number) {
-    if (!doc?.nb[precisionRisk] || !doc.current() || !doc.etag || !resources ||
-        ticket!==request.current || !dialog.current?.open) throw Error();
-    const resource=await readNotebookResource(app,doc.uri,resources);
-    if (!doc.current() || ticket!==request.current || !dialog.current?.open ||
-        resource.etag!==doc.etag || resource.raw!==doc.raw) throw Error();
+    if (!doc?.current() || !checkDraft || ticket!==request.current || !dialog.current?.open ||
+        !await checkDraft() || !doc.current() || ticket!==request.current || !dialog.current?.open) throw Error();
   }
   function readFailed(ticket:number,message?:string) {
     if (ticket!==request.current || !dialog.current?.open) return;
@@ -68,12 +73,14 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
   }
 
   async function call<T>(name:string,args:Record<string,unknown>,ticket?:number) {
-    if (!writable) {
+    if (!doc?.current()) throw Error();
+    if (!permitted.current) {
       if (ticket===undefined || (name!=='list_drafts' && name!=='read_draft')) throw Error();
       await verifyAccess(ticket);
     }
     const result=await app.callServerTool({name,arguments:args});
-    if (result.isError || !result.structuredContent) throw Error();
+    if (!doc.current() || result.isError || !result.structuredContent) throw Error();
+    if (writable && !permitted.current) throw Error();
     if (!writable && ticket!==undefined) await verifyAccess(ticket);
     return result.structuredContent as T;
   }
@@ -90,7 +97,7 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
     } catch {readFailed(ticket,'草稿存储不可用，仍可保存原文件。');}
   }
   async function remove(id:string) {
-    if (!writable || !id) return;
+    if (!permitted.current || !id) return;
     try {
       await call('delete_draft',{binding:binding.current,id});
       setEntries(items=>items.filter(item=>item.id!==id));
@@ -102,29 +109,35 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
     owned.current='';mark(undefined);
     return remove(id);
   }
-  function committed(etag:string,raw:string) {
-    baseline.current={etag,raw};
-    return clear();
+  function pauseForReload() {
+    reloading.current=true;
+    generation.current++;
+    setAuto(false);
+  }
+  // A recovered snapshot belongs to the previous baseline. Leave it available
+  // when the user applies a review, including through undo and a later save.
+  function preserve() {
+    generation.current++;
+    owned.current='';mark(undefined);
   }
 
   useEffect(()=>{
     const ticket=++generation.current;
-    if (!writable) return;
+    if (!writable || reloading.current) return;
     if (!dirty) {
       if (owned.current) void clear();
       return;
     }
-    if (!draft || !doc || saving || savedDraft===cells) return;
-    const base=baseline.current;
+    if (!draft || !doc || saving || reviewing || savedDraft===cells) return;
     const timer=setTimeout(async()=>{
       try {
         const raw=serializeNotebook(doc.raw,doc.nb,cells);
-        const hash=await digest(base.raw!);
+        const hash=await digest(doc.raw);
         if (!doc.current() || generation.current!==ticket) return;
         const {id}=await call<{id:string}>('store_draft',{
-          binding:binding.current,etag:base.etag,base:hash,text:raw
+          binding:binding.current,etag:doc.etag,base:hash,text:raw
         });
-        if (!doc.current()) return;
+        if (!doc.current() || reloading.current) return;
         if (generation.current!==ticket) {await remove(id);return;}
         const previous=owned.current;
         owned.current=id;mark(cells);
@@ -137,7 +150,7 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
       }
     },750);
     return ()=>clearTimeout(timer);
-  },[writable,cells,dirty,draft,saving,savedDraft,doc]);
+  },[writable,cells,dirty,draft,saving,savedDraft,doc,reviewing,protection]);
 
   async function inspect(id:string) {
     const ticket=++request.current;
@@ -145,8 +158,7 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
     if (!id) return;
     try {
       const data=await call<Snapshot>('read_draft',{binding:binding.current,id},ticket);
-      const base=baseline.current;
-      const matches=writable && data.etag===base.etag && data.base===await digest(base.raw!);
+      const matches=writable && !!doc && data.etag===doc.etag && data.base===await digest(doc.raw);
       if (ticket===request.current) show({text:data.text,matches});
     } catch {readFailed(ticket,'草稿读取失败，请重新打开保存选项。');}
   }
@@ -172,9 +184,9 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
       dialog.current?.close();
     } catch {report('草稿读取失败，请重新打开保存选项。');}
   }
-  const title=t(writable?'保存选项':'查看本机草稿');
+  const title=t(restricted?'查看本机草稿':'保存选项');
   const toggle=<button disabled={saving} aria-label={title} title={title}
-    onClick={()=>{setOptionsOpen(true);dialog.current?.showModal();void list();}}>{writable?<Settings2/>:title}</button>;
+    onClick={()=>{setOptionsOpen(true);dialog.current?.showModal();if (writable || checkDraft) void list();}}>{restricted?title:<Settings2/>}</button>;
   const panel=<>
     {problem && !optionsOpen && <div className="feedback" role="alert">
       <span>{t(problem)}</span><button onClick={()=>report('')}>{t('知道了')}</button>
@@ -182,19 +194,22 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
     <dialog ref={dialog} className="confirm saving" aria-label={title}
       onClose={()=>{request.current++;setOptionsOpen(false);show(undefined);select('');}}>
       <strong>{title}</strong>
-      {writable ? <>
+      {!restricted ? <>
         <label><input type="checkbox" checked={auto} disabled={conflict}
           onChange={e=>setAuto(e.target.checked)}/>{t('自动保存原文件')}</label>
         <p>{t('仅当前标签页。停止修改 2 秒后写入，包括运行结果。冲突或失败时停止。')}</p>
-        <label><input type="checkbox" checked={draft} disabled={!ready && !draft}
+        <label><input type="checkbox" checked={draft && writable} disabled={!writable || (!ready && !draft)}
           onChange={e=>setDraft(e.target.checked)}/>{t('保留本机草稿')}</label>
         <p>{t('本次打开期间，将完整内容以明文暂存至 ~/.codex-jupyter-viewer/drafts，单份上限 8 MiB。关闭开关不会删除已有副本。')}</p>
       </> : <>
         <p>{t('为保护数字精度，只能查看或复制草稿原文。')}</p>
         {ready && !entries.length && <p>{t('此文件没有本机草稿。')}</p>}
       </>}
-      {problem && <p role="alert">{t(problem)}</p>}
-      {ready && entries.length>0 && <>
+      {optionsOpen && !writable && !checkDraft && protection && <p role="alert">
+        {t(restricted?'无法确认文件权限、版本或草稿。请重新打开文件。':protection)}
+      </p>}
+      {problem && (writable || checkDraft) && <p role="alert">{t(problem)}</p>}
+      {(writable || checkDraft) && ready && entries.length>0 && <>
         <select aria-label={t('本机草稿')} value={selected} disabled={!!selected&&!preview&&!problem}
           onChange={e=>void inspect(e.target.value)}>
           <option value="">{t('选择草稿以预览')}</option>
@@ -220,12 +235,12 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
         </>}
       </>}
       <footer>
-        {!writable && preview && <button disabled={copyStatus==='pending'} onClick={copyDraft}>
+        {checkDraft && preview && <button disabled={copyStatus==='pending'} onClick={copyDraft}>
           {t(copyStatus==='pending'?'正在复制…':'复制草稿')}
         </button>}
         <button autoFocus onClick={()=>dialog.current?.close()}>{t('完成')}</button>
       </footer>
     </dialog>
   </>;
-  return {toggle,panel,auto,clear,committed,baseline,stop:()=>setAuto(false),hasDraft:savedDraft===cells};
+  return {toggle,panel,auto,clear,preserve,pauseForReload,stop:()=>setAuto(false),hasDraft:savedDraft===cells};
 }

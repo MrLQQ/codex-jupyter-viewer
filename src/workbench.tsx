@@ -1,21 +1,25 @@
 import type { App } from '@modelcontextprotocol/ext-apps';
-import { useSaving } from './saving';
+import { digest, useSaving } from './saving';
 import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, MessageCircleQuestionMark, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, FileDiff, MessageCircleQuestionMark, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
-import { changeType, formatNumber, newCell, precisionRisk, precisionWarning, serializeNotebook, withSource, withText, type Cell, type Notebook } from './notebook';
+import { changeType, formatNumber, newCell, parseNotebook, precisionRisk, precisionWarning, serializeNotebook, withSource, withText, type Cell, type Notebook } from './notebook';
 import type { Result } from './use-kernel';
 import { Editor } from './editor';
+import { readNotebookResource } from './resource';
+import { ReviewDialog } from './review-dialog';
 
-export type Document = {nb:Notebook; raw:string; uri:string; etag?:string; current:()=>boolean};
+export type Document = {nb:Notebook; raw:string; uri:string; version?:string; etag?:string; current:()=>boolean};
+type HistoryStep = {cells:Cell[];review:boolean};
+const reusedVersion='只读审阅。同一版本标识对应不同内容，已停止保存。请先复制要保留的修改，再重新打开文件核对。';
+const unverifiable='无法确认写入权限或版本。请先复制要保留的内容，再重新打开文件。';
 
-export type Reload = {cells:Cell[]; text:string; baseline:{etag?:string;raw?:string}; clear:()=>Promise<void>};
-
-export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:(snapshot:Reload)=>void) {
+export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:(disk:Document)=>void) {
   const t=useT();
   const [cells,setCells]=useState(doc?.nb.cells??[]);
-  const [saved,setSaved]=useState(cells);
+  const [base,setBase]=useState(doc);
+  const [manual,setManual]=useState(0);
   const [clipboard,copy]=useState<Cell>();
   const timings=useRef(new WeakMap<Cell,number>());
   const [selected,select]=useState(-1);
@@ -25,19 +29,35 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   const [saving,setSaving]=useState(false);
   const [conflict,setConflict]=useState(false);
   const [confirm,setConfirm]=useState<'delete'|'discard'|'clear'>();
+  const reloadId=useRef(0);
+  const [recovery,setRecovery]=useState<{text:string;cells:Cell[];interrupt?:()=>void;retry?:()=>void}>();
   const dialog=useRef<HTMLDialogElement>(null);
-  const undo=useRef<Cell[][]>([]), redo=useRef<Cell[][]>([]);
+  const undo=useRef<HistoryStep[]>([]), redo=useRef<HistoryStep[]>([]);
   const typing=useRef<Cell[]|null>(null);
-  const tag=useRef(doc?.etag);
+  const [reviewing,setReviewing]=useState(false);
+  const [unchecked,setUnchecked]=useState(false);
+  const [revoked,setRevoked]=useState(false);
+  const origin=useRef<HTMLButtonElement|null>(null);
+  const reviewButton=useRef<HTMLButtonElement>(null);
+  const reviewId=useRef(0);
   const writing=useRef(false);
-  const blocked=doc?.nb[precisionRisk];
-  const minor=formatNumber(doc?.nb.nbformat_minor);
-  const hostWritable=!!tag.current && !!extensions.resources;
-  const writable=!blocked && hostWritable;
-  const dirty=writable && cells!==saved;
-  const changed=dirty||saving;
+  const precisionBlocked=doc?.nb[precisionRisk];
+  const [protection,setProtection]=useState(precisionBlocked?precisionWarning:'');
+  const locked=useRef(precisionBlocked?precisionWarning:'');
+  const versions=useRef(new Map<string,string>());
+  const lastUnhashed=useRef<{tag:string;raw:string}|null>(null);
+  const checking=useRef(new Set<Promise<void>>());
+  const minor=formatNumber(base?.nb.nbformat_minor);
+  const granted=useRef(!!doc?.etag && !!extensions.resources).current;
+  const editable=granted && !precisionBlocked;
+  const draftOnly=granted && precisionBlocked && !revoked && protection===precisionWarning && !!extensions.resources;
+  const writable=editable && !protection && !revoked && !!extensions.resources;
+  const blocked=conflict||unchecked||!writable||reviewing;
+  // Revoking write access must never mark the current edits or draft as saved.
+  const dirty=editable && cells!==base?.nb.cells;
+  const changed=dirty||saving||!!recovery;
 
-  function record(next:Cell[],text=false) {
+  function record(next:Cell[],text=false,review=false) {
     if (text && typing.current && next===typing.current) {
       undo.current.pop();
       typing.current=null;
@@ -45,7 +65,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       return;
     }
     if (!text || !typing.current) {
-      undo.current.push(cells);
+      undo.current.push({cells,review});
       if (undo.current.length>100) undo.current.shift();
     }
     typing.current=text?typing.current??cells:null;
@@ -56,12 +76,13 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   function finish() {typing.current=null;edit(null);}
   function history(back:boolean) {
     const from=back?undo:redo, to=back?redo:undo;
-    const next=from.current.pop();
-    if (!next) return;
+    const step=from.current.pop();
+    if (!step) return;
     finish();
-    to.current.push(cells);
-    setCells(next);
-    select(Math.min(selected,next.length-1));
+    to.current.push({cells,review:step.review});
+    if (step.review) {options.stop();setManual(n=>n+1);}
+    setCells(step.cells);
+    select(Math.min(selected,step.cells.length-1));
     notify('');
   }
   function insert(type:Cell['cell_type'],index=selected<0?cells.length:selected+1) {
@@ -137,32 +158,137 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     if (duration!==undefined) timings.current.set(next[index],duration);
     record(next);
   }
-  const options=useSaving({app,doc,writable,resources:extensions.resources,cells,dirty,saving,conflict,save,restore:next=>{
+  const options=useSaving({app,doc:base,cells,dirty,saving,reviewing:reviewing||!!recovery,writable,protection:revoked?unverifiable:protection,
+    checkDraft:draftOnly?checkDraft:undefined,conflict:blocked||!!manual,save,restore:next=>{
     finish();select(-1);record(next);
   }});
+  function protect(reason:string) {
+    if (locked.current && (locked.current!==precisionWarning || reason===precisionWarning)) return;
+    locked.current=reason;
+    finish();options.stop();setProtection(reason);
+  }
+  // Scoped to this mount, including cancelled reads and write acknowledgements.
+  function observe(tag:string,raw:string) {
+    if (!granted || (locked.current && locked.current!==precisionWarning)) return;
+    if (tag===doc?.etag) {
+      if (raw!==doc.raw) protect(reusedVersion);
+      return;
+    }
+    // Without Web Crypto, retain just one additional snapshot. Never trust an
+    // older token whose contents can no longer be checked.
+    if (!crypto.subtle) {
+      const last=lastUnhashed.current;
+      if (tag===base?.etag) {
+        if (raw!==base.raw) protect(reusedVersion);
+      } else if (last?.tag===tag) {
+        if (raw!==last.raw) protect(reusedVersion);
+      } else if (versions.current.has(tag)) protect(unverifiable);
+      else {versions.current.set(tag,'');lastUnhashed.current={tag,raw};}
+      return;
+    }
+    // Encode the string losslessly even when it contains an unpaired surrogate.
+    const check=digest(JSON.stringify(raw)).then(hash=>{
+      const previous=versions.current.get(tag);
+      if (previous!==undefined && previous!==hash) protect(reusedVersion);
+      else versions.current.set(tag,hash);
+    }).catch(()=>protect(unverifiable));
+    checking.current.add(check);
+    return check.finally(()=>{checking.current.delete(check);});
+  }
+  function revoke() {
+    if (!granted || !doc?.current()) return;
+    locked.current=unverifiable;
+    finish();options.stop();setRevoked(true);
+  }
+  async function latest(uri:string) {
+    if (!doc?.current() || uri!==doc.uri) throw Error();
+    const resource=await readNotebookResource(app,uri,extensions.resources,revoke);
+    if (!doc.current()) throw Error();
+    // Observe cancelled reads and invalid notebooks before parsing, but only
+    // after verifying the wire representation and requested resource.
+    if (resource.version) await observe(resource.version,resource.raw);
+    if (!doc.current()) throw Error();
+    const disk={...resource,nb:parseNotebook(resource.raw),current:doc.current};
+    if (disk.nb[precisionRisk]) protect(precisionWarning);
+    return disk;
+  }
+  // A precision-only preview uses the same version history as review.
+  // A later grant cannot elevate a tab opened without write access.
+  async function checkDraft() {
+    if (!draftOnly || !doc || locked.current!==precisionWarning) return false;
+    const disk=await latest(doc.uri);
+    return locked.current===precisionWarning && disk.etag===doc.etag && disk.raw===doc.raw;
+  }
+  function review(button:HTMLButtonElement) {
+    reviewId.current++;
+    origin.current=button;
+    if (options.auto) notify('自动保存已关闭。如需使用请手动开启。');
+    options.stop();setUnchecked(true);setReviewing(true);
+  }
+  function received(disk:Document) {
+    const different=disk.raw!==base?.raw || disk.version!==base?.version || disk.etag!==base?.etag || disk.uri!==base?.uri;
+    if (editable && different) setConflict(true);
+    setUnchecked(false);
+    return different;
+  }
+  const reviewPanel=(busy:boolean)=>reviewing && base && <ReviewDialog
+    saving={saving} busy={busy} writable={writable} saved={base.nb} cells={cells}
+    read={()=>latest(base.uri)} pending={()=>setUnchecked(true)} received={received} protection={revoked||!granted?'':protection}
+    apply={(disk,next)=>{
+      if (locked.current) return;
+      finish();select(-1);
+      options.preserve();options.stop();
+      setBase(disk);setConflict(false);setUnchecked(false);setManual(n=>n+1);
+      origin.current=reviewButton.current;
+      record(next,false,true);
+    }}
+    close={()=>{
+      setReviewing(false);
+      (origin.current?.isConnected?origin.current:reviewButton.current)?.focus();origin.current=null;
+    }}/>;
   async function save() {
-    if (!doc?.current() || !tag.current || !extensions.resources || writing.current || !dirty || conflict) return;
+    if (!base?.current() || !base.etag || !extensions.resources || writing.current || !dirty || blocked || origin.current || locked.current || reloadId.current) return;
     writing.current=true;
     typing.current=null;
     setSaving(true);notify('');
     try {
-      const text=serializeNotebook(doc.raw,doc.nb,cells);
-      const result=await extensions.resources.write(doc.uri,{text,ifMatch:tag.current});
+      const ticket=reviewId.current;
+      if (manual) {
+        setUnchecked(true);
+        const disk=await latest(base.uri);
+        // A newer review cancels a write still in preflight, even if already dismissed.
+        if (ticket!==reviewId.current || received(disk)) return;
+      }
+      // A late read can reveal a reused token while its digest is pending.
+      while (checking.current.size) await Promise.all(checking.current);
+      if (!base.current() || locked.current || ticket!==reviewId.current) return;
+      const text=serializeNotebook(base.raw,base.nb,cells);
+      const result=await extensions.resources.write(base.uri,{text,ifMatch:base.etag});
       if (result.outcome!=='saved') options.stop();
       if (result.outcome==='saved') {
-        tag.current=result.etag;
-        setSaved(cells);
-        await options.committed(result.etag,text);
+        if (!result.etag?.trim()) {
+          revoke();return;
+        }
+        await observe(result.etag,text);
+        while (checking.current.size) await Promise.all(checking.current);
+        if (!base.current() || locked.current) return;
+        setBase({...base,version:result.etag,etag:result.etag,raw:text,nb:{...base.nb,cells}});
+        // Undo or redo during a save still requires its own manual confirmation.
+        setManual(n=>n===manual?0:n);
+        await options.clear();
       } else if (result.outcome==='conflict') {
         setConflict(true);
       } else if (result.outcome==='too-large') notify('超出宿主写入上限（'+result.maxBytes+' 字节），未保存。');
-    } catch {options.stop();notify('保存失败，修改仍在当前页。请检查文件权限后重试。');}
+    } catch {options.stop();if(manual)setUnchecked(true);notify('保存失败，修改仍在当前页。请检查文件权限后重试。');}
     finally {writing.current=false;setSaving(false);}
   }
 
   useEffect(()=>{
     function shortcut(e:KeyboardEvent) {
-      if (!writable || e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
+      if ((locked.current||reloadId.current) && (e.metaKey||e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase()==='s') {
+        e.preventDefault();return;
+      }
+      if (reloadId.current || !writable || e.isComposing || e.altKey || document.querySelector('dialog[open]')) return;
       const key=e.key.toLowerCase();
       if (!e.metaKey && !e.ctrlKey) {
         if (editing!==null || (selected<0 && key!=='v') || e.shiftKey || e.repeat ||
@@ -199,16 +325,37 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   function ask(action:'delete'|'discard'|'clear') {
     setConfirm(action);dialog.current?.showModal();
   }
+  // Keep this document's version history and draft owner alive, but replace
+  // the workspace with the exact edits the user confirmed, including on retry.
+  async function discard(snapshot:{cells:Cell[];text:string}) {
+    if (!base?.current() || locked.current || writing.current) return;
+    const ticket=++reloadId.current;
+    function fail() {
+      if (ticket!==reloadId.current) return;
+      const failed=++reloadId.current;
+      setRecovery({...snapshot,retry:()=>{if (failed===reloadId.current) void discard(snapshot);}});
+    }
+    setRecovery({...snapshot,interrupt:fail});
+    const disk=await latest(base.uri).catch(()=>undefined);
+    while (checking.current.size) await Promise.all(checking.current);
+    if (ticket!==reloadId.current || !base.current()) return;
+    if (!disk?.etag || locked.current) return fail();
+    // Only this verified attempt may discard its own draft.
+    reloadId.current++;
+    await options.clear();
+    if (base.current() && !locked.current) reload(disk);
+  }
   function accept() {
-    if (!dialog.current?.open || !doc?.current()) return;
+    if (!dialog.current?.open || !base?.current() || reloadId.current) return;
     dialog.current?.close();
-    if (confirm==='clear') {clearOutputs(true);return;}
     if (confirm==='discard') {
-      if (writing.current || !writable) return;
-      options.stop();
-      reload({cells,text:serializeNotebook(doc.raw,doc.nb,cells),baseline:options.baseline.current,clear:options.clear});
+      if (writing.current || !writable || locked.current) return;
+      options.pauseForReload();
+      void discard({cells,text:serializeNotebook(base.raw,base.nb,cells)});
       return;
     }
+    if (confirm==='clear') {clearOutputs(true);return;}
+    if (locked.current || confirm!=='delete') return;
     finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
   }
   function canOpen() {
@@ -216,27 +363,32 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     return !changed;
   }
   const actions=<>
-    <button disabled={!writable||!dirty||saving||conflict} aria-label={t('保存')} title={t('保存 (⌘S)')} onClick={save}><Save/></button>
+    <button disabled={!writable||!dirty||saving||blocked} aria-label={t('保存')} title={t('保存 (⌘S)')} onClick={save}><Save/></button>
+    {doc && <button ref={reviewButton} aria-label={t('审阅修改')} title={t('审阅修改')} onClick={e=>review(e.currentTarget)}><FileDiff/></button>}
+    {editable && options.toggle}
     {writable && <>
-      {options.toggle}
       <button aria-label={t('撤销')} title={t('撤销')} disabled={!undo.current.length} onClick={()=>history(true)}><Undo2/></button>
       <button aria-label={t('重做')} title={t('重做')} disabled={!redo.current.length} onClick={()=>history(false)}><Redo2/></button>
     </>}
     <i/><button disabled={!writable} onClick={()=>insert('code')}><Plus/>{t('代码')}</button>
     <button disabled={!writable} onClick={()=>insert('markdown')}><Plus/>Markdown</button><i/>
   </>;
-  const status=<span className={changed?'unsaved':''} role="status" title={!writable?t(blocked?precisionWarning:'宿主未提供写入权限或文件版本标识'):undefined}>
+  const status=<span className={changed?'unsaved':''} role="status" title={!writable?t(protection||'宿主未提供写入权限或文件版本标识'):undefined}>
     {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
+    {!writable && dirty && ' · '+t('未保存')}
   </span>;
   const banner=<>
     {options.panel}
-    {blocked && <div className="feedback" role="alert">
-      <span>{t(precisionWarning)}</span>{hostWritable && options.toggle}
-    </div>}
-    {(message||conflict||dirty) && <div className="feedback" role="alert">
-      <span>{t(conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||(options.hasDraft?'已保留本机草稿，原文件尚未保存。':options.auto?'等待自动保存…':'修改仅在当前页，关闭前请保存。'))}</span>
-      {(dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}
-      {message && !conflict && <button onClick={()=>notify('')}>{t('知道了')}</button>}
+    {(protection||message||conflict||dirty||revoked||unchecked) && <div className="feedback" role="alert">
+      <span>{t(revoked?unverifiable:protection?protection:
+        unchecked?'尚未核实磁盘版本，已暂停保存。请重新审阅。':
+        conflict?'磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':message||(manual?'自动保存已关闭。请核对当前内容后手动保存。':options.hasDraft?'已保留本机草稿，原文件尚未保存。':options.auto?'等待自动保存…':'修改仅在当前页，关闭前请保存。'))}</span>
+      {precisionBlocked && (revoked || protection!==precisionWarning) && <span>{t(precisionWarning)}</span>}
+      {precisionBlocked && !granted && <span>{t('宿主未提供写入权限或文件版本标识')}</span>}
+      {draftOnly && options.toggle}
+      {(conflict||unchecked) && <button onClick={e=>review(e.currentTarget)}>{t('审阅磁盘修改')}</button>}
+      {!protection && !revoked && (dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}
+      {message && !blocked && <button onClick={()=>notify('')}>{t('知道了')}</button>}
     </div>}
     <dialog className="confirm" ref={dialog} aria-label={t('确认操作')}>
       <strong>{t(confirm==='clear'?'清除所有代码格的输出和执行序号？':confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？')}</strong>
@@ -272,6 +424,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   }
   const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} selection={activeEditor?.selection} finish={finish}
     onChange={text=>update(editing,text)}/>;
-  return {actions,status,banner,controls,editor,writable,clip,replaceSources,canPaste:!!clipboard,
+  return {actions,status,banner,reviewPanel,controls,editor,writable,clip,replaceSources,canPaste:!!clipboard,
+    recovery,protection:revoked?unverifiable:protection,
     hasOutput,clearOutputs,clearAll:()=>ask('clear'),timings:timings.current,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
 }

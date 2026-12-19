@@ -210,7 +210,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.equal(await view.locator('section.markdown').count(),33);
     assert.equal(await view.locator('section.code').count(),9);
     assert.equal(await view.locator('table').count(),1);
-    assert.deepEqual(await view.locator('.actions > button:enabled').evaluateAll(buttons=>buttons.map(b=>b.ariaLabel||b.textContent)),['查找','标题目录','单元格操作','全部运行']);
+    assert.deepEqual(await view.locator('.actions > button:enabled').evaluateAll(buttons=>buttons.map(b=>b.ariaLabel||b.textContent)),['查找','标题目录','单元格操作','审阅修改','全部运行']);
+    assert.ok(await view.getByRole('button',{name:'保存',exact:true}).isDisabled());
     await view.locator('section.code .input pre').first().click();
     await view.getByRole('button',{name:'单元格操作'}).click();
     const menu=view.getByRole('dialog',{name:'单元格操作'});
@@ -1342,7 +1343,17 @@ while not Path("edit-ready").exists():
     await textInEditor('print(555)');
     await source.press('Escape');
     await view.locator('.input pre').first().filter({hasText:'print(555)'}).waitFor();
+    const writes=await page.evaluate(()=>window.writes.length);
+    await view.getByRole('button',{name:'审阅修改',exact:true}).press('Enter');
+    const review=view.getByRole('dialog',{name:'审阅修改'});
+    await review.getByText(/运行中，请在结束后重新检查/).waitFor();
     await writeFile(join(project,'课件','edit-ready'),'');
+    await review.getByText(/我的编辑已变化/).waitFor();
+    await review.getByRole('button',{name:'重新核对'}).press('Enter');
+    await review.getByText(/磁盘与上次保存一致/).waitFor();
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    await page.keyboard.press('Escape');
+    await review.waitFor({state:'hidden'});
     await view.getByText(/待运行单元格已更改/).waitFor();
     assert.equal(events.filter(n=>n==='run_cell').length,before+1);
     assert.deepEqual(await view.locator('.count').allTextContents(),['[ ]','[1]']);

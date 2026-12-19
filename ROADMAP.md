@@ -1,8 +1,12 @@
 # Roadmap · 开发路线
 
-**[v0.8.2](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.2)** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v082) and [changelog](CHANGELOG.md).
+**v0.9.0 · Pending release** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v090) and [changelog](CHANGELOG.md).
 
-**v0.8.2** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v082)及[更新日志](CHANGELOG.md)。
+**v0.9.0 · 待发布** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v090)及[更新日志](CHANGELOG.md)。
+
+## [0.9.0 · Review changes by cell / 按单元格审阅修改](docs/plans/v0.9.0.md)
+
+Compare edits with disk and the last save, choose whole cells and apply to the editor. Undo keeps the latest disk baseline. Save manually after review. / 对照上次保存、本地编辑和磁盘版本，整格取舍并应用到编辑器。撤销保留最新磁盘基准，核对后手动保存。
 
 ## [0.8.2 · Variables and tables / 查看变量和数据表](docs/plans/v0.8.2.md)
 
@@ -33,8 +37,7 @@ Independent checks passed in Chrome with a simulated host and clipboard. The des
 
 | Version / 版本 | What users can do / 目标 | How to verify / 验收方式 |
 | --- | --- | --- |
-| **0.9.0** | Review changes from Codex or another editor by cell. / 按单元格审阅 Codex 或其他编辑器的修改。 | Accept or reject a change without losing unsaved edits, attachments or unrelated outputs. / 可接受或拒绝单格修改，保护未保存内容、附件和其他格的输出。 |
-| **0.9.1** | Improve reliability on Windows and in long notebooks. / 提升 Windows 兼容性及长文档性能。 | Test installation, upgrades, rollback and removal on Windows desktop. Check scrolling, interruption and recovery. / 在 Windows 桌面实测安装、升级、回退与卸载，检查长文档滚动、运行中断与恢复。 |
+| **0.9.1** | Improve reliability on Windows and in long notebooks. / 提升 Windows 兼容性及长文档性能。 | Keep Windows support experimental and check Windows CI separately from desktop testing. Check scrolling, interruption and recovery. / Windows 保持实验性支持，分开记录 Windows CI 与桌面实测。检查长文档滚动、运行中断与恢复。 |
 | **1.0** | Publish a stable release with documented support and limitations. / 稳定发布，明确支持范围和限制。 | Verify the release download and core workflows on supported desktops. Publish bilingual guides, demos, privacy, security and contribution notes. / 验证下载包及正式支持平台的核心流程，补齐双语指南、演示、隐私、安全和贡献说明。 |
 
 ### Release checks / 发布验收

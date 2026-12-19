@@ -168,9 +168,9 @@ test('installs without Git or Python, repeats, preserves edits, respects disable
 test('upgrades only with approval, restores an old install on failure and reports failed restoration',t=>{
   const {home,run}=setup(t);
   const {save,state}=simulate(home);
-  const old=bundle(home,'0.8.1');
+  const old=bundle(home,'0.8.2');
   const previous=run(2,old);
-  assert.equal(previous.version,'0.8.1');
+  assert.equal(previous.version,'0.8.2');
   assert.match(run(1).error,/approval/);
   const approved=['--upgrade-from',old.archive];
   save({...state(),fail:version});
@@ -195,7 +195,7 @@ test('upgrades only with approval, restores an old install on failure and report
 test('a confirmed service failure rolls back upgrades, an unavailable query leaves the new install intact',t=>{
   const {home,run,config}=setup(t);
   const {state}=simulate(home);
-  const old=bundle(home,'0.8.1');
+  const old=bundle(home,'0.8.2');
   const previous=run(2,old);
   const approved=['--upgrade-from',old.archive];
   const server=join(home,'app-server');

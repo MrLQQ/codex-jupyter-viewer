@@ -12,7 +12,7 @@
 
 下载、写入或打开文件时，Codex 可能请你确认。阅读和编辑无需 Python，保存需要写入权限。
 
-[查看变量](#查看变量) · [向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.8.2](#安装-v082) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
+[审阅修改](#按单元格审阅修改) · [查看变量](#查看变量) · [向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.9.0](#安装-v090) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
@@ -42,6 +42,18 @@
 | Windows | 内核、草稿、指定 Node 路径的本地安装包 | 实验性支持，按下方 PowerShell 步骤安装。 |
 | Linux（Ubuntu） | 内核、草稿、本地安装包 | 桌面集成尚未验证。 |
 
+## 按单元格审阅修改
+
+点击保存旁的「审阅修改」，或在发生冲突后点击「审阅磁盘修改」。以「上次保存」为基准，对照「我的编辑」和「磁盘版本」。进入审阅会关闭自动保存，并等待已发出的写入结束。按 Esc 取消会保留当前编辑。自动保存保持关闭，需要时请在「保存选项」中手动重新开启。
+
+1. 点击摘要定位待处理冲突。仅在本地改过的格默认保留。磁盘上的新增、移动、删除等改动由你决定是否采用。两边改了同一格且结果不同时，须选择「保留我的版本」或「使用磁盘版本」。每次选择保留整格，包括该格的输出和附件。
+2. 在合并摘要中核对两侧将失去的内容。文件级字段有变化时，需另行确认保留磁盘上的最新字段。点击「应用到编辑器」会再次核对两侧版本，只更新当前标签页，不执行单元格。
+3. 核对结果后手动保存。撤销一次可以恢复应用前的编辑，同时保留最新磁盘版本作为保存基准。保存时会再次校验该版本。若文件又有变动，请重新审阅，点击「重新核对」后再做选择。
+
+审阅时无法核对文件，请先复制要保留的编辑，再重新审阅。「放弃并重新加载」仅在成功核验并重载同一文件后才会放弃修改。失败时已有草稿保持不变，即使没开草稿，最新编辑也会留在本页。请展开「复制完整 Notebook 内容」，先复制需要的内容，再重试或关闭标签页。若权限或版本异常导致无法重试，请复制后重新打开文件。
+
+旧格式单元格无法唯一匹配或排列顺序有歧义时，请分别复制两边要保留的内容，在副本中手动核对。宿主未授写权限或缺少有效版本标识时，只能审阅，不能应用或查看草稿。只有宿主仍授权且仅受[数字精度保护](#草稿恢复和自动保存)限制时，才提供只读草稿入口。若发现同一版本标识对应不同内容，当前标签页会持续阻止保存和草稿访问。请先复制需要保留的修改，再重新打开文件核对。对于查看器未观察到的改动，保存安全仍依赖宿主执行版本校验。
+
 ## 草稿恢复和自动保存
 
 在可写 Notebook 中，点击保存图标旁的「保存选项」。下面两个开关每次打开文件时都默认关闭，可以独立启用。
@@ -51,7 +63,7 @@
 | 保留本机草稿 | 停止修改 750 毫秒后，插件单独保存一份草稿。关闭标签前请等到出现「已保留本机草稿」。原文件要等保存后才会更新。 |
 | 自动保存原文件 | 停止修改 2 秒后，通过宿主写入原文件，包括运行输出。弹窗打开时暂缓，写入失败或发生冲突后自动关闭。 |
 
-**数字精度**　v0.8.2 保存文件和草稿时，会保留未修改数字的 JSON 原文，包括元数据、附件和输出中的数字。若宿主无法无损保留这些数字，受影响的文件将以只读方式打开，或暂停恢复相关草稿。请保留原文件和草稿，更新宿主后重新打开。
+**数字精度**　从 v0.8.2 起，保存文件和草稿时，会保留未修改数字的 JSON 原文，包括元数据、附件和输出中的数字。若宿主无法无损保留这些数字，受影响的文件将以只读方式打开，或暂停恢复相关草稿。请保留原文件和草稿，更新宿主后重新打开。
 
 如果文件仅因数字精度保护而只读，可点击警告旁的「查看本机草稿」，选择此文件的草稿，核对 JSON 原文后点击「复制草稿」或手动复制。此模式下不能恢复、删除、编辑或保存。宿主仍须提供写入权限和文件版本标识。
 
@@ -127,23 +139,25 @@ Agent 按最新公开稳定版对应的[安装指南](docs/install.md)核对桌�
 
 [Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。v0.7.2 公开包已在隔离配置中通过首次安装和同版复验。全新桌面对话中仅凭一句话完成安装并打开示例的流程仍待验证。
 
-## 安装 v0.8.2
+## 安装 v0.9.0
+
+以下步骤适用于正式公开后的 v0.9.0。发布前请使用最新公开稳定版及对应的安装指南。
 
 **手动安装前**，按[只读预检](docs/install.md#2-只读预检)核对所有来源。使用桌面端对应的 CLI 和配置，在原工作区和无项目配置的目录各执行一次 `codex plugin marketplace list --json` 和 `codex plugin list --available --json`。若有冲突、超时、警告、结果不完整或不一致，停止操作，保留现有安装，排查后重新预检。下方命令仅用于无冲突的首次安装。已有安装请先看[升级、回退和卸载](#升级回退和卸载)。
 
-上一稳定版 [v0.8.1 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.1/README.zh-CN.md#安装-v081)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1)仍可查阅。
+上一稳定版 [v0.8.2 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.2/README.zh-CN.md#安装-v082)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.2)仍可查阅。
 
 需要旧版时可查阅 [v0.7.2 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.zh-CN.md#安装-v072)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)，或 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。两个版本都须先通过预检。v0.7.1 仅支持手动安装。
 
 - **Mac 已安装 Git**，通过预检后可执行下方三条命令，无需下载 ZIP。
-- **Windows 或未安装 Git 的 Mac**，请从 [v0.8.2 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.2) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Windows 或未安装 Git 的 Mac**，请从 [v0.9.0 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.0) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.2
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.9.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -159,7 +173,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.8.2"
+$market = Join-Path $HOME "codex-notebooks-0.9.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -189,7 +203,7 @@ codex plugin marketplace remove mrlqq-notebooks
 
 升级后若重开标签页仍显示旧版，请先保存工作，完全退出并重新打开桌面端，再用新的示例副本检查。无需清空缓存或重装。
 
-- 双击文字或代码即可编辑，Esc 返回预览，⌘S 或 Ctrl+S 保存。外部程序修改文件时，插件会阻止覆盖。重新加载前先复制需要保留的修改。
+- 双击文字或代码即可编辑，Esc 返回预览，⌘S 或 Ctrl+S 保存。发生冲突时，插件会阻止覆盖。v0.9.0 可先[按单元格审阅修改](#按单元格审阅修改)，再保存。
 - 文件夹按钮显示或隐藏文件树。可搜索最近的 Git 项目或当前 Notebook 所在目录，其中可能包含隐藏文件名。其他文件由宿主打开。
 - 如果想切回原来的查看方式，在同一菜单选择「内置」。
 
