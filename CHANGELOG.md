@@ -1,6 +1,15 @@
 # Changelog · 更新日志
 
-## v0.9.0 · Unreleased / 未发布
+## v0.9.1
+
+- Typing in long notebooks reuses syntax highlighting and static outputs for unchanged cells. See the [500-cell measurements](docs/plans/v0.9.1.md).
+- 编辑长文档时复用未变化单元格的语法高亮和静态输出。见 [500 格样本实测](docs/plans/v0.9.1.md)。
+- In v0.9.0 the first cell could run even after Stop during startup. Stop now cancels unsent code and requests an interrupt for submitted code. Before retrying, check how many cells finished or never ran. An interrupt cannot undo effects of code that already ran.
+- 在 v0.9.0 中，内核启动时即使点击「停止」，首格仍可能运行。现在取消尚未提交的代码，对已提交的代码请求中断。请核对已完成和未运行的格数再重试。中断无法撤销已执行代码的副作用。
+- Windows remains experimental. The upgrade test uses native file locking with a simulated CLI. Native desktop installation, opening, saving and recovery remain unverified.
+- Windows 仍为实验性支持。升级用例使用原生文件锁和模拟 CLI，原生桌面的安装、打开、保存和恢复尚未实测。
+
+## v0.9.0
 
 - **Confirm draft deletion** now requires a separate action with **Cancel** focused first. In v0.8.2, holding Enter or double-clicking **Delete draft** could delete the selected draft. The English prompt incorrectly said **Delete cell**. Back up important drafts first and press Esc after previewing.
 - 「确认删除草稿」现在需要单独操作，默认聚焦「取消」。v0.8.2 中长按 Enter 或双击「删除草稿」可能误删选中的草稿，英文确认按钮还误写为「Delete cell」。请先备份重要草稿，预览后按 Esc 退出。
