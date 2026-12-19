@@ -22,7 +22,7 @@ const en:Record<string,string>={
   '输出（只读）':'Output (read-only)','源码':'Source','确认替换':'Confirm replacement',
   '替换源码中的 # 个匹配项？':'Replace # matches in cell sources?',
   '保留已有输出。可一次撤销全部替换。':'Saved outputs will be preserved. Undo all replacements in one step.',
-  '代码补全':'Complete code','编辑匹配项':'Edit match',
+  '编辑匹配项':'Edit match',
   '标题目录':'Outline','筛选标题':'Filter headings','关闭':'Close','无标题':'Untitled',
   '没有匹配的 Markdown 标题':'No matching Markdown headings','单元格操作':'Cell actions',
   '请先选择单元格':'Select a cell first','复制单元格':'Copy cell','剪切单元格':'Cut cell','粘贴到下方':'Paste below',

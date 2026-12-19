@@ -360,18 +360,68 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     nb.cells[0].source[1]='$& 完成';
     assert.deepEqual(JSON.parse(await readFile(copy,'utf8')),nb);
   });
-  await t.test('Python completions stay local and Tab accepts the active suggestion',async()=>{
+  await t.test('Python suggests prefixes as you type, Tab accepts and Escape dismisses locally',async()=>{
     const before=events.length;
-    await editable(JSON.stringify({nbformat:4,cells:[{cell_type:'code',source:'pri',outputs:[]}]}));
-    await view.locator('section.code .input pre').filter({hasText:'pri'}).dblclick();
+    await editable(JSON.stringify({nbformat:4,cells:[{cell_type:'code',source:'order_total = 42',outputs:[]}]}));
+    await view.locator('section.code .input pre').filter({hasText:'order_total'}).dblclick();
     await source.press('End');
-    await source.press('Control+Space');
-    await view.locator('.cm-tooltip-autocomplete [aria-selected=true]').filter({hasText:'print'}).waitFor();
+    await source.press('Enter');
+    const menu=view.locator('.cm-tooltip-autocomplete');
+    const active=menu.locator('[aria-selected=true]');
+    await page.keyboard.type('pr');
+    await menu.getByText('property',{exact:true}).waitFor();
+    if(process.env.COMPLETION_SCREENSHOT) {
+      await page.mouse.move(0,0);
+      const cell=await view.locator('section.editing').boundingBox();
+      const popup=await menu.boundingBox();
+      await page.screenshot({path:process.env.COMPLETION_SCREENSHOT,clip:{
+        x:cell.x-12,y:cell.y-12,width:cell.width+24,height:popup.y+popup.height-cell.y+32
+      }});
+    }
+    await source.press('ArrowDown');
+    await active.filter({hasText:'property'}).waitFor();
+    await page.keyboard.type('i');
+    await active.filter({hasText:'print'}).waitFor();
+    assert.equal(await menu.getByText('PermissionError').count(),0);
+    assert.equal(await view.getByRole('button',{name:'代码补全'}).count(),0);
     await source.press('Tab');
-    assert.equal(await source.textContent(),'print');
+    assert.equal(await source.locator('.cm-line').last().textContent(),'print');
+    await source.press('Enter');
+    await page.keyboard.type('ord');
+    await menu.getByText('order_total',{exact:true}).waitFor();
+    await source.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await source.locator('.cm-line').last().textContent(),'ord');
+    await page.keyboard.type('er_');
+    await active.filter({hasText:'order_total'}).waitFor();
+    await source.press('Enter');
+    assert.deepEqual(await source.locator('.cm-line').allTextContents(),['order_total = 42','print','order_','']);
     await source.press('Escape');
     await save.click();await saved();
     assert.equal(events.length,before);
+  });
+  await t.test('Python completion leaves IME composition and normal indentation alone',async()=>{
+    await editable(JSON.stringify({nbformat:4,cells:[{cell_type:'code',source:'value = 1',outputs:[]}]}));
+    await view.locator('section.code .input pre').filter({hasText:'value'}).dblclick();
+    await source.press('End');
+    await source.press('Enter');
+    await source.press('Tab');
+    assert.match(await source.locator('.cm-line').last().textContent(),/^\s+$/);
+    await page.keyboard.type('pr');
+    const menu=view.locator('.cm-tooltip-autocomplete');
+    await menu.waitFor();
+    const session=await page.context().newCDPSession(page);
+    await session.send('Input.imeSetComposition',{text:'i',selectionStart:1,selectionEnd:1});
+    await menu.waitFor({state:'hidden'});
+    await session.send('Input.insertText',{text:'中文'});
+    await session.detach();
+    await view.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.endsWith('pr中文'));
+    await source.press('Enter');
+    await page.keyboard.type('pri');
+    await menu.getByText('print',{exact:true}).waitFor();
+    await source.press('Escape');
+    await source.press('Escape');
+    await save.click();await saved();
   });
   await t.test('find skips generated matches and permits empty replacements in raw cells',async()=>{
     await editable(JSON.stringify({nbformat:4,cells:[{cell_type:'raw',source:'你你'}]}));

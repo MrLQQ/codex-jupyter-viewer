@@ -195,7 +195,8 @@ dialog.commands{width:min(360px,94vw);max-height:80vh;padding:10px;color:var(--t
 .find small{white-space:nowrap;color:var(--muted);font-size:12px;padding:0 4px}
 .hit span{flex:1;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;max-height:3.3em;overflow:auto;font-family:ui-monospace,monospace}
 .hit mark{background:light-dark(#ffeb99,#805918);color:inherit;border-radius:3px}
-.complete{position:absolute;left:79px;top:6px;font-size:12px;color:var(--accent);padding:3px 5px}
-@media(max-width:475px){.complete{top:36px}section.code.editing{padding-top:70px}}
-.source-editor .cm-tooltip-autocomplete{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.source-editor .cm-tooltip-autocomplete ul li[aria-selected]{background:var(--accent);color:var(--surface)}
+.source-editor .cm-tooltip.cm-tooltip-autocomplete{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 4px 16px #0002}
+.source-editor .cm-tooltip.cm-tooltip-autocomplete ul li{padding:4px 8px;line-height:1.35}
+.source-editor .cm-tooltip-autocomplete li:hover{background:var(--hover)}
+.source-editor .cm-tooltip.cm-tooltip-autocomplete ul li[aria-selected]{background:var(--accent);color:var(--surface)}
+.source-editor .cm-completionMatchedText{font-weight:650;text-decoration:none}
