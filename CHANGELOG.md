@@ -1,5 +1,12 @@
 # Changelog · 更新日志
 
+## v0.8.0 · Unreleased / 尚未发布
+
+- [Ask Codex](README.md#ask-codex) lets you review one cell’s current source or one short error summary. Edit or remove the reference, copy the visible preview and paste it into Codex yourself. The viewer does not write to chat, send messages, run cells or save the notebook when preparing a question.
+- [向 Codex 提问](README.zh-CN.md#向-codex-提问)可引用一个单元格的当前源码或一条精简报错。编辑或移除引用后，复制预览文本并自行粘贴到 Codex。准备问题不会写入对话草稿、发送消息、执行单元格或保存 Notebook。
+- Changed references require review. If clipboard access fails or times out, the preview remains selectable for manual copying.
+- 引用来源变化时需要重新核对。剪贴板不可用或复制超时时，可选中预览文本手动复制。
+
 ## v0.7.2
 
 - Added a versioned Agent guide and a local installer for verified release ZIPs. It checks existing sources, reuses Node.js 22+ and verifies repeat installs in place. An approved upgrade attempts rollback on a confirmed service failure. Inconclusive checks leave the installation in place.
@@ -8,8 +15,8 @@
 - 分开检查发行包、当前安装和 MCP 文件入口。Agent 请求 Codex 打开每周订单副本，单独报告桌面实测结果。Codex 可能要求用户确认是否允许插件打开文件。若显示内置预览，还需从「打开」菜单选择 Jupyter Viewer。安装过程无需配置 Python 或执行单元格。
 - The [installation guide](docs/install.md) covers stale desktop sessions after an upgrade and how to verify the loaded version after restarting the app.
 - [安装指南](docs/install.md)补充了升级后桌面仍使用旧服务时的处理方法，以及重启后核对实际加载版本的步骤。
-- In a [desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Incomplete checks stop installation to protect existing sources. Preview and interaction passed after manual installation and user confirmation. The public one-prompt flow still needs end-to-end verification.
-- [桌面实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时停止安装，保留原有来源。手动安装并由用户确认文件权限后，预览与交互通过。公开包的一句话安装仍待端到端验证。
+- In a [desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Incomplete checks stop installation to protect existing sources. Preview and interaction passed after manual installation and user confirmation. The public package passed installation and repeat verification in an isolated profile. The one-prompt flow in a fresh desktop chat remains unverified.
+- [桌面实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时停止安装，保留原有来源。手动安装并由用户确认文件权限后，预览与交互通过。公开包已通过隔离配置首装和同版复验，全新桌面对话的一句话流程仍待验证。
 
 ## v0.7.1 · 2026-12-19
 

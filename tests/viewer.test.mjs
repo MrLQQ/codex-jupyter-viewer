@@ -111,6 +111,24 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('math').waitFor();
     await view.getByText('Saturday: 22.6%',{exact:true}).waitFor();
     assert.equal(events.length,before);
+    if (process.env.ASK_EXAMPLE_SCREENSHOT) {
+      await view.getByLabel('Switch to English').click();
+      await view.locator('section.code .input pre').click();
+      await view.locator('section.code').getByRole('button',{name:'Ask Codex',exact:true}).click();
+      const dialog=view.getByRole('dialog',{name:'Ask Codex'});
+      const reference=dialog.getByLabel('Cell source reference');
+      const calculation=(await reference.inputValue()).split('\n').slice(0,2).join('\n');
+      const question='How can I include Sunday in this share?';
+      await reference.fill(calculation);
+      await dialog.getByLabel('Your question').fill(question);
+      assert.equal(await dialog.getByLabel('Copy preview').inputValue(),question+'\n\n'+calculation);
+      await view.evaluate(()=>document.fonts.ready);
+      await page.mouse.move(0,0);
+      await dialog.screenshot({path:process.env.ASK_EXAMPLE_SCREENSHOT});
+      await dialog.getByText('Cancel',{exact:true}).click();
+      await view.getByLabel('切换到中文').click();
+      assert.equal(events.length,before);
+    }
     if (process.env.FIND_SCREENSHOT) {
       await view.getByLabel('Switch to English').click();
       await view.getByLabel('Find',{exact:true}).click();

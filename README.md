@@ -4,7 +4,7 @@
 
 Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the Codex desktop app. Follow the outline through a long notebook, inspect saved charts and equations, or run trusted Python cells locally. This independent community plugin leaves the desktop app unchanged.
 
-**One-prompt installation** · Start a new local chat in the Codex desktop app and send this prompt.
+**Install the stable release (v0.7.2) with one prompt** · Start a new local chat in the Codex desktop app and send this prompt.
 
 ```text
 Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
@@ -12,7 +12,7 @@ Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer t
 
 Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
 
-[Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.7.2 manually](#install-v072) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+[Ask Codex (v0.8.0 candidate, unreleased)](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.7.2 manually](#install-v072) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
@@ -73,6 +73,18 @@ Select a cell and click **…** for the actions menu.
 
 ![Cell actions menu with clipboard, run range and clear output commands](docs/actions.png)
 
+## Ask Codex
+
+**Unreleased v0.8.0 candidate.** This feature is unavailable in the current stable release, v0.7.2.
+
+1. Click the question bubble at the top right of a cell to use its current source, including unsaved edits. For a single error, click **Ask Codex about this error** beneath it. The reference contains only the error type and the first line of the message.
+2. Add a question, edit or remove the reference, and check **Copy preview** for secrets and paths. If the source changes, remove the reference or cancel and select it again.
+3. Click **Copy question**, paste the preview into Codex and decide whether to send it. If the clipboard is unavailable or copying times out, select the preview and copy it manually. Press Esc before copying to cancel.
+
+Preparing a question is local. It leaves your chat draft and notebook untouched, sends no messages and runs no cells. This example in a simulated host uses just two lines from [Weekly orders](examples/weekly-orders.ipynb) to ask how to include Sunday in the calculation.
+
+![Ask Codex showing a weekend orders question, two editable lines of source and the exact copy preview](docs/ask-codex.png)
+
 ## Find, replace and complete Python
 
 1. Click the magnifier or press **⌘F / Ctrl+F** with the viewer focused. Try `Saturday` in [Weekly orders](examples/weekly-orders.ipynb). There are five matches, including one in the saved output. Enter and Shift+Enter move forward and back. **Aa** toggles case sensitivity.
@@ -95,7 +107,7 @@ The Agent follows the [installation guide](docs/install.md) for the latest publi
 
 Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. For file permission and viewer selection, see [Open a notebook](#open-a-notebook). An enabled installation of the same version from the same source is verified in place. Failed downloads and checksum mismatches preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
 
-In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. End-to-end verification of the public one-prompt flow is pending.
+In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Installing and opening the example with only the prompt in a fresh desktop chat still needs verification.
 
 ## Install v0.7.2
 
@@ -205,7 +217,7 @@ npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
 # Regenerate the README images
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png ASK_EXAMPLE_SCREENSHOT=docs/ask-codex.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
 SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
 # Three runs with 500 synthetic cells and 249 charts
 node scripts/profile.mjs
