@@ -4,7 +4,7 @@
 
 Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the Codex desktop app. Follow the outline through a long notebook, inspect saved charts and equations, or run trusted Python cells locally. This independent community plugin leaves the desktop app unchanged.
 
-**Install the stable release (v0.8.0) with one prompt** · Start a new local chat in the Codex desktop app and send this prompt.
+**Install the latest public stable release with one prompt** · Start a new local chat in the Codex desktop app and send this prompt.
 
 ```text
 Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
@@ -12,7 +12,7 @@ Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer t
 
 Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
 
-[Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.8.0 manually](#install-v080) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+[Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.8.1 manually](#install-v081) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
@@ -111,21 +111,23 @@ Check the separate results for the archive, installation, MCP service and deskto
 
 In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Installing and opening the example with only the prompt in a fresh desktop chat still needs verification.
 
-## Install v0.8.0
+## Install v0.8.1
 
 **Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
+
+For the previous stable release, see the [v0.8.0 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.0/README.md#install-v080) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0).
 
 For older versions, see the [v0.7.2 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.md#install-v072) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2), or the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. v0.7.1 supports manual installation only.
 
 - **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
-- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.8.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.8.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.0
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -141,7 +143,7 @@ If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite fre
 Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.8.0"
+$market = Join-Path $HOME "codex-notebooks-0.8.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -179,25 +181,18 @@ If reopening the tab after an upgrade still shows the old viewer, save your work
 
 **Only run trusted code.** Your code has your local file and network permissions. Tabs have separate variables, but kernels are not sandboxes. The working directory is the notebook’s physical parent folder. Opening a file does not execute any cells.
 
-To create a dedicated environment, choose the commands for your system.
+1. Click the kernel status or request your first run. Review the source, full path and link target before choosing **Trust and check**. This starts Python to locate both kernel packages and up to 128 statically imported top-level modules. It runs no cells. Both kernel packages must pass the check. Missing and unverified application modules appear as separate warnings. Neither warning blocks confirmation or installs packages. Check dynamic imports, local modules and version compatibility separately.
+2. If the list is empty, choose **Specify Python manually** and review the absolute executable path, or scan again. Selection applies to this tab. You can also copy a check request and paste it into Codex yourself. Reading and editing remain available. The viewer never downloads Python.
+3. If `jupyter_client` and `ipykernel` are present, use the interpreter without downloading or reinstalling anything. If either is missing and the interpreter supports environment creation, select **Create dedicated environment**. Review the base interpreter, target and source, then select **Approve creation and download**. The viewer requests only these packages and required dependencies as wheels from official PyPI. Notebook imports never become install requests.
+4. Review the result after creation, installation and a temporary kernel startup and shutdown check. Confirm execution separately. Switching clears variables and is disabled while running. A confirmed switch checks the new kernel before closing the old one. Cancel or press Esc to stop preparation. If setup fails, check permissions, disk space, connectivity and wheel availability, or select a prepared local Python manually.
 
-**macOS**
+Discovery checks existing `~/.codex-jupyter-viewer/python-paths` entries first, then the legacy `venv`, a ready dedicated environment, global pyenv selections, active venv or Conda paths, Conda’s environment list and uv-managed CPython. No path file edits are needed. Specify project interpreters yourself.
 
-```sh
-python3 -m venv "$HOME/.codex-jupyter-viewer/venv"
-"$HOME/.codex-jupyter-viewer/venv/bin/python" -m pip install jupyter_client ipykernel
-```
+**Stopping setup** · Use Cancel or Esc. On Windows, each setup runs in a separate Job Object. If Windows cannot enable this protection, setup stops before creating the environment or downloading packages. You can still read notebooks or select an existing Python manually. On macOS and Linux, forcibly killing the setup worker can leave child processes running.
 
-**Windows PowerShell**
+**Interrupted setup** · Cancellation, failure or interruption can leave a non-empty directory that uses disk space. The viewer keeps it in place and blocks selection. Approving a retry uses a new directory. Find the previous **Install location** under `~/.codex-jupyter-viewer/environments/<id>/`. After setup has stopped, check that no `ready.json` in the parent refers to that ID. Remove only files you know came from that attempt. If unsure, leave them in place. Never clear the parent folder.
 
-```powershell
-py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
-& "$HOME\.codex-jupyter-viewer\venv\Scripts\python.exe" -m pip install jupyter_client ipykernel
-```
-
-Already have Python? List absolute executable paths, one per line, in `~/.codex-jupyter-viewer/python-paths` (UTF-8). These come first, followed by the dedicated environment, global pyenv selections, active venv or Conda paths passed by the host, Conda’s environment list and uv-managed CPython directories. The viewer never searches the project for executables. To use a trusted project virtual environment, add its full Python path yourself. Discovery checks file availability only. If startup fails, check packages in the selected interpreter.
-
-Click the kernel status to choose an interpreter for this tab. Switching to a different environment closes the current kernel and clears its variables. **Check dependencies** starts that Python to locate both kernel dependencies and up to 128 statically imported top-level modules. It runs no cells and installs no packages. Dynamic imports, project-local modules and version compatibility need separate verification. If kernel dependencies are missing, install them and check again.
+**Removal** · Close kernels using the dedicated environment. Under `~/.codex-jupyter-viewer/environments/`, verify that the `id` in `ready.json` matches the directory shown during setup. Remove only the matching record and directory. Do not move the environment, delete its parent or remove unfamiliar files. Keep existing interpreters, legacy environments, settings and drafts.
 
 Cell timings start when the execution request is sent to the kernel and exclude startup. They remain in the current page and are never written to the notebook.
 

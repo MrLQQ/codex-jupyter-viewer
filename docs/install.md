@@ -1,12 +1,14 @@
 # Install Jupyter Viewer · Agent 安装指南
 
-**v0.8.0** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v080)或[英文](../README.md#install-v080)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
+**v0.8.1** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v081)或[英文](../README.md#install-v081)。上一稳定版请参阅 [v0.8.0 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.0/docs/install.md)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
 
 用户只需在本地新对话中说一句话。
 
 > 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
 
 请使用用户的语言回复。Agent 负责以下操作，不要求用户自己运行命令。只读取必要的配置项，隐藏其他插件、个人路径和凭证。禁止修改系统 PATH、宿主、其他市场、Python 环境、草稿或个人 Notebook。不要更改文件关联、运行单元格、关闭或重启应用。
+
+**Python 单独授权**　插件安装、升级及打开示例均不准备 Python。仅在用户主动请求运行环境时，引导其使用[内核状态和环境检查](../README.zh-CN.md#在本机运行-python)。安装插件的许可不包含创建环境、下载依赖、切换或执行的许可。
 
 ## 1. 先确认这台机器与目标版本
 
@@ -141,7 +143,7 @@ if ($LASTEXITCODE) { throw "Node runtime failed" }
 - `release` 验证 ZIP、配套摘要、版本、清单与实际文件。
 - `installed` 验证当前配置下市场来源、插件 ID、版本、启用状态和缓存。保留原市场路径和本次结果用于恢复。
 - `service` 用同一 CLI 和配置启动临时查询进程。核对 MCP 服务属于目标插件、工具加载无误、open_notebook 提供 .ipynb 文件入口、资源与包内 viewer.html 完全一致。宿主不支持查询、首次需授权或查询超时，标为未验证，说明如何在桌面核对。
-- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v0.8.0 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/0.8.0/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
+- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v0.8.1 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/0.8.1/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
 
 若 `service.status` 为 `failed`，停止打开示例并报告原因。升级时安装器会尝试恢复原市场、版本和启用状态，按 `transaction.recovery` 报告结果。首次安装、续装或仅验证时保留已安装状态，提示排查服务。若为 `unverified`，保留当前版本，不回退，说明待授权、查询超时或宿主能力限制，提供手动核实方式。
 

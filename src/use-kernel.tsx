@@ -1,4 +1,4 @@
-import { PythonCheck } from './python-check';
+import { PythonCheck, type Setup, type Selection, type Report } from './python-check';
 import { useT } from './locale';
 import { useEffect, useRef, useState } from 'react';
 import type { App } from '@modelcontextprotocol/ext-apps';
@@ -6,10 +6,9 @@ import { ChevronDown, Power, ChevronsRight, Square, RotateCw } from 'lucide-reac
 import { lines, type Cell } from './notebook';
 import type { useNotebook } from './workbench';
 
-type Setup={session:string; choices:string[]; cwd:string};
-type Active={session:string; python:string};
+type Active={session:string;candidate:string};
 type Request={cells:Cell[]; select?:boolean; range?:'above'|'below'|'from'; all?:boolean; advance?:boolean; restart?:boolean};
-type Pending=Request & {setup?:Setup};
+type Pending=Request & {setup?:Setup;initial?:Selection};
 export type Result=Pick<Cell,'execution_count'|'outputs'>;
 type Reply=Result & {duration_ms?:number;done:boolean;revision?:number;failed?:boolean};
 
@@ -66,9 +65,10 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   const t=useT();
   const current=useRef<Active|null>(null);
   const [interpreter,setInterpreter]=useState('');
-  const [preferred,prefer]=useState('');
-  const [choice,choose]=useState('');
-  const [blocked,block]=useState(false);
+  const preparing=useRef<Setup|undefined>(undefined);
+  const prepared=useRef<{setup:Setup;initial:Selection;expires:number}|undefined>(undefined);
+  const [ready,setReady]=useState<Selection>();
+  const [switching,setSwitching]=useState(false);
   const [running,setRunning]=useState<Cell|null>(null);
   const [partial,setPartial]=useState<Cell['outputs']>();
   const [phase,setPhase]=useState('');
@@ -81,12 +81,16 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   const latest=useRef(book);
   latest.current=book;
 
+  function close(session:string) {
+    return call(app,'close_kernel',{session}).catch(()=>{});
+  }
   function release() {
     version.current++;
-    const active=current.current;
+    const sessions=[current.current,preparing.current,prepared.current?.setup];
     current.current=null;
+    preparing.current=prepared.current=undefined;
     locked.current=false;
-    if (active) return call(app,'close_kernel',{session:active.session}).catch(()=>{});
+    return Promise.all(sessions.map(s=>s&&close(s.session)));
   }
   useEffect(()=>{
     app.onteardown=async()=>{await release();return {};};
@@ -96,7 +100,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
 
   function finish() {
     locked.current=false;stopping.current=false;
-    setPending(undefined);setPhase('');setRunning(null);setPartial(undefined);
+    setReady(undefined);setSwitching(false);setPending(undefined);setPhase('');setRunning(null);setPartial(undefined);
   }
   function reset(message='') {
     void release();finish();setInterpreter('');setError(message);
@@ -114,14 +118,18 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
     const ticket=version.current;
     try {
       if (!current.current || request.select) {
-        const setup=await call<Setup>(app,'prepare_kernel',{});
+        const saved=prepared.current;
+        prepared.current=undefined;
+        const reuse=saved && saved.expires>Date.now()?saved:undefined;
+        if (saved && !reuse) void close(saved.setup.session);
+        const setup=reuse?.setup??await call<Setup>(app,'prepare_kernel',{active:current.current?.session});
         if (version.current!==ticket) {
-          void call(app,'close_kernel',{session:setup.session}).catch(()=>{});
+          void close(setup.session);
           return;
         }
-        const path=setup.choices.includes(preferred)?preferred:setup.choices[0];
-        choose(path);block(false);
-        setPending({...request,setup});
+        preparing.current=setup;
+        setReady(reuse?.initial);
+        setPending({...request,setup,initial:reuse?.initial});
       } else if (request.all || request.restart) setPending(request);
       else await execute(request);
     } catch (e) {
@@ -131,19 +139,43 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
 
   async function execute({cells,all,advance,restart,setup,select}:Pending) {
     if (setup) {
-      prefer(choice);
+      if (!ready || switching || preparing.current!==setup) return;
+      const {entry}=ready;
       if (select) {
-        void call(app,'close_kernel',{session:setup.session}).catch(()=>{});
-        if (current.current && current.current.python!==choice) reset();
-        else finish();
+        if (current.current && entry.path===interpreter) {cancel();return;}
+        if (current.current) {
+          const ticket=version.current;
+          setSwitching(true);
+          try {
+            const report=await call<Report>(app,'check_python',{session:setup.session,candidate:entry.id,modules:[],verifySwitch:true});
+            if (ticket!==version.current) return;
+            if (report.missing.length) throw Error('请换用已具备内核依赖的 Python。');
+          } catch (e) {
+            if (ticket===version.current) {
+              cancel();
+              setError(e instanceof Error?e.message:'无法准备 Python 环境。');
+            }
+            return;
+          }
+          void close(current.current.session);
+          current.current=null;
+          setInterpreter('');
+        }
+        const choices=setup.choices.filter(c=>c.path!==entry.path||c.id===entry.id);
+        if (!choices.includes(entry)) choices.push(entry);
+        prepared.current={setup:{...setup,choices},initial:ready,expires:Date.now()+15*60_000};
+        preparing.current=undefined;
+        finish();
         return;
       }
-      current.current={session:setup.session,python:choice};
+      preparing.current=undefined;
+      current.current={session:setup.session,candidate:entry.id};
+      setInterpreter(entry.path);
     }
     const ticket=version.current;
     const active=current.current!;
     const {session}=active;
-    setInterpreter(active.python);setPending(undefined);
+    setPending(undefined);
     try {
       for (let i=0;i<(restart?1:cells.length);i++) {
         const cell=cells[i];
@@ -212,34 +244,44 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   </>;
   const status=<>
     <span className={'dot'+(interpreter?' online':'')}/>
-    <button className="environment" aria-label={t('Python 环境')} title={interpreter||preferred||t('选择 Python 环境')}
+    <button className="environment" aria-label={t('Python 环境')} title={interpreter||prepared.current?.initial.entry.path||t('选择 Python 环境')}
       disabled={!!phase} onClick={()=>void start({cells:[],select:true})}>
       {t(pending?'等待确认':phase||(interpreter?'Python 空闲':'内核未启动'))}<ChevronDown/>
     </button>
     {interpreter && <button className="shutdown" aria-label={t('关闭内核')} title={t('关闭内核，结束运行并清空变量')} onClick={()=>reset()}><Power/></button>}
   </>;
   const cancel=()=>{
-    if (pending?.setup) void call(app,'close_kernel',{session:pending.setup.session}).catch(()=>{});
+    version.current++;
+    if (preparing.current) void close(preparing.current.session);
+    preparing.current=undefined;
+    dialog.current?.close();
     finish();
   };
+  const switchRequested=pending?.select && interpreter && ready && ready.entry.path!==interpreter;
   const prompt=<>
     {error && <div role="alert" className="feedback"><span>{t(error)}</span><button onClick={()=>setError('')}>{t('知道了')}</button></div>}
-    {pending && <dialog ref={dialog} className="confirm kernel" aria-label={t('运行本机 Python')} onCancel={cancel}>
+    {pending && <dialog ref={dialog} className="confirm kernel" aria-label={t('运行本机 Python')} onCancel={e=>{e.preventDefault();cancel();}}>
       <strong>{t(pending.select?'选择 Python 环境':pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？')}</strong>
       {pending.range && <p>{t(pending.range==='above'?'仅运行当前格上方的代码':pending.range==='below'?'仅运行当前格下方的代码':'从当前格运行到末尾')}</p>}
-      {pending.select && interpreter && choice!==interpreter && <p>{t('切换环境会关闭当前内核并清空变量。')}</p>}
+      {pending.select && interpreter && <p>{t('当前环境')}<br/><code>{interpreter}</code></p>}
       {!pending.select && !pending.restart && <p>{t('代码可使用你的本机权限读写文件、访问网络。请只运行可信代码。同一标签内的后续单格运行会复用此内核。')}</p>}
       {pending.setup && <>
-        <label>{t('Python 解释器')}<select value={choice} onChange={e=>{choose(e.target.value);block(false);}}>{pending.setup.choices.map(p=><option key={p}>{p}</option>)}</select></label>
-        <PythonCheck key={choice} cells={book.cells}
-          check={modules=>call(app,'check_python',{session:pending.setup!.session,python:choice,modules})}
-          onBlocked={block}/>
+        <fieldset disabled={switching}>
+          <PythonCheck key={pending.setup.session} cells={book.cells} setup={pending.setup} initial={pending.initial} active={interpreter}
+            inspect={path=>call(app,'inspect_python',{session:pending.setup!.session,path})}
+            check={(candidate,modules)=>call(app,'check_python',{session:pending.setup!.session,candidate,modules})}
+            create={plan=>call(app,'create_python',{session:pending.setup!.session,plan,approved:true})}
+            status={token=>call(app,'environment_status',{session:pending.setup!.session,token})}
+            onReady={setReady} refresh={()=>{cancel();void start(pending);}}/>
+        </fieldset>
+        {switchRequested && <p>{t('切换环境会关闭当前内核并清空变量。')}</p>}
         <p>{t('工作目录')}<br/><code>{pending.setup.cwd}</code></p>
         <p>{t('空闲 15 分钟后回收，变量会清空。单格最长运行 120 秒。')}</p>
       </>}
       {pending.all && <p>{t('使用当前页面的代码，包括未保存的修改。遇到错误即停止。')}</p>}
       <button autoFocus onClick={cancel}>{t('取消')}</button>
-      <button disabled={!!pending.setup&&blocked} onClick={()=>void execute(pending)}>{t(pending.select?'使用此环境':pending.restart?'确认重启':'确认运行')}</button>
+      {(!pending.select||!!pending.setup?.choices.length||ready) &&
+        <button className="confirm-python" disabled={!!pending.setup&&!ready||switching} onClick={()=>void execute(pending)}>{t(switching?'检查中…':switchRequested?'确认切换':pending.select?'使用此环境':pending.restart?'确认重启':'确认运行')}</button>}
     </dialog>}
   </>;
   function range(kind:'above'|'below'|'from') {

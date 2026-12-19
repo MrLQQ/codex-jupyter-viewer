@@ -16,7 +16,7 @@ test('packaged plugin starts in a minimal GUI PATH and restricts Python tools to
   const config=manifest.mcpServers['codex-jupyter-viewer'];
   await client.connect(new StdioClientTransport({...config,cwd:join('plugin',config.cwd),env:{PATH:process.env.CI?process.env.PATH:'/usr/bin:/bin'}}));
   const {tools}=await client.listTools();
-  assert.deepEqual(tools.map(tool=>tool.name),['open_notebook','list_project_files','prepare_kernel','check_python','run_cell','kernel_result','interrupt_kernel','restart_kernel','close_kernel','list_drafts','read_draft','store_draft','delete_draft']);
+  assert.deepEqual(tools.map(tool=>tool.name),['open_notebook','list_project_files','prepare_kernel','inspect_python','check_python','create_python','environment_status','run_cell','kernel_result','interrupt_kernel','restart_kernel','close_kernel','list_drafts','read_draft','store_draft','delete_draft']);
   for(const tool of tools.slice(2)) {
     assert.deepEqual(tool._meta.ui.visibility,['app']);
     assert.equal(tool._meta['openai/ui'],undefined);
@@ -140,9 +140,10 @@ for (const local of [false,true]) test('Codex discovers the .ipynb entrypoint in
       return r.structuredContent;
     }
     const {session,choices}=await call('prepare_kernel',{});
-    const probe=await call('check_python',{session,python:choices[0],modules:['math']});
+    const candidate=choices[0].id;
+    const probe=await call('check_python',{session,candidate,modules:['math']});
     assert.deepEqual(probe.missing,[]);
-    const {job}=await call('run_cell',{session,python:choices[0],code:'20+22'});
+    const {job}=await call('run_cell',{session,candidate,code:'20+22'});
     for(let i=0;i<100;i++){
       const reply=await call('kernel_result',{session,job});
       if (reply.done) {
