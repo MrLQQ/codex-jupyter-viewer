@@ -11,6 +11,19 @@ export function briefError(output?:NonNullable<Cell['outputs']>[number]) {
   return [firstLine(output.ename),firstLine(output.evalue)].filter(Boolean).join(': ') || undefined;
 }
 
+export async function copyPreview(value:string) {
+  let timer:number|undefined;
+  try {
+    const write=navigator.clipboard.writeText(value);
+    return await Promise.race([
+      write.then(()=>'copied' as const),
+      new Promise<'timeout'>(resolve=>{timer=window.setTimeout(()=>resolve('timeout'),3000);})
+    ]);
+  } catch {
+    return 'manual' as const;
+  } finally {clearTimeout(timer);}
+}
+
 type Props={source?:string;error:boolean;close:()=>void};
 export function AskDialog({source,error,close}:Props) {
   const t=useT();
@@ -35,19 +48,9 @@ export function AskDialog({source,error,close}:Props) {
   async function copy() {
     if (!preview.current || !text.trim() || status!=='idle') return;
     setStatus('pending');
-    let timer:number|undefined;
-    try {
-      const write=navigator.clipboard.writeText(preview.current.value);
-      const result=await Promise.race([
-        write.then(()=>'copied' as const),
-        new Promise<'timeout'>(resolve=>{timer=window.setTimeout(()=>resolve('timeout'),3000);})
-      ]);
-      setStatus(result);
-      if (result==='timeout') preview.current?.select();
-    } catch {
-      setStatus('manual');
-      preview.current?.select();
-    } finally {clearTimeout(timer);}
+    const result=await copyPreview(preview.current.value);
+    setStatus(result);
+    if (result!=='copied') preview.current?.select();
   }
 
   const title=t('向 Codex 提问');

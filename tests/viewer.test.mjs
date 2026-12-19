@@ -46,9 +46,20 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   assert.ok(!JSON.stringify(result).includes('outside.md'));
   const kernelPath=join(project,'课件/test-kernel.ipynb');
   const events=[];
+  const diagnostics=[];
   await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
-    if(name==='prepare_kernel' && file==='missing.ipynb')
-      return {isError:true,content:[{type:'text',text:'未找到支持的 Python 环境，仍可预览和编辑。'}]};
+    if(name!=='list_project_files' && file==='missing.ipynb'){
+      diagnostics.push(name);
+      const ok=structuredContent=>({content:[],structuredContent});
+      if(name==='prepare_kernel')return ok({session:'empty',choices:[],cwd:'/demo',unavailable:false});
+      if(name==='close_kernel')return ok({closed:true});
+      if(name==='inspect_python')return ok({candidate:{id:args.path,path:args.path,target:'/resolved/python',source:'手动指定'}});
+      if(name==='check_python' && args.candidate==='/broken/python')
+        return {isError:true,content:[{type:'text',text:'启动 Python 超时，请重试或更换解释器。'}]};
+      if(name==='check_python')return ok({version:'3.12',executable:args.candidate,venv:false,
+        checked:['ipykernel','jupyter_client','demo'],missing:args.candidate==='/core/python'?['ipykernel']:['demo']});
+      throw Error('unexpected '+name);
+    }
     if(name!=='list_project_files' && file==='test-kernel.ipynb' && process.env.VIEWER_KERNEL_TESTS==='1'){
       events.push(name);
       return client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
@@ -754,13 +765,72 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     const cells=[{cell_type:'code',metadata:{},source:'x=1',outputs:[],execution_count:null}];
     await editable(JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}}),'missing.ipynb');
     await view.locator('section.code .input pre').filter({hasText:'x=1'}).waitFor();
+    await view.getByRole('button',{name:'查找',exact:true}).click();
+    const find=view.getByRole('search');
+    await find.getByLabel('查找内容').fill('x=1');
+    await find.getByText('1 / 1').waitFor();
+    await find.getByLabel('查找内容').press('Escape');
+    await view.locator('section.code .input pre').click();
+    await view.getByRole('button',{name:'向 Codex 提问',exact:true}).click();
+    assert.equal(await view.getByLabel('复制预览').inputValue(),'x=1');
+    await page.keyboard.press('Escape');
+    assert.deepEqual(diagnostics,[]);
     await view.getByRole('button',{name:'运行单元格',exact:true}).click();
-    await view.getByText(/未找到支持的 Python/).waitFor();
+    const dialog=view.getByRole('dialog',{name:'运行本机 Python'});
+    await dialog.getByText(/未找到可用的 Python/).waitFor();
+    await dialog.getByText('重新检查',{exact:true}).click();
+    await dialog.getByText('复制检查请求',{exact:true}).click();
+    await dialog.getByText(/已复制，请粘贴/).waitFor();
+    assert.equal(await view.evaluate(()=>window.copied),'请帮我检查本机是否有适合 Jupyter Viewer 的 Python，说明可选环境和缺少的依赖。先不要安装、改配置或运行 Notebook。');
+    const manual=async value=>{
+      await dialog.getByText('手动指定 Python',{exact:true}).click();
+      await dialog.getByLabel('解释器绝对路径').fill(value);
+      await dialog.getByText('核对路径',{exact:true}).click();
+      await dialog.getByText('/resolved/python',{exact:true}).waitFor();
+    };
+    await manual('/untrusted/python');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(diagnostics.filter(n=>n==='prepare_kernel').length,2);
+    assert.ok(!diagnostics.includes('check_python'));
+    for(const [value,message,ready] of [['broken',/启动 Python 超时/,false],['core',/缺少内核依赖.*ipykernel/,false],['business',/未找到模块.*demo/,true]]){
+      await view.getByRole('button',{name:'运行单元格',exact:true}).click();
+      await manual('/'+value+'/python');
+      const confirm=dialog.getByText('确认运行',{exact:true});
+      assert.equal(await confirm.isDisabled(),true);
+      await dialog.getByText('信任并检查',{exact:true}).click();
+      await dialog.getByText(message).waitFor();
+      assert.equal(await confirm.isEnabled(),ready);
+      if(ready)await dialog.getByText(/不支持创建/).waitFor();
+      assert.equal(await dialog.getByRole('button',{name:'创建专用环境'}).count(),0);
+      await dialog.getByText('取消',{exact:true}).click();
+    }
+    assert.ok(!diagnostics.includes('run_cell'));
     await view.locator('section.code .input pre').dblclick();
     await textInEditor('x=2');
     await source.press('Escape');
     await save.click();await saved();
     assert.equal(JSON.parse(await readFile(copy,'utf8')).cells[0].source,'x=2');
+    const before=diagnostics.filter(n=>n==='check_python').length;
+    await view.getByLabel('Switch to English').click();
+    await page.setViewportSize({width:360,height:710});
+    await view.getByRole('button',{name:'Python environment'}).press('Enter');
+    const en=view.getByRole('dialog',{name:'Run local Python'});
+    await en.getByText(/No usable Python found/).waitFor();
+    assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await en.getByText('Specify Python manually').press('Enter');
+    const input=en.getByLabel('Absolute interpreter path');
+    await input.fill('/demo/中文 路径/python');
+    await en.getByText('Review path').press('Enter');
+    await en.getByText('Trust and check').waitFor();
+    assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await input.fill('/different/python');
+    assert.equal(await en.getByText('Trust and check').count(),0);
+    await page.keyboard.press('Escape');
+    await en.waitFor({state:'hidden'});
+    assert.equal(diagnostics.filter(n=>n==='check_python').length,before);
+    await page.setViewportSize({width:1050,height:820});
+    await view.getByLabel('切换到中文').click();
   });
   await t.test('run only explicitly confirmed, unsaved source through real Python',
     {skip:process.env.VIEWER_KERNEL_TESTS!=='1'},async()=>{
@@ -781,6 +851,10 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await confirm.waitFor({state:'hidden'});
     assert.ok(!events.includes('run_cell'));
     await run.first().click();
+    assert.equal(await confirm.getByText('确认运行').isDisabled(),true);
+    await confirm.getByText('信任并检查',{exact:true}).click();
+    await confirm.getByText('内核依赖已就绪',{exact:true}).waitFor();
+    assert.ok(!events.includes('run_cell'));
     await confirm.getByText('确认运行').click();
     await view.getByText('Python 空闲',{exact:true}).waitFor({timeout:20000});
     assert.equal(await view.locator('.count').first().textContent(),'[1]');
@@ -805,7 +879,12 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   });
   const runAll=view.getByRole('button',{name:'全部运行',exact:true});
   const idle=()=>view.getByText('Python 空闲',{exact:true}).waitFor({timeout:20000});
-  const approve=()=>view.getByText('确认运行',{exact:true}).click();
+  const approve=async()=>{
+    const button=view.getByText('确认运行',{exact:true});
+    await button.waitFor();
+    if(await button.isDisabled())await view.getByText('信任并检查',{exact:true}).click();
+    await button.click();
+  };
   const runCell=view.getByRole('button',{name:'运行单元格',exact:true});
   const openFixture=async nb=>{
     const text=JSON.stringify(nb);
@@ -815,6 +894,33 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code').first().waitFor();
   };
   const kernelOnly={skip:process.env.VIEWER_KERNEL_TESTS!=='1'};
+  await t.test('manual selection stays prepared until a separate first run confirmation',kernelOnly,async()=>{
+    await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells:[
+      {cell_type:'code',metadata:{},source:'6 * 7',outputs:[],execution_count:null}
+    ]});
+    const before=events.length;
+    await view.getByRole('button',{name:'Python 环境'}).click();
+    const dialog=view.getByRole('dialog',{name:'运行本机 Python'});
+    const python=await dialog.locator('.python-check code').first().textContent();
+    await dialog.getByText('手动指定 Python').click();
+    await dialog.getByLabel('解释器绝对路径').fill(python);
+    await dialog.getByText('核对路径').click();
+    await dialog.getByText('信任并检查').waitFor();
+    assert.deepEqual(events.slice(before),['prepare_kernel','inspect_python']);
+    await dialog.getByText('信任并检查').click();
+    await dialog.getByText('使用此环境').click();
+    await dialog.waitFor({state:'hidden'});
+    await runCell.first().click();
+    await dialog.getByText('内核依赖已就绪').waitFor();
+    assert.deepEqual(events.slice(before),['prepare_kernel','inspect_python','check_python']);
+    assert.equal(await dialog.locator('.python-check code').first().textContent(),python);
+    await dialog.getByText('确认运行').click();
+    await idle();
+    await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
+    assert.equal(events.slice(before).filter(name=>name==='run_cell').length,1);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+  });
   await t.test('explicit dependency probe, run ranges and transient timings',kernelOnly,async()=>{
     const cells=['import os as x, math\nprint(11)',
       'if False:\n    from viewer_definitely_missing import test\nprint(22)',
@@ -822,7 +928,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await openFixture({nbformat:4,nbformat_minor:4,cells,metadata:{}});
     const before=events.length;
     await view.getByRole('button',{name:'Python 环境'}).click();
-    await view.getByText('检查依赖',{exact:true}).click();
+    await view.getByText('信任并检查',{exact:true}).click();
     await view.locator('.python-check').getByText(/未找到模块.*viewer_definitely_missing$/).waitFor();
     assert.match(await view.locator('.python-check').textContent(),/已检查 5/);
     assert.deepEqual(events.slice(before),['prepare_kernel','check_python']);

@@ -180,8 +180,10 @@ dialog.confirm button:last-child{color:light-dark(#b32929,#ff949d)}
 .count button:enabled,.run-edit:enabled,.status button.shutdown{color:light-dark(#167344,#8fdaa5)}
 .run-edit{position:absolute;top:6px;left:9px;font-size:12px;padding:3px 5px}
 dialog.kernel{width:min(460px,94vw);max-height:94vh}
-.kernel select{display:block;margin-top:5px;width:100%;font:inherit;color:inherit;background:var(--subtle);padding:6px;border:1px solid var(--line);border-radius:6px}
-dialog.kernel button:last-child{background:light-dark(#1b7847,#9be3b1);color:light-dark(#fff,#173b27)}
+.kernel fieldset{border:0;margin:0;padding:0;min-width:0}
+.kernel :is(select,input,textarea){display:block;margin:5px 0;width:100%;font:inherit;color:inherit;background:var(--subtle);padding:6px;border:1px solid var(--line);border-radius:6px}
+dialog.kernel button:last-child{color:inherit}
+dialog.kernel>button:last-child{background:light-dark(#1b7847,#9be3b1);color:light-dark(#fff,#173b27)}
 @media(max-width:550px){.count button{display:inline-flex}}
 @media(max-width:400px){section.code.editing{padding-top:70px}.run-edit{top:36px}}
 
@@ -226,9 +228,13 @@ dialog.ask{width:min(520px,94vw);max-height:94vh;border-radius:16px;background:v
 .environment{gap:2px;height:26px;padding:0 3px}
 .environment svg{width:13px}
 .elapsed{display:block;padding:4px 15px;text-align:right;font:12px/1.6 ui-monospace,monospace;color:var(--muted);border-top:1px solid var(--line)}
-.python-check{margin:12px 0}
+.python-check{margin:12px 0;overflow-wrap:anywhere}
+.python-actions{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
+.python-check summary{cursor:pointer}
+.python-check small+button{margin-top:6px}
+.python-check [role=alert]{color:light-dark(#b32929,#ff949d)}
 .python-check small{display:block;color:var(--muted);margin-top:6px}
-.python-check [role=status]{margin-top:10px;padding:10px;border-radius:6px;background:var(--canvas)}
+.python-check div[role=status]{margin-top:10px;padding:10px;border-radius:6px;background:var(--canvas)}
 .python-check p{margin:4px 0}
 dialog.commands{width:min(360px,94vw);max-height:80vh;padding:10px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 40px #0002;cursor:auto;white-space:normal;font-size:14px}
 .commands::backdrop{background:#10121459}
