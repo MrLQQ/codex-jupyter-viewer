@@ -87,11 +87,13 @@ Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/
 
 **v0.7.2 is unreleased.** The prompt below is for use after release. For now, [install v0.7.1 manually](#install-v071). Candidate testing requires an explicitly selected local archive and the [Agent installation guide](docs/install.md). Older releases lack the installer.
 
+The candidate passed [preview and interaction checks on Apple Silicon](docs/plans/v0.7.2.md) after manual installation. The user opened the example manually and confirmed permission when the Agent requested that Codex reopen it. The remote marketplace query timed out during automatic installation checks.
+
 > Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
 
 Start a local chat in the Codex desktop app. The Agent checks the desktop profile, marketplaces and existing installations. It reuses Node.js 22+ or asks before downloading an official binary into a private user directory. Downloads and writes may require approval. A first install needs no Git, npm or Python. Native Windows support remains experimental.
 
-Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. If the built-in preview appears, choose **Jupyter Viewer** from **Open**. Repeating an enabled installation of the same version verifies it in place. Source conflicts, failed downloads and checksum mismatches stop the process and preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
+Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. For permission prompts or the built-in preview, see [Open a notebook](#open-a-notebook). Repeating an enabled installation of the same version verifies it in place. Source conflicts, failed downloads and checksum mismatches stop the process and preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
 
 ## Install v0.7.1
 
@@ -143,7 +145,11 @@ To upgrade, follow the install steps with the new folder. To roll back, repeat t
 
 Open a local copy of [Weekly orders](examples/weekly-orders.ipynb) in Codex. With the kernel off, check for the **Jupyter Viewer** outline and search controls, the chart and the saved result **22.6%**.
 
-If you see the built-in preview, choose **Jupyter Viewer** in the upper-right download or **Open** menu, under the in-app viewers. The host controls whether the selection is remembered. Save pending edits and reopen the tab or restart the host if an older panel remains cached.
+**File permission.** Codex may ask whether to let `codex-jupyter-viewer` open `.ipynb` files. Choose **Allow once** to try the plugin or **Always allow** to request ongoing access. You can also open the file in the built-in ChatGPT viewer.
+
+**Viewer selection.** If you see the built-in preview, choose **Jupyter Viewer** in the upper-right download or **Open** menu, under the in-app viewers.
+
+If reopening the tab after an upgrade still shows the old viewer, save your work, fully quit and reopen the desktop app, then check a fresh copy of the example. Leave the cache and installation in place.
 
 - Double-click text or code to edit. Press Esc to preview and ⌘S or Ctrl+S to save. If another program changed the file, copy your edits before reloading. A conflict blocks the overwrite.
 - Toggle the folder icon to search the nearest Git project or the notebook folder. Hidden names may appear. The host opens other files.

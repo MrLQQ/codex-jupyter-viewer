@@ -4,8 +4,10 @@
 
 - Added a versioned Agent guide and a local installer for verified release ZIPs. It checks existing sources, reuses Node.js 22+ and verifies repeat installs in place. An approved upgrade attempts rollback on a confirmed service failure. Inconclusive checks leave the installation in place.
 - 新增与版本配套的 Agent 安装指南和本地安装程序。安装前核对来源与发行包，复用 Node.js 22+，同版只验证。经确认的升级如遇明确的服务故障会尝试恢复旧版。无法验证服务时保留当前安装。
-- Separate checks cover the archive, active installation and MCP file entrypoint. The Agent opens a disposable Weekly orders copy and reports actual desktop verification separately. No Python setup or cell execution is required.
-- 分开检查发行包、当前安装和 MCP 文件入口。Agent 引导打开每周订单副本，单独报告桌面实测结果。安装过程无需配置 Python 或执行单元格。
+- Separate checks cover the archive, active installation and MCP file entrypoint. The Agent asks Codex to open a copy of Weekly orders and reports desktop results separately. Codex may ask for permission to let the plugin open the file. No Python setup or cell execution is required.
+- 分开检查发行包、当前安装和 MCP 文件入口。Agent 请求 Codex 打开每周订单副本，单独报告桌面实测结果。Codex 可能要求用户确认是否允许插件打开文件。安装过程无需配置 Python 或执行单元格。
+- The [installation guide](docs/install.md) covers stale desktop sessions after an upgrade and how to verify the loaded version after restarting the app.
+- [安装指南](docs/install.md)补充了升级后桌面仍使用旧服务时的处理方法，以及重启后核对实际加载版本的步骤。
 
 ## v0.7.1 · 2026-12-19
 
