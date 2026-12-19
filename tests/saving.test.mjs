@@ -45,6 +45,7 @@ test('save options in isolated viewer tabs',async t=>{
       {isError:true,content:[]}:call(name,args,host.path));
     await page.evaluate(({html,text,etag,host})=>{
       window.writes=[];window.draftCalls=[];window.writable=host.writable!==false;
+      window.reads=[];window.tools=[];
       const panel=document.createElement('iframe');
       panel.name='viewer';panel.style='position:fixed;inset:0;width:100%;height:100%;border:none';
       const send=(method,params)=>panel.contentWindow.postMessage({jsonrpc:'2.0',method,params},'*');
@@ -60,13 +61,20 @@ test('save options in isolated viewer tabs',async t=>{
           window.loadFile();
         }
         if(method==='tools/call'){
+          window.tools.push(params.name);
           if(params.name.includes('_draft'))window.draftCalls.push(params.name);
           const result=await window.tool(params);
           if(window.hold===params.name)await new Promise(resolve=>window.releaseDraft=resolve);
           reply(result);
         }
-        if(method==='resources/read')reply({contents:[{uri:params.uri,...(window.payload??host.payload??{text}),
-          _meta:{'openai/resource':{etag:window.changedVersion?'new':etag,writable:window.writable}}}]});
+        if(method==='resources/read'){
+          window.reads.push(params);
+          const payload=window.payload??host.payload??{text};
+          const contents=(Array.isArray(payload)?payload:[payload]).map(fields=>({uri:params.uri,
+            _meta:{'openai/resource':{etag:window.changedVersion?'new':etag,writable:window.writable}},...fields}));
+          if(window.holdRead)await new Promise(resolve=>window.releaseRead=resolve);
+          reply({contents});
+        }
         if(method==='openai/resources/write'){
           window.writes.push(params);
           if(window.delay)await new Promise(resolve=>window.resume=resolve);
@@ -78,7 +86,8 @@ test('save options in isolated viewer tabs',async t=>{
       panel.srcdoc=html;document.body.append(panel);
     },{html,text,etag,host});
     const view=page.frameLocator('iframe');
-    await view.getByText(fault?/^(Saved|Read only)$/:'Saved',{exact:true}).waitFor();
+    if(host.invalid)await view.locator('section, p.message[role=status]').filter({hasNotText:/Loading/}).first().waitFor();
+    else await view.getByText(fault||host.noResource?/^(Saved|Read only)$/:'Saved',{exact:true}).waitFor();
     const options=view.getByRole('button',{name:'Save options',exact:true});
     const dialog=view.getByRole('dialog',{name:'Save options'});
     const finish=()=>dialog.getByText('Done',{exact:true}).click();
@@ -281,6 +290,56 @@ test('save options in isolated viewer tabs',async t=>{
     await tab.page.close();
   });
   const blob=text=>({blob:Buffer.from(text).toString('base64')});
+  const other=rich.replace('Original','OTHER_NOTEBOOK');
+  const wrong={uri:'host-resource://foreign',text:other};
+  const checkRejected=async({view,page})=>{
+    assert.equal(await view.locator('section,header,dialog,.cm-content').count(),0);
+    const notice=await view.getByRole('status').innerText();
+    assert.match(notice,/reopen/i);
+    assert.doesNotMatch(notice,/OTHER_NOTEBOOK|host-resource|Original/);
+    await page.keyboard.press('ControlOrMeta+s');await page.keyboard.press('Control+Enter');
+    assert.deepEqual(await page.evaluate(()=>[window.writes,window.draftCalls]),[[],[]]);
+  };
+  await t.test('reject mismatched, multiple or ambiguous resources before mounting a notebook',async()=>{
+    for(const payload of [wrong,{uri:wrong.uri,...blob(other)},[],[{text:rich},wrong],[wrong,{text:rich}],
+      [{text:rich},{text:rich}],{}, {uri:null,text:other},{text:rich,...blob(rich)},{...blob(rich),text:rich},
+      {text:rich,...blob(other)},{...blob(other),text:rich},{text:rich,blob:null},{...blob(other),text:123}]){
+      const tab=await open(original,'v1',false,'',{invalid:true,payload});
+      try {
+        await checkRejected(tab);
+        assert.deepEqual(await tab.page.evaluate(()=>window.tools),[]);
+      } finally {await tab.page.close();}
+    }
+  });
+  await t.test('standard reads stay read-only and validate the same identity and representation',async()=>{
+    for(const payload of [{text:rich},blob(rich),wrong,{text:rich,...blob(other)}]){
+      const invalid=payload===wrong||('text' in payload && 'blob' in payload);
+      const tab=await open(original,'v1',false,'',{invalid,payload,noResource:true});
+      assert.equal(await tab.page.evaluate(()=>window.reads.some(p=>p._meta?.['openai/resource'])),false);
+      if(invalid)await checkRejected(tab);
+      else {
+        await tab.view.getByText('Read only',{exact:true}).waitFor();
+        await tab.view.getByText('Original',{exact:true}).waitFor();
+        assert.equal(await tab.options.count(),0);
+      }
+      await tab.page.close();
+    }
+  });
+  await t.test('a late resource cannot replace a newer rejection, and a fresh open can recover',async()=>{
+    const tab=await open();
+    const {page,view}=tab;
+    await page.evaluate(text=>{window.payload={text};window.holdRead=true;window.loadFile();},other);
+    await page.waitForFunction(()=>window.releaseRead);
+    await page.evaluate(bad=>{window.holdRead=false;window.payload=bad;window.loadFile();},wrong);
+    await view.getByText(/reopen/i).waitFor();
+    await page.evaluate(()=>window.releaseRead());
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await checkRejected(tab);
+    await page.evaluate(()=>{window.payload=undefined;window.loadFile();});
+    await view.getByText('Original',{exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>window.reads.every(p=>p._meta?.['openai/resource']?.representation==='text')));
+    await page.close();
+  });
   await t.test('ordinary blob editing preserves the UTF-8 signature and exact numbers',async()=>{
     const raw='\uFEFF'+rich.replace('Original','原文 🧪');
     const tab=await open(raw,'v1',false,'',{payload:blob(raw)});
@@ -349,7 +408,10 @@ test('save options in isolated viewer tabs',async t=>{
     for(const [stage,payload] of [
       ['list',changed],['preview',changed],['copy',changed],['text',{text:rich+' '}],
       ['signature',blob('\uFEFF'+rich)],['invalid UTF-8',{blob:'/w=='}],['invalid base64',{blob:'!'}],
-      ['late-en',changed],['late-zh',changed],['same',blob(rich)]
+      ['late-en',changed],['late-zh',changed],['same',blob(rich)],
+      ['list-mixed',{text:rich,...changed}],['preview-mixed',{...changed,text:rich}],
+      ['late-mixed',{text:rich,...blob(rich)}],['copy-mixed',{...blob(rich),text:rich}],
+      ['copy-malformed',{text:rich,blob:'!'}],['copy-multiple',[{text:rich},wrong]]
     ])await t.test('check draft resource at '+stage,async()=>{
       const late=stage.startsWith('late-'),zh=stage==='late-zh';
       const item=await limited({payload:late?{text:rich}:blob(rich)});
@@ -357,17 +419,18 @@ test('save options in isolated viewer tabs',async t=>{
       if(zh)await view.getByLabel('切换到中文').click();
       const panel=view.locator('dialog.saving');
       const change=()=>page.evaluate(value=>window.payload=value,payload);
-      if(stage==='list')await change();
+      const action=stage.split('-')[0];
+      if(action==='list')await change();
       if(late)await page.evaluate(()=>window.hold='read_draft');
       await view.getByRole('button',{name:zh?'查看本机草稿':'View local drafts'}).click();
-      if(stage!=='list'){
+      if(action!=='list'){
         await panel.locator('select').waitFor();
-        if(stage==='preview')await change();
+        if(action==='preview')await change();
         await panel.locator('select').selectOption(id);
         if(late){
           await page.waitForFunction(()=>window.releaseDraft);
           await change();await page.evaluate(()=>window.releaseDraft());
-        } else if(stage!=='preview'){
+        } else if(action!=='preview'){
           assert.equal(await item.preview.inputValue(),expected);
           await change();await item.copy.click();
         }
@@ -382,7 +445,7 @@ test('save options in isolated viewer tabs',async t=>{
         assert.deepEqual(await view.locator('body').evaluate(()=>window.copies),[]);
       }
       assert.deepEqual(await page.evaluate(()=>window.draftCalls),
-        stage==='list'?[]:stage==='preview'?['list_drafts']:['list_drafts','read_draft']);
+        action==='list'?[]:action==='preview'?['list_drafts']:['list_drafts','read_draft']);
       await check(item);
     });
 
@@ -425,6 +488,19 @@ test('save options in isolated viewer tabs',async t=>{
       assert.deepEqual(await late.view.locator('body').evaluate(()=>window.copies),[]);
       await check(late);
     }
+  });
+  await t.test('discard does not delete the local draft before a valid reload',async()=>{
+    const tab=await open();
+    await tab.enable('Keep local drafts');await tab.edit('Preserve this draft');
+    await tab.view.getByText(/Draft stored locally/).waitFor();
+    const before=await drafts();
+    await tab.page.evaluate(value=>{window.payload=value;window.draftCalls=[];},wrong);
+    await tab.view.getByText('Discard and reload',{exact:true}).click();
+    await tab.view.getByText('Discard changes',{exact:true}).click();
+    await tab.view.getByText(/reopen/i).waitFor();
+    await checkRejected(tab);
+    assert.deepEqual(await drafts(),before);
+    await tab.page.close();
   });
   assert.deepEqual(errors,[]);
 });

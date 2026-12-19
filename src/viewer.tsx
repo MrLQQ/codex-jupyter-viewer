@@ -17,7 +17,8 @@ import math from 'remark-math';
 import katex from 'rehype-katex';
 import hljs from 'highlight.js/lib/core';
 import python from 'highlight.js/lib/languages/python';
-import { imageSource, lines, markdownImage, outputText, parseNotebook, resourceText, type Cell } from './notebook';
+import { imageSource, lines, markdownImage, outputText, parseNotebook, precisionRisk, type Cell } from './notebook';
+import { readNotebookResource } from './resource';
 import './viewer.css';
 
 hljs.registerLanguage('python',python);
@@ -147,7 +148,7 @@ class CellBoundary extends Component<{children:ReactNode;index:number}> {
 
 let hasChanges=false;
 let preference:Language|undefined;
-type ViewerProps={doc?:Document;error?:string};
+type ViewerProps={doc:Document};
 function Viewer(props:ViewerProps) {
   const [language,setLanguage]=useState(()=>preference??initialLanguage(app.getHostContext()?.locale));
   useLayoutEffect(()=>{document.documentElement.lang=language==='zh'?'zh-CN':'en';},[language]);
@@ -160,11 +161,11 @@ function Viewer(props:ViewerProps) {
     <Panel {...props} language={language} switchLanguage={switchLanguage}/>
   </Locale.Provider>;
 }
-function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Language;switchLanguage:()=>void}) {
+function Panel({doc,language,switchLanguage}:ViewerProps & {language:Language;switchLanguage:()=>void}) {
   const t=useT();
   const [visible,setVisible]=useState(()=>window.innerWidth>=690);
   const [visited,setVisited]=useState(visible);
-  const book=useNotebook(app,doc,extensions,()=>{notice('正在重新加载…');void load();});
+  const book=useNotebook(app,doc,extensions,clear=>{notice('正在重新加载…');void load(clear);});
   const kernel=useKernel(app,book);
   const find=useFind(book,kernel.busy);
   const outline=useOutline(book,visible,()=>setVisible(false));
@@ -180,8 +181,7 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
       <div className="notebook" ref={outline.container}>
         {outline.panel}
         <div className="reader"><main className={book.cells.length>=100?'long':undefined}>
-          {error?<p role="status" className="message">{t('无法打开 Notebook')} · {t(error)}</p>:
-            !book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
+          {!book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
           {book.cells.map((cell,i)=><CellBoundary key={cell.id?'id:'+cell.id:'index:'+i} index={i+1}>
             <CellView cell={cell} index={i} book={book} kernel={kernel}/>
           </CellBoundary>)}
@@ -195,29 +195,29 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
 }
 
 let uri='', generation=0, connected=false;
-function Notice({message}:{message:string}) {
+function Notice({message,failed}:{message:string;failed:boolean}) {
   const t=useT();
-  return <p role="status" className="message">{t(message)}</p>;
+  return <p role="status" className="message">{failed && t('无法打开 Notebook')+' · '}{t(message)}</p>;
 }
-function notice(message:string) {
-  root.render(<Locale.Provider value={preference??initialLanguage(connected?app.getHostContext()?.locale:undefined)}><Notice message={message}/></Locale.Provider>);
+function notice(message:string,failed=false) {
+  root.render(<Locale.Provider value={preference??initialLanguage(connected?app.getHostContext()?.locale:undefined)}><Notice message={message} failed={failed}/></Locale.Provider>);
 }
-async function load() {
+async function load(clearDraft?:()=>Promise<void>) {
   if (!connected || !uri) return;
   const ticket=++generation;
+  const current=()=>ticket===generation;
+  const resource=await readNotebookResource(app,uri,extensions.resources).catch(()=>undefined);
+  if (!current()) return;
+  if (!resource) {
+    notice('无法核对文件身份或内容。请重新打开文件重试。',true);
+    return;
+  }
   try {
-    const result=extensions.resources ? await extensions.resources.read({uri,representation:'text'}) :
-      await app.readServerResource({uri});
-    if (ticket!==generation) return;
-    const item=result.contents[0];
-    if (!item) throw new Error('宿主未返回文件内容。');
-    const raw=resourceText(item);
-    const meta=item._meta?.['openai/resource'] as {writable?:boolean;etag?:string}|undefined;
-    const etag=meta?.writable===true && typeof meta.etag==='string'?meta.etag:undefined;
-    root.render(<Viewer key={ticket} doc={{nb:parseNotebook(raw),raw,uri,etag}}/>);
+    const nb=parseNotebook(resource.raw);
+    if (clearDraft && resource.etag && !nb[precisionRisk]) await clearDraft();
+    if (current()) root.render(<Viewer key={ticket} doc={{...resource,nb,current}}/>);
   } catch (error) {
-    if (ticket===generation) root.render(<Viewer key={ticket}
-      error={error instanceof Error?error.message:'读取失败'}/>);
+    if (current()) notice(error instanceof Error?error.message:'读取失败',true);
   }
 }
 function theme(value?:string) {

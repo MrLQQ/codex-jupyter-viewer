@@ -4,7 +4,8 @@ import type { App } from '@modelcontextprotocol/ext-apps';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
 import { copyPreview } from './ask';
 import { useT } from './locale';
-import { parseNotebook, precisionRisk, precisionWarning, resourceText, serializeNotebook, type Cell } from './notebook';
+import { parseNotebook, precisionRisk, precisionWarning, serializeNotebook, type Cell } from './notebook';
+import { readNotebookResource } from './resource';
 import type { Document } from './workbench';
 
 type Entry={id:string;time:number};
@@ -53,14 +54,11 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
   // Check the host grant on both sides of a delayed draft read. A new file
   // unmounts this dialog, and closing it invalidates the pending request.
   async function verifyAccess(ticket:number) {
-    if (!doc?.nb[precisionRisk] || !doc.etag || !resources ||
+    if (!doc?.nb[precisionRisk] || !doc.current() || !doc.etag || !resources ||
         ticket!==request.current || !dialog.current?.open) throw Error();
-    const {contents}=await resources.read({uri:doc.uri,representation:'text'});
-    const item=contents[0];
-    const meta=item?._meta?.['openai/resource'] as {writable?:boolean;etag?:string}|undefined;
-    if (ticket!==request.current || !dialog.current?.open || contents.length!==1 ||
-        item.uri!==doc.uri || meta?.writable!==true || meta.etag!==doc.etag ||
-        resourceText(item)!==doc.raw) throw Error();
+    const resource=await readNotebookResource(app,doc.uri,resources);
+    if (!doc.current() || ticket!==request.current || !dialog.current?.open ||
+        resource.etag!==doc.etag || resource.raw!==doc.raw) throw Error();
   }
   function readFailed(ticket:number,message?:string) {
     if (ticket!==request.current || !dialog.current?.open) return;
@@ -122,10 +120,11 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
       try {
         const raw=serializeNotebook(doc.raw,doc.nb,cells);
         const hash=await digest(base.raw!);
-        if (generation.current!==ticket) return;
+        if (!doc.current() || generation.current!==ticket) return;
         const {id}=await call<{id:string}>('store_draft',{
           binding:binding.current,etag:base.etag,base:hash,text:raw
         });
+        if (!doc.current()) return;
         if (generation.current!==ticket) {await remove(id);return;}
         const previous=owned.current;
         owned.current=id;mark(cells);

@@ -8,9 +8,9 @@ import { changeType, formatNumber, newCell, precisionRisk, precisionWarning, ser
 import type { Result } from './use-kernel';
 import { Editor } from './editor';
 
-export type Document = {nb:Notebook; raw:string; uri:string; etag?:string};
+export type Document = {nb:Notebook; raw:string; uri:string; etag?:string; current:()=>boolean};
 
-export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:()=>void) {
+export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:(clearDraft:()=>Promise<void>)=>void) {
   const t=useT();
   const [cells,setCells]=useState(doc?.nb.cells??[]);
   const [saved,setSaved]=useState(cells);
@@ -200,7 +200,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   function accept() {
     dialog.current?.close();
     if (confirm==='clear') {clearOutputs(true);return;}
-    if (confirm==='discard') {options.stop();void options.clear();reload();return;}
+    if (confirm==='discard') {options.stop();reload(options.clear);return;}
     finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
   }
   function canOpen() {

@@ -123,7 +123,7 @@ const en:Record<string,string>={
   '运行单元格':'Run cell','运行此格':'Run this cell','附件':'Attachment','单元格 ':'Cell ',
   '展开':'Expand ','折叠':'Collapse ','运行':'Run','无法显示单元格':'Unable to display cell',
   '这个 Notebook 暂无单元格。':'This notebook has no cells yet.',
-  '正在重新加载…':'Reloading…','宿主未返回文件内容。':'The host returned no content.',
+  '正在重新加载…':'Reloading…','无法核对文件身份或内容。请重新打开文件重试。':'Could not verify the file or its contents. Reopen the file to try again.',
   '无法打开 Notebook':'Cannot open notebook','读取失败':'Read failed','正在读取 Notebook…':'Loading notebook…',
   '请选择 .ipynb 文件。':'Choose an .ipynb file.','无法连接宿主。请从 Codex 文件树打开 .ipynb。':'Host unavailable. Open an .ipynb from the Codex file tree.',
   '文件为空或 JSON 格式损坏。':'The file is empty or contains invalid JSON.',
