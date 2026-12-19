@@ -35,7 +35,7 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 ## 0.7.1 · Outline sidebar / 左侧目录
 
 - **Beta 1** · Check docking and floating by resizing the panel and file tree. Fold a section, search for a nested heading and jump to it twice. Only that heading should briefly light up. Scroll to check the active entry. / 调整面板和文件树宽度，检查固定与浮动切换。折叠章节，搜索下级标题并连续跳转两次，检查只有目标标题短暂高亮。滚动正文，核对目录当前项。
-- **Desktop acceptance pending.** / 待 Codex 桌面验收。
+- **Verified on macOS** · v0.7.1-beta.1 passed acceptance in the Codex desktop app. / v0.7.1-beta.1 已通过 macOS 上的 Codex 桌面验收。
 
 ## 0.8–0.9 · Planned / 后续计划
 

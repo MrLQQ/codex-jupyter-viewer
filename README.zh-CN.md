@@ -49,7 +49,7 @@
 
 ## 目录和单元格操作
 
-**左侧目录 · v0.7.1-beta.1 预览版**。单击查找旁的「标题目录」展开或收起，悬停可临时查看。扣除右侧文件树后，若可用宽度达到 880 像素，含标题的 Notebook 默认在左侧固定显示目录。宿主允许本地存储时会记住你的选择。空间不足时，目录浮在正文上方，跳转、点击外部或按 Esc 可收起。
+单击查找旁的「标题目录」展开或收起，悬停可临时查看。扣除右侧文件树后，若可用宽度达到 880 像素，含标题的 Notebook 默认在左侧固定显示目录。宿主允许本地存储时会记住你的选择。空间不足时，目录浮在正文上方，跳转、点击外部或按 Esc 可收起。
 
 点击箭头折叠或展开章节。可以直接点标题跳转，也可以筛选 Markdown 标题后按 Enter 跳到第一项。目标单元格会自动展开，对应标题整行短暂亮蓝。手动滚动正文时，目录会标出当前章节。目录包含未保存的修改，忽略代码围栏中的伪标题。
 
@@ -79,32 +79,32 @@
 
 选中单元格，按 Esc 退出编辑。在命令模式下用 J/K 或 ↓/↑ 移动，Enter 编辑，A/B 在上方或下方插入代码格，M/Y 转为 Markdown 或代码。Ctrl+Enter 原地运行，Shift+Enter 运行并前进。首次启动内核仍需要确认。
 
-## 安装 v0.7.0
+## 安装 v0.7.1
 
-在 [v0.7.0 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.0) 下载安装包和配套的 SHA-256 文件。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+在 [v0.7.1 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1) 下载安装包和配套的 SHA-256 文件。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.0
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 启动器会在 Homebrew、/usr/local/bin、ChatGPT 桌面应用包和 PATH 中查找 Node.js。若找不到 `codex`，可检查测试机上的内置路径 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`。如存在，用完整路径替换命令中的 `codex`。
 
-也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.0.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
+也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
 
 如果磁盘空间充足，但 macOS 的 `unzip` 解压 `tests/运行验收.ipynb` 时提示写入失败，可在下载目录执行 `ditto -x -k "viewer.zip" "viewer-files"`。把 `viewer.zip` 换成实际的压缩包名，目标目录请用新名称。解压后进入包含 `package.json` 的目录，再注册插件市场。
 
 ### Windows 实验版
 
-先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.0.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
+先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.7.0"
+$market = Join-Path $HOME "codex-notebooks-0.7.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks

@@ -1,9 +1,10 @@
 # Changelog · 更新日志
 
-## v0.7.1-beta.1 · Preview / 预览版
+## v0.7.1 · 2026-12-19
 
 - The outline now docks on the left or floats when space is limited. Fold sections, follow the current heading as you scroll, and jump to a heading with a two-second blue highlight. The sidebar respects reduced motion.
 - 目录改为左侧边栏，空间不足时浮动显示。支持折叠章节、滚动跟随和精确跳转。跳转后目标标题整行蓝色高亮约两秒，动效适配系统的「减少动态效果」设置。
+- The plugin runtime matches the desktop-tested v0.7.1-beta.1 except for the version number. / 插件运行文件与通过桌面验收的 v0.7.1-beta.1 相比仅更新版本号。
 
 ## v0.7.0 · 2026-12-19
 
