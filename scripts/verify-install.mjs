@@ -31,6 +31,8 @@ export async function verifyService(cli,config,expectedHtml) {
     const {data}=await request(2,'mcpServerStatus/list',{serverName:name,detail:'toolsAndAuthOnly'});
     const server=data.find(s=>s.pluginId===name+'@mrlqq-notebooks');
     if(!server) return {status:'unverified',reason:'Server not visible. Check authorization and desktop profile.'};
+    if(/auth|timed?\s*out|approval|sign.in|not supported|unsupported/i.test(server.toolsError))
+      return {status:'unverified',reason:'Check authorization, host support and query timeout.'};
     if(server.toolsError) return {status:'failed',reason:'MCP tool loading failed. Check runtime and permissions.'};
     const meta=server.tools?.open_notebook?._meta;
     const entries=meta?.['openai/ui']?.entrypoints;

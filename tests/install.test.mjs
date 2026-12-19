@@ -190,6 +190,42 @@ test('upgrades only with approval, restores an old install on failure and report
   assert.ok(existsSync(previous.market));
 });
 
+test('a confirmed service failure rolls back upgrades, an unavailable query leaves the new install intact',t=>{
+  const {home,run,config}=setup(t);
+  const {state}=simulate(home);
+  const old=bundle(home,'0.7.1');
+  const previous=run(2,old);
+  const approved=['--upgrade-from',old.archive];
+  const server=join(home,'app-server');
+  writeFileSync(server,`
+require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+  const {id}=JSON.parse(line);
+  if(id===undefined) return;
+  const result=id===1?{}:{data:[{pluginId:'${id}',toolsError:'invalid tool definition'}]};
+  console.log(JSON.stringify({id,result}));
+});
+`);
+  const failed=run(1,undefined,approved);
+  assert.equal(failed.service.status,'failed');
+  assert.equal(failed.example,undefined);
+  assert.equal(failed.next,undefined);
+  assert.match(failed.transaction.recovery,/restored/);
+  assert.equal(state().root,previous.market);
+  assert.equal(existsSync(join(config,'plugins/cache',market,name,version)),false);
+  const existing=run(2,old);
+  assert.equal(existing.service.status,'failed');
+  assert.equal(existing.example,undefined);
+  assert.doesNotMatch(existing.next,/open the sample/i);
+  writeFileSync(server,read(server).replace('invalid tool definition','Authorization required'));
+  const pending=run(2,undefined,approved);
+  assert.equal(pending.service.status,'unverified');
+  assert.match(pending.service.reason,/authorization/);
+  assert.equal(pending.installed,'passed');
+  assert.equal(pending.transaction.recovery,undefined);
+  assert.equal(state().root,pending.market);
+  assert.equal(run(2).action,'verify');
+});
+
 test('real Codex discovers the installed viewer in a clean profile and on repeat',
   {skip:!existsSync(cli) && 'Desktop Codex CLI unavailable'},t=>{
     const {run,home,env}=setup(t,cli);

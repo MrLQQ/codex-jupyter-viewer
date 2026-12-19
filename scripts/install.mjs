@@ -120,7 +120,7 @@ function classify(state,release) {
   return 'upgrade';
 }
 
-function change(action,old,release) {
+async function change(action,old,release,html) {
   const log={before:old,created:[],changes:[]};
   report.transaction=log;
   const run=(...command)=>{
@@ -164,6 +164,10 @@ function change(action,old,release) {
     const current=query();
     requireState(current?.path===target && current.version===release.version && current.enabled && current.installed,'Installation not confirmed');
     checkLocal(current,archive);
+    if(action==='upgrade') {
+      report.service=await verifyService(cli,config,html);
+      requireState(report.service.status!=='failed','Upgrade failed service verification. See transaction.recovery.');
+    }
     return current;
   } catch(error) {
     try {
@@ -217,13 +221,19 @@ try {
     requireState(JSON.stringify(query(process.cwd()))===JSON.stringify(before),'Workspace and user plugin views differ');
   const action=classify(before,release);
   report.action=action;
-  const state=action==='verify'?before:change(action,before,release);
+  const html=readFileSync(join(root,'plugin/dist/viewer.html'),'utf8');
+  const state=action==='verify'?before:await change(action,before,release,html);
   report.installed='passed';
   report.market=state.path;
-  report.example=exampleCopy(root,base,release.version);
-  report.service=await verifyService(cli,config,readFileSync(join(root,'plugin/dist/viewer.html'),'utf8'));
+  if(action!=='upgrade') report.service=await verifyService(cli,config,html);
   if(report.service.status!=='passed') process.exitCode=2;
-  report.next='Open the sample in the desktop panel. Select Jupyter Viewer in Open if needed. Keep the kernel off.';
+  if(report.service.status==='failed') report.next=report.service.reason;
+  else {
+    report.example=exampleCopy(root,base,release.version);
+    report.next=report.service.status==='passed'
+      ? 'Open the sample in the desktop panel. Select Jupyter Viewer in Open if needed. Keep the kernel off.'
+      : 'Check desktop authorization and host support. Verify the sample manually with the kernel off.';
+  }
 } catch(error) {
   report.error=error.message;
   process.exitCode=1;
