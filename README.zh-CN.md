@@ -2,11 +2,15 @@
 
 [English](README.md) · **简体中文** · [下载示例](examples/weekly-orders.ipynb) · [开发路线](ROADMAP.md) · [更新日志](CHANGELOG.md)
 
-在 Codex 桌面端的文件面板中打开 `.ipynb`，一边对话，一边看图、读公式、编辑单元格，或在本机运行可信的 Python 代码。它是独立社区插件，安装后 Codex 应用本身保持原样。
+在 Codex 桌面端的对话旁边直接打开、编辑和保存 Jupyter Notebook（`.ipynb`）。读长篇教程时，可以沿着左侧目录跳转，查看已保存的图表和公式，也可以在本机运行可信的 Python 代码。这款独立社区插件不会修改 Codex 应用本体。
+
+**[安装 v0.7.1](#安装-v071)** · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
+
+只想阅读和编辑，无需安装 Python。保存需要 Codex 提供写入权限。[一句话安装计划在 v0.7.2 推出](ROADMAP.md)。
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
-**不装 Python 也能试。** 在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)。内核未启动时，应该能看到柱状图、计算公式和已保存的周六占比 22.6%。点击图表可以放大。演示图都由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
+图中是[每周订单](examples/weekly-orders.ipynb)示例。点击图表可以放大。演示图由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
 
 <details>
 <summary>观看 15 秒操作演示 · 搜索标题、编辑、运行和保存（旧版目录布局）</summary>
@@ -28,7 +32,7 @@
 
 | 平台 | 自动化检查 | 桌面验证 |
 | --- | --- | --- |
-| macOS | 内核、草稿、本地安装包、浏览器交互 | 在 Apple 芯片 Mac 上实测了 0.7 预览版的查找、替换与 Python 自动提示。Intel Mac 仍待实测。 |
+| macOS | 内核、草稿、本地安装包、浏览器交互 | 已在 Apple 芯片 Mac 上实测 0.7 系列预览版的查找、替换、Python 自动提示和左侧目录。Intel Mac 未验证。 |
 | Windows | 内核、草稿、指定 Node 路径的本地安装包 | 实验性支持，按下方 PowerShell 步骤安装。 |
 | Linux（Ubuntu） | 内核、草稿、本地安装包 | 桌面集成尚未验证。 |
 
@@ -81,7 +85,8 @@
 
 ## 安装 v0.7.1
 
-在 [v0.7.1 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1) 下载安装包和配套的 SHA-256 文件。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Mac 已安装 Git**，可直接执行下方三条命令，无需下载 ZIP。
+- **Windows 或未安装 Git 的 Mac**，请从 [v0.7.1 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1) 下载安装包和配套的 SHA-256 文件。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
@@ -95,13 +100,13 @@ codex plugin list --marketplace mrlqq-notebooks --json
 
 启动器会在 Homebrew、/usr/local/bin、ChatGPT 桌面应用包和 PATH 中查找 Node.js。若找不到 `codex`，可检查测试机上的内置路径 `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`。如存在，用完整路径替换命令中的 `codex`。
 
-也可将[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip) 解压到长期保留的目录，保留隐藏文件。进入解压后的仓库根目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`。
+使用本地安装包时，将校验过的 ZIP 解压到长期保留的目录，保留隐藏文件。进入含有 `package.json` 的目录，将上方第一条命令换成 `codex plugin marketplace add "$PWD"`，再执行后两条命令。
 
 如果磁盘空间充足，但 macOS 的 `unzip` 解压 `tests/运行验收.ipynb` 时提示写入失败，可在下载目录执行 `ditto -x -k "viewer.zip" "viewer-files"`。把 `viewer.zip` 换成实际的压缩包名，目标目录请用新名称。解压后进入包含 `package.json` 的目录，再注册插件市场。
 
 ### Windows 实验版
 
-先准备 Node.js 22+ 和支持插件命令的 Codex CLI。下载并解压[源码 ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip)，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
+先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
 $market = Join-Path $HOME "codex-notebooks-0.7.1"
@@ -125,6 +130,8 @@ codex plugin marketplace remove mrlqq-notebooks
 升级时用新版目录重新执行安装步骤。回退时再次移除并注册保留的旧目录。Windows 若未移动 Node，可直接复用之前生成的本地市场。核对安装版本后重新打开 Notebook。只想卸载时，执行移除命令即可。原始文件和本机草稿仍会保留。
 
 ### 初次打开
+
+在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)的本地副本。保持内核关闭，检查是否能看到 **Jupyter Viewer** 的标题目录和查找按钮，以及图表和已保存的结果 **22.6%**。
 
 若仍显示内置预览，在文件面板右上角的下载箭头或「打开」菜单中，找到应用内查看器并选择 **Jupyter Viewer**。是否记住该选择由宿主控制。若仍看到缓存的旧页面，先保存修改，再重开标签页或重启桌面端。
 

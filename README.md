@@ -2,11 +2,15 @@
 
 **English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-Open an `.ipynb` in the Codex desktop file panel. Read embedded images and equations, edit cells beside your conversation, and run trusted Python locally. This community plugin leaves the desktop application unchanged.
+Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the Codex desktop app. Follow the outline through a long notebook, inspect saved charts and equations, or run trusted Python cells locally. This independent community plugin leaves the desktop app unchanged.
+
+**[Install v0.7.1](#install-v071)** · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+
+Start with the viewer. You can read and edit notebooks without Python. Saving requires write access from Codex. [One-prompt installation is planned for v0.7.2](ROADMAP.md).
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
-**Try it without Python.** Open [Weekly orders](examples/weekly-orders.ipynb). The chart, formula and saved result (22.6%) should appear with the kernel off. Click the chart to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
+The screenshot shows [Weekly orders](examples/weekly-orders.ipynb). Click the chart in the viewer to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
 
 <details>
 <summary>Watch the 15-second walkthrough · Find a heading, edit, run and save (earlier outline layout)</summary>
@@ -28,7 +32,7 @@ No browser extension, separate Jupyter server or npm install is required for nor
 
 | Platform | Automated checks | Desktop verification |
 | --- | --- | --- |
-| macOS | Kernel, drafts, local package and browser tests | Find, replace and automatic Python suggestions were verified on an Apple Silicon Mac with the 0.7 previews. Intel Mac desktop testing is pending. |
+| macOS | Kernel, drafts, local package and browser tests | Tested on Apple Silicon with the 0.7 previews, including find, replace, Python suggestions and the outline sidebar. Intel Macs are unverified. |
 | Windows | Kernel, drafts and local package with a pinned Node executable | Experimental. Use the PowerShell steps below. |
 | Linux (Ubuntu) | Kernel, drafts and local package | Desktop integration unverified. |
 
@@ -81,7 +85,8 @@ Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/
 
 ## Install v0.7.1
 
-Download the ZIP and its matching SHA-256 file from [the v0.7.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On macOS with Git**, skip the download and use the three commands below.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.7.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
@@ -95,13 +100,13 @@ codex plugin list --marketplace mrlqq-notebooks --json
 
 The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+For a local install, extract the verified release ZIP into a permanent folder, including hidden files. From the folder containing `package.json`, replace the first command above with `codex plugin marketplace add "$PWD"`. Run the other two commands as shown.
 
 If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite free space, try `ditto -x -k "viewer.zip" "viewer-files"` in the download folder. Replace `viewer.zip` with the actual ZIP name and use a fresh destination. Open the extracted folder containing `package.json` before registering the marketplace.
 
 ### Windows · experimental
 
-Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.1.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
+Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
 $market = Join-Path $HOME "codex-notebooks-0.7.1"
@@ -125,6 +130,8 @@ codex plugin marketplace remove mrlqq-notebooks
 To upgrade, follow the install steps with the new folder. To roll back, repeat the removal and register the previous folder. On Windows reuse the existing prepared marketplace if Node has not moved. Check the installed version and reopen the notebook. To uninstall, stop after removal. Your notebooks and local drafts remain on disk.
 
 ### Open a notebook
+
+Open a local copy of [Weekly orders](examples/weekly-orders.ipynb) in Codex. With the kernel off, check for the **Jupyter Viewer** outline and search controls, the chart and the saved result **22.6%**.
 
 If you see the built-in preview, choose **Jupyter Viewer** in the upper-right download or **Open** menu, under the in-app viewers. The host controls whether the selection is remembered. Save pending edits and reopen the tab or restart the host if an older panel remains cached.
 
