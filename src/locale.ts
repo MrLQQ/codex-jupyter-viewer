@@ -125,6 +125,7 @@ const en:Record<string,string>={
   '请选择 .ipynb 文件。':'Choose an .ipynb file.','无法连接宿主。请从 Codex 文件树打开 .ipynb。':'Host unavailable. Open an .ipynb from the Codex file tree.',
   '文件为空或 JSON 格式损坏。':'The file is empty or contains invalid JSON.',
   '需要 nbformat 4 格式的 Notebook。':'This viewer requires nbformat 4.',
+  '当前宿主无法保留数字精度。请保留原文件和草稿，更新宿主后重新打开。':'This host cannot preserve number precision. Keep the original file and drafts. Update the host, then reopen the notebook.',
   '第 # 个单元格格式无效。':'Cell # is malformed.',
   '此单元格包含附件，转为代码会丢失附件。':'Converting this cell to code would remove its attachments.',
   '此代码格有运行记录，转换类型会丢失记录。':'Changing the cell type would remove its execution history.',

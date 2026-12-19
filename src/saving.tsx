@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import type { App } from '@modelcontextprotocol/ext-apps';
 import { useT } from './locale';
-import { parseNotebook, serializeNotebook, type Cell } from './notebook';
+import { parseNotebook, precisionRisk, precisionWarning, serializeNotebook, type Cell } from './notebook';
 import type { Document } from './workbench';
 
 type Entry={id:string;time:number};
@@ -126,6 +126,7 @@ export function useSaving({app,doc,cells,dirty,saving,conflict,save,restore}:Pro
     if (!preview?.matches || dirty || saving || conflict) return;
     try {
       const recovered=parseNotebook(preview.text);
+      if (recovered[precisionRisk]) {report(precisionWarning);return;}
       setAuto(false);owned.current=selected;mark(recovered.cells);
       restore(recovered.cells);
       dialog.current?.close();

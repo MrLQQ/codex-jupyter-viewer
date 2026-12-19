@@ -932,7 +932,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   await t.test('run only explicitly confirmed, unsaved source through real Python',
     {skip:process.env.VIEWER_KERNEL_TESTS!=='1'},async()=>{
     const cells=['a=1','a * 7'].map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
-    const initial=JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}});
+    const initial=JSON.stringify({nbformat:4,nbformat_minor:4,cells,metadata:{}})
+      .replace('"metadata":{}','"metadata":{"precise":1.0000000000000001}');
     await writeFile(kernelPath,initial);
     await editable(initial,'test-kernel.ipynb');
     const run=view.getByRole('button',{name:'运行单元格',exact:true});
@@ -973,6 +974,12 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.getByText('内核未启动',{exact:true}).waitFor();
     assert.ok(!await save.isDisabled());
     await save.click();await saved();
+    const written=await readFile(copy,'utf8');
+    assert.ok(written.includes('"precise":1.0000000000000001'));
+    const [first,second]=JSON.parse(written).cells;
+    assert.equal(first.source,'a=6');
+    assert.equal(first.execution_count,1);
+    assert.equal(second.source,'a*9');
   });
   const runAll=view.getByRole('button',{name:'全部运行',exact:true});
   const idle=()=>view.getByText('Python 空闲',{exact:true}).waitFor({timeout:20000});

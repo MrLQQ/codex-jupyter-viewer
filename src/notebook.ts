@@ -21,22 +21,56 @@ export function outputText(o:NonNullable<Cell['outputs']>[number]) {
   return text.replace(/\x1b\[[0-9;]*m/g,'');
 }
 
-export type Notebook = {cells:Cell[]; nbformat_minor?:number};
+export const precisionRisk=Symbol('precisionRisk');
+export const precisionWarning='当前宿主无法保留数字精度。请保留原文件和草稿，更新宿主后重新打开。';
+export type Notebook = {cells:Cell[]; nbformat_minor?:number; [precisionRisk]?:true};
+
+const {rawJSON,isRawJSON}=JSON as JSON & {
+  rawJSON?:(source:string)=>unknown; isRawJSON?:(value:unknown)=>boolean;
+};
+
+// Use the numeric value for format checks only. Keep the token in the saved document.
+export function formatNumber(value:number|undefined) {
+  return isRawJSON?.(value)?Number(JSON.stringify(value)):value;
+}
+
+// Older engines do not expose reviver source. Scan only validated JSON, skipping
+// escaped characters and quoted strings (including numeric-looking cell source).
+function needsRawNumbers(text:string) {
+  let quoted=false;
+  for (const [token] of text.matchAll(/\\.|"|-?\d[\d.eE+-]*/g)) {
+    if (token==='"') quoted=!quoted;
+    else if (!quoted && String(Number(token))!==token) return true;
+  }
+  return false;
+}
 
 export function parseNotebook(text: string): Notebook {
   let nb;
+  let unsafe=false;
   try {
-    // Keep numeric metadata that would otherwise round during a JSON round trip.
-    const {rawJSON}=JSON as JSON & {rawJSON?:(source:string)=>unknown};
+    // A shim may ignore the reviver or synthesize source from a rounded number.
+    const probe='1.0000000000000001';
+    let missingSource=JSON.parse(probe,(_k,_v,ctx?:{source?:string})=>ctx?.source)!==probe;
     nb = JSON.parse(text.replace(/^\uFEFF/, ''),(_key,value,context?:{source?:string})=>{
-      if (rawJSON && context?.source && typeof value==='number' && !Number.isSafeInteger(value)
-          && String(value)!==context.source) return rawJSON(context.source);
+      if (typeof value!=='number') return value;
+      const source=context?.source;
+      if (missingSource || !source) {missingSource=true;return value;}
+      // Even a safe integer can be the rounded result of a fractional token.
+      if (String(value)===source) return value;
+      try {
+        const raw=rawJSON?.(source);
+        if (isRawJSON?.(raw) && JSON.stringify(raw)===source) return raw;
+      } catch { /* Keep the document readable if the host rejects a token. */ }
+      unsafe=true;
       return value;
     });
+    if (missingSource && needsRawNumbers(text)) unsafe=true;
   } catch {
     throw new Error('文件为空或 JSON 格式损坏。');
   }
-  if (nb?.nbformat !== 4 || !Array.isArray(nb.cells)) throw new Error('需要 nbformat 4 格式的 Notebook。');
+  if (formatNumber(nb?.nbformat) !== 4 || !Array.isArray(nb.cells)) throw new Error('需要 nbformat 4 格式的 Notebook。');
+  if (unsafe) nb[precisionRisk]=true;
   for (const [index, c] of nb.cells.entries()) {
     if (!['raw','markdown','code'].includes(c?.cell_type) ||
         !(typeof c.source === 'string' || Array.isArray(c.source) && c.source.every((s: unknown) => typeof s === 'string')) ||
@@ -103,6 +137,7 @@ export function withSource(cell:Cell,text:string):Cell {
 }
 
 export function serializeNotebook(original:string,nb:Notebook,cells:Cell[]) {
+  if (nb[precisionRisk]) throw Error(precisionWarning);
   const indent=original.match(/\n([ \t]+)"/)?.[1]??'';
   const json=JSON.stringify({...nb,cells},null,indent);
   const body=original.includes('\r\n')?json.replace(/\n/g,'\r\n'):json;

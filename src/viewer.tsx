@@ -87,7 +87,7 @@ const Preview=memo(function Preview({cell,run,busy,outputs,askError}:{cell:Cell;
   const code=cell.cell_type==='code';
   return code ? <>
         <div className="input">
-          <span className="count"><button disabled={!run} aria-label={t('运行单元格')} title={t('运行此格')} onClick={run}><Play/></button>[{busy?'*':cell.execution_count ?? ' '}]</span>
+          <span className="count"><button disabled={!run} aria-label={t('运行单元格')} title={t('运行此格')} onClick={run}><Play/></button>[{busy?'*':cell.execution_count==null?' ':JSON.stringify(cell.execution_count)}]</span>
           <Code text={text}/><CopyCode text={text}/>
         </div>
         {outputs?.map((output,i)=><div className="output" key={i}>
