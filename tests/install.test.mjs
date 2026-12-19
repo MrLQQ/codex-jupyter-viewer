@@ -13,12 +13,13 @@ const cli=process.env.CODEX_CLI || process.env.CODEX_APP_RUNTIME_CLI_PATH ||
   '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
 
 // Only fixture creation needs Python. Neither the installer nor its child processes have it on PATH.
+// Keep every entry but avoid Node 22's native directory copy for Unicode Windows paths here and in the mock CLI.
 function bundle(home,target=version) {
   const root=join(home,name+'-'+target+'-0123456789ab');
   for(const file of ['package.json','package-lock.json','LICENSE','NOTICE.md','plugin',
     'scripts/install.mjs','scripts/verify-install.mjs','scripts/check-release.mjs','scripts/prepare-local.mjs',
     '.agents/plugins/marketplace.json','docs/install.md','examples/weekly-orders.ipynb'])
-    cpSync(file,join(root,file),{recursive:true});
+    cpSync(file,join(root,file),{recursive:true,filter:()=>true});
   if(target!==version) {
     for(const file of ['package.json','package-lock.json','plugin/.codex-plugin/plugin.json',
       'plugin/dist/server.mjs','plugin/dist/viewer.html']) {
@@ -88,7 +89,7 @@ if(op==='marketplace' && arg==='list') {
   reply({});
 } else if(op==='add' && arg===pluginId) {
   if(state.fail===version || state.fail==='all') process.exit(1);
-  fs.cpSync(join(root,'plugin'),installedPath,{recursive:true});
+  fs.cpSync(join(root,'plugin'),installedPath,{recursive:true,filter:()=>true});
   reply({pluginId,version,installedPath});
 } else if(op==='remove' && arg===pluginId) {
   fs.rmSync(installedPath,{recursive:true});
