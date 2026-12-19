@@ -47,6 +47,8 @@ with zipfile.ZipFile(io.BytesIO(data)) as archive:
         raise SystemExit("Rebuild and commit the Python helper")
     for path in [".agents/plugins/marketplace.json", "plugin/.mcp.json", "plugin/bin/launch.sh",
                  "plugin/dist/THIRD_PARTY_NOTICES.txt", "scripts/prepare-local.mjs",
+                 "docs/install.md", "scripts/install.mjs", "scripts/check-release.mjs",
+                 "scripts/verify-install.mjs", "tests/install.test.mjs",
                  "tests/运行验收.ipynb", "examples/weekly-orders.ipynb", "CHANGELOG.md"]:
         if not read(path):
             raise SystemExit("Empty file in release: " + path)

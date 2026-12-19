@@ -6,7 +6,7 @@
 
 **[安装 v0.7.1](#安装-v071)** · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
 
-只想阅读和编辑，无需安装 Python。保存需要 Codex 提供写入权限。[一句话安装计划在 v0.7.2 推出](ROADMAP.md)。
+只想阅读和编辑，无需安装 Python。保存需要 Codex 提供写入权限。[v0.7.2 一句话安装正在验收](#一句话安装候选版)。
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
@@ -82,6 +82,16 @@
 ## 快捷键
 
 选中单元格，按 Esc 退出编辑。在命令模式下用 J/K 或 ↓/↑ 移动，Enter 编辑，A/B 在上方或下方插入代码格，M/Y 转为 Markdown 或代码。Ctrl+Enter 原地运行，Shift+Enter 运行并前进。首次启动内核仍需要确认。
+
+## 一句话安装（候选版）
+
+**v0.7.2 尚未正式发布。** 下方是发布后的入口文案。当前请使用 [v0.7.1 手动安装](#安装-v071)。候选包验收需按 [Agent 安装指南](docs/install.md) 指定本地包，不能用旧版发行包代替。
+
+> 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
+
+在 Codex 桌面端新建本地对话。Agent 会先核实配置、全部市场和已有插件，优先复用 Node.js 22+。缺少运行时时，征得同意后才会下载官方二进制包到用户专用目录。下载和写入可能需要授权。首次安装无需 Git、npm 或 Python，原生 Windows 路径仍为实验性。
+
+安装后分别报告发行包、当前安装、MCP 服务和桌面显示。保持内核关闭，检查每周订单副本的图表和已保存的 **Saturday: 22.6%**。如出现内置预览，从「打开」菜单选择 **Jupyter Viewer**。同版重复执行仅验证。来源冲突、下载失败或摘要不符时会停止，保留原安装。升级前需确认并保留旧目录，恢复未完成时按报告核对残留项。
 
 ## 安装 v0.7.1
 
@@ -175,7 +185,7 @@ py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
 
 - 支持 nbformat 4、Python 和静态输出。暂不支持交互式标准输入、JavaScript 组件或自动加载远程图片。HTML 表格仅提取文本重建。
 - 单格最长运行 120 秒，最多保留 256 条消息和约 2 MiB 序列化输出。内核空闲约 15 分钟后回收。关闭面板时的清理依赖宿主发送退出通知。
-- 开发需准备 Node.js 22+、npm 和 Chrome。可用 `CHROME_PATH` 或 `CODEX_CLI` 覆盖 macOS 默认路径。若当前插件市场指向源码目录，请在独立副本中构建。
+- 开发需准备 Node.js 22+、npm 和 Chrome。安装测试使用 Python 3 制作临时 ZIP，再清空 PATH 运行安装器。可用 `CHROME_PATH` 或 `CODEX_CLI` 覆盖 macOS 默认路径。若当前插件市场指向源码目录，请在独立副本中构建。
 
 ```sh
 npm ci --ignore-scripts

@@ -6,7 +6,7 @@ Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the
 
 **[Install v0.7.1](#install-v071)** · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
-Start with the viewer. You can read and edit notebooks without Python. Saving requires write access from Codex. [One-prompt installation is planned for v0.7.2](ROADMAP.md).
+Start with the viewer. You can read and edit notebooks without Python. Saving requires write access from Codex. [One-prompt installation is in testing for v0.7.2](#one-prompt-installation-candidate).
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
@@ -82,6 +82,16 @@ In a Python cell, type `pr` to see suggestions automatically. Type `i` to narrow
 ## Keyboard shortcuts
 
 Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
+
+## One-prompt installation (candidate)
+
+**v0.7.2 is unreleased.** The prompt below is for use after release. For now, [install v0.7.1 manually](#install-v071). Candidate testing requires an explicitly selected local archive and the [Agent installation guide](docs/install.md). Older releases lack the installer.
+
+> Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
+
+Start a local chat in the Codex desktop app. The Agent checks the desktop profile, marketplaces and existing installations. It reuses Node.js 22+ or asks before downloading an official binary into a private user directory. Downloads and writes may require approval. A first install needs no Git, npm or Python. Native Windows support remains experimental.
+
+Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. If the built-in preview appears, choose **Jupyter Viewer** from **Open**. Repeating an enabled installation of the same version verifies it in place. Source conflicts, failed downloads and checksum mismatches stop the process and preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
 
 ## Install v0.7.1
 
@@ -175,7 +185,7 @@ Use ▶ for one cell or Shift+Enter to advance. Subsequent single cells reuse th
 
 - nbformat 4, Python execution, static outputs. No interactive stdin, JavaScript widgets or remote image fetching. HTML tables are rebuilt from text.
 - One cell can run for 120 seconds and produce up to 256 messages and roughly 2 MiB of serialized output. Idle kernels expire after about 15 minutes. Panel cleanup depends on host teardown notifications.
-- For development use Node.js 22+, npm and Chrome. Set `CHROME_PATH` or `CODEX_CLI` to override macOS defaults. Build in a separate checkout if your active marketplace uses this folder.
+- For development use Node.js 22+, npm and Chrome. The installer tests use Python 3 to create ZIP fixtures before running with an empty PATH. Set `CHROME_PATH` or `CODEX_CLI` to override macOS defaults. Build in a separate checkout if your active marketplace uses this folder.
 
 ```sh
 npm ci --ignore-scripts

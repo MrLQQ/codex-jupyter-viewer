@@ -1,8 +1,8 @@
 # Roadmap · 开发路线
 
-**[v0.7.1](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)** is the current release. **[v0.7.2 is ready for development](docs/plans/v0.7.2.md)**. Later milestones are proposals. See the [changelog](CHANGELOG.md) for shipped features.
+**[v0.7.1](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)** is the current release. **[v0.7.2 is in candidate testing](docs/plans/v0.7.2.md)**. Later milestones are proposals. See the [changelog](CHANGELOG.md) for shipped features.
 
-当前正式版为 **v0.7.1**。**[v0.7.2 开发任务书](docs/plans/v0.7.2.md)** 已确认，可以开工。后续版本为规划，已发布功能见[更新日志](CHANGELOG.md)。
+当前正式版为 **v0.7.1**。**[v0.7.2 候选版](docs/plans/v0.7.2.md)** 正在验收。后续版本为规划，已发布功能见[更新日志](CHANGELOG.md)。
 
 ## Next milestones / 后续计划
 

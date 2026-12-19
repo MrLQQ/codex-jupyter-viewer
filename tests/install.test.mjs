@@ -1,0 +1,249 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+
+const read=path=>readFileSync(path,'utf8');
+const version=JSON.parse(read('package.json')).version;
+const name='codex-jupyter-viewer',market='mrlqq-notebooks',id=name+'@'+market;
+const cli=process.env.CODEX_CLI || process.env.CODEX_APP_RUNTIME_CLI_PATH ||
+  '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+
+// Only fixture creation needs Python. Neither the installer nor its child processes have it on PATH.
+function bundle(home,target=version) {
+  const root=join(home,name+'-'+target+'-0123456789ab');
+  for(const file of ['package.json','package-lock.json','LICENSE','NOTICE.md','plugin',
+    'scripts/install.mjs','scripts/verify-install.mjs','scripts/check-release.mjs','scripts/prepare-local.mjs',
+    '.agents/plugins/marketplace.json','docs/install.md','examples/weekly-orders.ipynb'])
+    cpSync(file,join(root,file),{recursive:true});
+  if(target!==version) {
+    for(const file of ['package.json','package-lock.json','plugin/.codex-plugin/plugin.json',
+      'plugin/dist/server.mjs','plugin/dist/viewer.html']) {
+      const path=join(root,file);
+      writeFileSync(path,read(path).replaceAll(version,target));
+    }
+  }
+  const archive=root+'.zip';
+  execFileSync(process.platform==='win32'?'python':'python3',['-m','zipfile','-c',archive,basename(root)],{cwd:home});
+  const digest=createHash('sha256').update(readFileSync(archive)).digest('hex');
+  writeFileSync(archive+'.sha256',digest+'  '+basename(archive)+'\n');
+  return {archive,root,tag:'v'+target};
+}
+
+function setup(t,executable=process.execPath) {
+  const home=realpathSync(mkdtempSync(join(tmpdir(),'安装 test-')));
+  t.after(()=>rmSync(home,{recursive:true,force:true}));
+  const config=join(home,'codex'),base=join(home,'.codex-jupyter-viewer');
+  mkdirSync(config);
+  mkdirSync(join(base,'drafts'),{recursive:true});
+  const keep=[join(base,'drafts/keep.json'),join(home,'personal.ipynb')];
+  writeFileSync(join(config,'config.toml'),'# keep\n');
+  for(const file of keep) writeFileSync(file,'# keep\n');
+  const current=bundle(home);
+  const env={...process.env,HOME:home,USERPROFILE:home,CODEX_HOME:config,PATH:''};
+  function run(status,release=current,extra=[]) {
+    const result=spawnSync(process.execPath,[join(release.root,'scripts/install.mjs'),'--archive',release.archive,
+      '--tag',release.tag,'--cli',executable,'--codex-home',config,...extra],
+      {cwd:home,env,encoding:'utf8',timeout:60000});
+    assert.equal(result.status,status,result.stdout+result.stderr+(result.error || ''));
+    for(const file of keep) assert.equal(read(file),'# keep\n');
+    return JSON.parse(result.stdout);
+  }
+  return {home,config,current,run,env};
+}
+
+// As the CLI, node runs the temporary "plugin" and "app-server" files in the test home.
+// Model only local registration and cache writes. Service discovery is tested with the real CLI below.
+function simulate(home) {
+  const file=join(home,'codex','state.json');
+  const save=state=>writeFileSync(file,JSON.stringify(state));
+  save({other:'keep'});
+  writeFileSync(join(home,'app-server'),'process.exit(1)');
+  writeFileSync(join(home,'plugin'),`
+const fs=require('node:fs'),{join}=require('node:path');
+const [op,arg,path]=process.argv.slice(2),config=process.env.CODEX_HOME;
+if(config!==join(process.cwd(),'codex')) process.exit(1);
+const file=join(config,'state.json'),state=JSON.parse(fs.readFileSync(file));
+const name='codex-jupyter-viewer',market='mrlqq-notebooks',pluginId=name+'@'+market;
+const root=state.root,marketplaceSource={sourceType:'local',source:root};
+const version=root && JSON.parse(fs.readFileSync(join(root,'plugin/.codex-plugin/plugin.json'))).version;
+const installedPath=version && join(config,'plugins/cache',market,name,version);
+const installed=!!installedPath && fs.existsSync(installedPath);
+const entry={name,marketplaceName:market,pluginId,version,installed,enabled:installed && !state.disabled,
+  source:{source:'local',path:root && join(root,'plugin')},marketplaceSource};
+function reply(value) { console.log(JSON.stringify(value)); }
+if(op==='marketplace' && arg==='list') {
+  reply({marketplaces:[{name:'other'},...root?[{name:market,root,marketplaceSource}]:[]]});
+} else if(op==='list') {
+  if(state.partial) console.error('remote catalog failed');
+  reply({installed:installed?[entry]:[],available:state.conflict?[state.conflict]:root&&!installed?[entry]:[]});
+} else if(op==='marketplace' && arg==='add') {
+  state.root=path;
+  reply({installedRoot:path,marketplaceName:market,alreadyAdded:false});
+} else if(op==='marketplace' && arg==='remove' && path===market) {
+  delete state.root;
+  reply({});
+} else if(op==='add' && arg===pluginId) {
+  if(state.fail===version || state.fail==='all') process.exit(1);
+  fs.cpSync(join(root,'plugin'),installedPath,{recursive:true});
+  reply({pluginId,version,installedPath});
+} else if(op==='remove' && arg===pluginId) {
+  fs.rmSync(installedPath,{recursive:true});
+  reply({});
+} else process.exit(1);
+if(op!=='list' && arg!=='list') fs.writeFileSync(file,JSON.stringify(state));
+`);
+  return {save,state:()=>JSON.parse(read(file))};
+}
+
+test('rejects wrong profile, release metadata, truncated ZIP and changed runtime before registration',t=>{
+  const {home,config,current,run,env}=setup(t);
+  const {state}=simulate(home);
+  const {archive,root}=current;
+  env.CODEX_HOME=home;
+  assert.match(run(1).error,/CODEX_HOME/);
+  env.CODEX_HOME=config;
+  assert.equal(run(1,{...current,tag:current.tag+'-beta.1'}).release,'failed');
+  const runtime=join(root,'plugin/dist/server.mjs');
+  writeFileSync(runtime,'changed');
+  assert.match(run(1).error,/mismatch/);
+  writeFileSync(archive,readFileSync(archive).subarray(0,512));
+  assert.match(run(1).error,/SHA-256/);
+  assert.deepEqual(state(),{other:'keep'});
+  assert.equal(read(join(config,'config.toml')),'# keep\n');
+});
+
+test('a partial catalog or same-name plugin or market blocks all writes',t=>{
+  const {home,run}=setup(t);
+  const {save,state}=simulate(home);
+  save({partial:true,conflict:{name,pluginId:name+'@other',marketplaceName:'other'}});
+  assert.match(run(1).error,/Conflicting.*@other/);
+  for(const conflict of [{name,pluginId:name+'@other',marketplaceName:'other'},
+    {name:'different',pluginId:'different@'+market,marketplaceName:market},null]) {
+    const before=conflict?{conflict}:{partial:true};
+    save(before);
+    assert.match(run(1).error,/Conflicting|failed or warned/);
+    assert.deepEqual(state(),before);
+  }
+});
+
+test('installs without Git or Python, repeats, preserves edits, respects disabled state and resumes',t=>{
+  const {home,run,config}=setup(t);
+  const {state,save}=simulate(home);
+  const first=run(2);
+  assert.equal(first.action,'install');
+  assert.equal(first.installed,'passed');
+  assert.equal(first.service.status,'unverified');
+  assert.equal(first.desktop,'unverified');
+  assert.equal(read(first.example),read('examples/weekly-orders.ipynb'));
+  const repeat=run(2);
+  assert.equal(repeat.action,'verify');
+  assert.equal(repeat.transaction,undefined);
+  assert.equal(repeat.example,first.example);
+  save({...state(),disabled:true});
+  assert.match(run(1).error,/disabled/);
+  assert.equal(state().disabled,true);
+  save({other:'keep',root:first.market});
+  writeFileSync(first.example,'user edits');
+  rmSync(join(config,'plugins/cache',market,name,version),{recursive:true});
+  const resumed=run(2);
+  assert.equal(resumed.action,'resume');
+  assert.deepEqual(resumed.transaction.changes,['add '+id]);
+  assert.equal(read(first.example),'user edits');
+  assert.equal(read(resumed.example),read('examples/weekly-orders.ipynb'));
+  assert.deepEqual(state(),{other:'keep',root:first.market});
+  const path=join(first.market,'plugin/.codex-plugin/plugin.json');
+  const manifest=JSON.parse(read(path));
+  for(const other of ['99.0.0',version+'-beta.1']) {
+    writeFileSync(path,JSON.stringify({...manifest,version:other}));
+    assert.match(run(1).error,/downgrade|Preview/);
+    assert.equal(state().root,first.market);
+  }
+});
+
+test('upgrades only with approval, restores an old install on failure and reports failed restoration',t=>{
+  const {home,run}=setup(t);
+  const {save,state}=simulate(home);
+  const old=bundle(home,'0.0.1');
+  const previous=run(2,old);
+  assert.match(run(1).error,/approval/);
+  const approved=['--upgrade-from',old.archive];
+  save({...state(),fail:version});
+  const failed=run(1,undefined,approved);
+  assert.match(failed.transaction.recovery,/restored/);
+  assert.equal(state().root,previous.market);
+  assert.equal(run(2,old).action,'verify');
+  save({...state(),fail:'all'});
+  const residual=run(1,undefined,approved).transaction.recovery;
+  assert.equal(residual.previous,previous.market);
+  assert.ok(residual.next);
+  assert.equal(state().other,'keep');
+  save({other:'keep',root:previous.market});
+  assert.equal(run(2,old).action,'resume');
+  const upgraded=run(2,undefined,approved);
+  assert.equal(upgraded.action,'upgrade');
+  assert.equal(upgraded.version,version);
+  assert.notEqual(upgraded.market,previous.market);
+  assert.ok(existsSync(previous.market));
+});
+
+test('real Codex discovers the installed viewer in a clean profile and on repeat',
+  {skip:!existsSync(cli) && 'Desktop Codex CLI unavailable'},t=>{
+    const {run,home,env}=setup(t,cli);
+    const other=join(home,'other');
+    mkdirSync(join(other,'.agents/plugins'),{recursive:true});
+    writeFileSync(join(other,'.agents/plugins/marketplace.json'),JSON.stringify({name:'preserved',plugins:[]}));
+    const markets=(...args)=>JSON.parse(execFileSync(cli,['plugin','marketplace',...args,'--json'],
+      {cwd:home,env,encoding:'utf8',timeout:10000}));
+    markets('add',other);
+    const findOther=()=>markets('list').marketplaces.find(m=>m.name==='preserved');
+    const before=findOther();
+    assert.ok(before);
+    for(const action of ['install','verify']) {
+      const result=run(0);
+      assert.equal(result.action,action);
+      assert.equal(result.service.status,'passed');
+      assert.equal(result.service.extension,'.ipynb');
+      assert.equal(result.service.html,'matched');
+      assert.equal(result.desktop,'unverified');
+      assert.deepEqual(findOther(),before);
+    }
+  });
+
+test('without Node, the guide requires consent and a unique valid checksum before extraction',
+  {skip:process.platform==='win32' && 'POSIX guide only'},t=>{
+    const home=realpathSync(mkdtempSync(join(tmpdir(),'无 Node-')));
+    t.after(()=>rmSync(home,{recursive:true,force:true}));
+    const guide=read('docs/install.md').split('```sh\n')[1].split('```')[0];
+    const platform=process.platform,arch=process.arch,version='v24.0.0';
+    const name='node-'+version+'-'+platform+'-'+arch;
+    const file=name+(platform==='darwin'?'.tar.gz':'.tar.xz');
+    mkdirSync(join(home,name,'bin'),{recursive:true});
+    writeFileSync(join(home,name,'bin/node'),'#!/bin/sh\necho verified-runtime\n',{mode:0o755});
+    execFileSync('tar',['-czf',file,name],{cwd:home});
+    const hash=createHash('sha256').update(readFileSync(join(home,file))).digest('hex');
+    const line=hash+'  '+file+'\n';
+    const target=join(home,'.codex-jupyter-viewer','runtime',name);
+    // Use the guide verbatim. The curl stand-in can only serve fixture files.
+    writeFileSync(join(home,'curl'),'#!/bin/sh\necho "$4" >> requests\n[ "$4" = "https://nodejs.org/dist/$version/$3" ] || exit 1\ncp "$HOME/$3" "$3"\n',{mode:0o755});
+    const run=approved=>spawnSync('/bin/sh',['-c',guide],{
+      cwd:mkdtempSync(join(home,'download-')),encoding:'utf8',
+      env:{HOME:home,PATH:home+':/usr/bin:/bin',approved,version,platform,arch}
+    });
+    assert.equal(run('no').status,2);
+    assert.equal(existsSync(target),false);
+    assert.notEqual(run('yes').status,0); // Missing checksum download.
+    for(const sums of [line+line,line.replace(hash,'0'.repeat(64)),line.replace(file,'other')]) {
+      writeFileSync(join(home,'SHASUMS256.txt'),sums);
+      assert.notEqual(run('yes').status,0);
+      assert.equal(existsSync(target),false);
+    }
+    writeFileSync(join(home,'SHASUMS256.txt'),line);
+    const result=run('yes');
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/verified-runtime/);
+    assert.notEqual(run('yes').status,0);
+  });
