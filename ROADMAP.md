@@ -1,17 +1,20 @@
 # Roadmap · 开发路线
 
-**[v0.7.2](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)** is the stable release. See [one-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v072) and the [changelog](CHANGELOG.md). The public package passed installation and repeat verification in an isolated profile. A fresh desktop chat still needs end-to-end verification.
+**[v0.8.0](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0)** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v080) and [changelog](CHANGELOG.md).
 
-当前稳定版为 **v0.7.2**。参见[一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v072)及[更新日志](CHANGELOG.md)。公开包已通过隔离配置首装和同版复验，全新桌面对话的一句话流程仍待验证。
+**v0.8.0** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v080)及[更新日志](CHANGELOG.md)。
 
 ## [0.8.0 · Ask Codex / 向 Codex 提问](docs/plans/v0.8.0.md)
 
-**Unreleased candidate.** Preview one cell’s unsaved source or one error summary. Edit or remove the reference, copy the preview and paste it into Codex yourself. The viewer does not send messages, write chat drafts or execute cells for this action. Independent verification is pending. Later milestones are proposals.
+Review one cell’s current source, including unsaved edits, or a single error summary. Edit or remove the reference locally, copy the preview and paste it into Codex yourself. This action sends no messages, writes no chat drafts and runs no cells.
 
-**候选版，尚未发布。** 本地预览单格未保存源码或单条报错摘要。可编辑、移除引用，复制后自行粘贴到 Codex。提问不发送消息、不写对话草稿、不执行单元格。待独立验收，后续版本为规划。
+在本地预览一格当前源码（含未保存修改）或一条报错摘要。可编辑或移除引用，复制后自行粘贴到 Codex。提问不发送消息、不写对话草稿、不执行单元格。
+
+Independent checks passed in Chrome with a simulated host and clipboard. The desktop app, system clipboard and input methods remain unverified for this feature. / 独立验收在真实 Chrome、模拟宿主和替身剪贴板下通过。提问功能尚未在真实桌面端、系统剪贴板及输入法下验证。
 
 ## 0.7.2 · First install / 首次安装
 
+- The public v0.7.2 package passed installation and repeat verification in an isolated profile. The full one-prompt flow in a fresh desktop chat remains unverified. / v0.7.2 公开包已通过隔离配置首装和同版复验，全新桌面对话的一句话流程仍待验证。
 - In the [desktop check](docs/plans/v0.7.2.md), the remote marketplace query timed out after 60 seconds for an unknown reason. Incomplete checks stop installation. Preview and interaction passed after manual installation and file approval. / [桌面实测](docs/plans/v0.7.2.md)中远程市场全量查询在 60 秒后超时，原因未定。预检不完整时停止安装。手动安装并确认文件权限后，预览与交互通过。
 - Use a short prompt, a versioned installation guide and a tested installer. Reuse a compatible Node.js runtime or ask before downloading a private copy. / 采用短提示词、与发行版配套的安装指南和可测试的安装程序。优先复用现有 Node.js，缺失时经确认再下载插件专用版本。
 - Check the host, runtime and existing installation before making changes. Verify the release archive. Leave other plugin sources, notebooks and Python environments untouched. / 先检查宿主、运行环境及已有安装，校验发布包，保留其他安装来源、笔记本和 Python 环境。

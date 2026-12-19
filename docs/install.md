@@ -1,6 +1,6 @@
 # Install Jupyter Viewer · Agent 安装指南
 
-**v0.7.2** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v072)或[英文](../README.md#install-v072)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
+**v0.8.0** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v080)或[英文](../README.md#install-v080)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
 
 用户只需在本地新对话中说一句话。
 
@@ -28,7 +28,7 @@ codex plugin list --available --json
 
 已查到跨来源冲突时优先报告冲突并停止。否则，出现超时、警告、远程清单不完整、字段缺失或两个视图不一致，即使退出码为零也停止。预检期间可提示“暂时无法确认已有插件的安装状态。本次安装已暂停，没有修改现有插件。请检查网络连接和 Codex 登录状态后重试。”写入后的异常必须按实际恢复结果报告。
 
-[桌面实测](plans/v0.7.2.md)曾遇到远程市场全量查询在 60 秒后超时，原因未定。预检失败时不得缩小查询范围、改用手动安装或切换版本来绕过检查。排查后从本节开头重新核对所有来源。
+[v0.7.2 桌面实测](plans/v0.7.2.md)曾遇到远程市场全量查询在 60 秒后超时，原因未定。预检失败时不得缩小查询范围、改用手动安装或切换版本来绕过检查。排查后从本节开头重新核对所有来源。
 
 检查目标 ID `codex-jupyter-viewer@mrlqq-notebooks`、市场实际注册来源、真实路径、市场和插件清单、版本、启用状态及缓存。只凭两个名字和版本相同无法确认同源。对来源不明的手动安装保留原状，请用户核实原始安装来源。下表从上到下判断，冲突优先。
 
@@ -141,7 +141,7 @@ if ($LASTEXITCODE) { throw "Node runtime failed" }
 - `release` 验证 ZIP、配套摘要、版本、清单与实际文件。
 - `installed` 验证当前配置下市场来源、插件 ID、版本、启用状态和缓存。保留原市场路径和本次结果用于恢复。
 - `service` 用同一 CLI 和配置启动临时查询进程。核对 MCP 服务属于目标插件、工具加载无误、open_notebook 提供 .ipynb 文件入口、资源与包内 viewer.html 完全一致。宿主不支持查询、首次需授权或查询超时，标为未验证，说明如何在桌面核对。
-- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。已有副本内容不同会另建副本，不覆盖。
+- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v0.8.0 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/0.8.0/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
 
 若 `service.status` 为 `failed`，停止打开示例并报告原因。升级时安装器会尝试恢复原市场、版本和启用状态，按 `transaction.recovery` 报告结果。首次安装、续装或仅验证时保留已安装状态，提示排查服务。若为 `unverified`，保留当前版本，不回退，说明待授权、查询超时或宿主能力限制，提供手动核实方式。
 

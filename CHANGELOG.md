@@ -1,11 +1,13 @@
 # Changelog · 更新日志
 
-## v0.8.0 · Unreleased / 尚未发布
+## v0.8.0
 
 - [Ask Codex](README.md#ask-codex) lets you review one cell’s current source or one short error summary. Edit or remove the reference, copy the visible preview and paste it into Codex yourself. The viewer does not write to chat, send messages, run cells or save the notebook when preparing a question.
 - [向 Codex 提问](README.zh-CN.md#向-codex-提问)可引用一个单元格的当前源码或一条精简报错。编辑或移除引用后，复制预览文本并自行粘贴到 Codex。准备问题不会写入对话草稿、发送消息、执行单元格或保存 Notebook。
 - Changed references require review. If clipboard access fails or times out, the preview remains selectable for manual copying.
 - 引用来源变化时需要重新核对。剪贴板不可用或复制超时时，可选中预览文本手动复制。
+- [Independent checks](docs/plans/v0.8.0.md#交接记录) passed in Chrome with a simulated host and clipboard across 11 scenarios and 29 preview comparisons. Desktop integration, the system clipboard and input methods remain unverified for Ask Codex.
+- [独立验收](docs/plans/v0.8.0.md#交接记录)在真实 Chrome、模拟宿主和替身剪贴板下通过，覆盖 11 个场景、29 次预览核对。提问功能的桌面集成、系统剪贴板和真实输入法尚未验证。
 
 ## v0.7.2
 
