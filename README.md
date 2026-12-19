@@ -4,9 +4,15 @@
 
 Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the Codex desktop app. Follow the outline through a long notebook, inspect saved charts and equations, or run trusted Python cells locally. This independent community plugin leaves the desktop app unchanged.
 
-**[Install v0.7.1](#install-v071)** · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+**One-prompt installation** · Start a new local chat in the Codex desktop app and send this prompt.
 
-Start with the viewer. You can read and edit notebooks without Python. Saving requires write access from Codex. [One-prompt installation is in testing for v0.7.2](#one-prompt-installation-candidate).
+```text
+Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
+```
+
+Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
+
+[Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.7.2 manually](#install-v072) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
 
 ![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
 
@@ -83,29 +89,29 @@ In a Python cell, type `pr` to see suggestions automatically. Type `i` to narrow
 
 Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
 
-## One-prompt installation (candidate)
+## One-prompt installation
 
-**v0.7.2 is unreleased.** The prompt below is for use after release. For now, [install v0.7.1 manually](#install-v071). Candidate testing requires an explicitly selected local archive and the [Agent installation guide](docs/install.md). Older releases lack the installer.
+The Agent follows the [installation guide](docs/install.md) for the latest public stable release and checks the desktop profile, all marketplaces and existing installations. It reuses Node.js 22+ or asks before downloading an official binary into a private user directory. A first install needs no Git, npm or Python. Native Windows support remains experimental.
 
-The candidate passed [preview and interaction checks on Apple Silicon](docs/plans/v0.7.2.md) after manual installation. The user opened the example manually and confirmed permission when the Agent requested that Codex reopen it. The remote marketplace query timed out during automatic installation checks.
+Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. For file permission and viewer selection, see [Open a notebook](#open-a-notebook). An enabled installation of the same version from the same source is verified in place. Failed downloads and checksum mismatches preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
 
-> Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
+In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. End-to-end verification of the public one-prompt flow is pending.
 
-Start a local chat in the Codex desktop app. The Agent checks the desktop profile, marketplaces and existing installations. It reuses Node.js 22+ or asks before downloading an official binary into a private user directory. Downloads and writes may require approval. A first install needs no Git, npm or Python. Native Windows support remains experimental.
+## Install v0.7.2
 
-Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. For permission prompts or the built-in preview, see [Open a notebook](#open-a-notebook). Repeating an enabled installation of the same version verifies it in place. Source conflicts, failed downloads and checksum mismatches stop the process and preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
+**Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
 
-## Install v0.7.1
+For the older version, see the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. That version lacks the one-prompt installer.
 
-- **On macOS with Git**, skip the download and use the three commands below.
-- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.7.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.7.2 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.1
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.2
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -121,7 +127,7 @@ If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite fre
 Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.7.1"
+$market = Join-Path $HOME "codex-notebooks-0.7.2"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -132,7 +138,7 @@ Use a **new** directory and keep it in place. If Node moves, generate a fresh di
 
 ### Upgrade, roll back or uninstall
 
-Save your work, close notebook tabs and keep the old installation folder. Check `codex plugin list --marketplace mrlqq-notebooks --json` first. For an existing installation from this dedicated marketplace, remove the plugin and its marketplace registration before switching to a different directory. Skip these commands for a first install or a different marketplace.
+Save your work, close notebook tabs and keep the old installation folder. [Check all sources](docs/install.md#2-只读预检) and confirm the installation comes from this dedicated marketplace. Stop on unknown sources, conflicts or incomplete checks. Run these commands only to uninstall or to switch directories once you can restore the previous installation.
 
 ```sh
 codex plugin remove codex-jupyter-viewer@mrlqq-notebooks

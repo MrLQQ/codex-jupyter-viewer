@@ -1,27 +1,26 @@
 # Roadmap · 开发路线
 
-**[v0.7.1](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)** is the current release. **[v0.7.2 is in release preparation](docs/plans/v0.7.2.md)**. Desktop preview and interaction checks passed. The user confirmed file access when reopening the example. A marketplace timeout blocked the one-prompt flow. Later milestones are proposals. See the [changelog](CHANGELOG.md) for shipped features.
+**[v0.7.2](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)** adds [one-prompt installation](README.md#one-prompt-installation) and keeps [manual installation](README.md#install-v072). In the [desktop check](docs/plans/v0.7.2.md), the full marketplace query timed out for an unknown reason. Installation stops on incomplete results. Preview and interaction passed after manual installation and file approval. Public end-to-end verification is pending. Later milestones are proposals. See the [changelog](CHANGELOG.md).
 
-当前正式版为 **v0.7.1**。**[v0.7.2 候选版](docs/plans/v0.7.2.md)** 已进入发布准备。桌面预览与交互通过，本次重开示例时用户确认了文件打开权限。一句话安装仍受市场查询超时阻塞。后续版本为规划，已发布功能见[更新日志](CHANGELOG.md)。
+**v0.7.2** 新增[一句话安装](README.zh-CN.md#一句话安装)，保留[手动安装](README.zh-CN.md#安装-v072)。[桌面实测](docs/plans/v0.7.2.md)中远程市场全量查询超时，原因未定。预检不完整时停止安装。手动安装并确认文件权限后，预览与交互通过。公开包仍待端到端验证。后续版本为规划，变更见[更新日志](CHANGELOG.md)。
+
+## 0.7.2 · First install / 首次安装
+
+- Use a short prompt, a versioned installation guide and a tested installer. Reuse a compatible Node.js runtime or ask before downloading a private copy. / 采用短提示词、与发行版配套的安装指南和可测试的安装程序。优先复用现有 Node.js，缺失时经确认再下载插件专用版本。
+- Check the host, runtime and existing installation before making changes. Verify the release archive. Leave other plugin sources, notebooks and Python environments untouched. / 先检查宿主、运行环境及已有安装，校验发布包，保留其他安装来源、笔记本和 Python 环境。
+- Verify the installed version, enabled state and `.ipynb` handler. Ask Codex to open a copy of [Weekly orders](examples/weekly-orders.ipynb) without running code. If desktop confirmation is pending, show the next action. / 检查已安装版本、启用状态和文件入口。请求 Codex 打开[每周订单](examples/weekly-orders.ipynb)副本验证预览，不运行代码。桌面验证尚未完成时给出下一步。
+- Keep manual installation available. Test a second run, a conflicting installation, a failed download and a checksum mismatch. / 保留手动安装，测试重复执行、来源冲突、下载失败与校验不符。
 
 ## Next milestones / 后续计划
 
 | Version / 版本 | What users can do / 目标 | How to verify / 验收方式 |
 | --- | --- | --- |
-| **0.7.2** | Install and verify with one prompt in a local Codex chat. / 在 Codex 本地对话中用一句话安装并验证插件。 | Try a clean install without Git or Python, then repeat it. Report desktop verification separately. / 在无 Git、无 Python 的环境中首次安装并重复验证，单独报告桌面实测结果。 |
 | **0.8.0** | Ask Codex about the selected cell or error. / 选中单元格或报错向 Codex 提问。 | Preview the current unsaved text and remove it before sending. / 发送前可核对、移除选中的未保存内容，默认不附带整份笔记本。 |
 | **0.8.1** | Choose an interpreter or prepare a dedicated Python environment. / 选择已有解释器，或按需创建专用 Python 环境。 | Explain missing dependencies, show the install location and ask before downloading. / 显示缺失依赖及安装位置，下载前确认，保留原有环境。 |
 | **0.8.2** | Inspect variables and preview DataFrames. / 查看变量与数据表。 | Limit previews to the active kernel, load values on request and clear them on restart. / 仅按需预览当前内核的有限数据，重启后清空。 |
 | **0.9.0** | Review changes from Codex or another editor by cell. / 按单元格审阅 Codex 或其他编辑器的修改。 | Accept or reject a change without losing unsaved edits, attachments or unrelated outputs. / 可接受或拒绝单格修改，保护未保存内容、附件和其他格的输出。 |
 | **0.9.1** | Improve reliability on Windows and in long notebooks. / 提升 Windows 兼容性及长文档性能。 | Test installation, upgrades, rollback and removal on Windows desktop. Check scrolling, interruption and recovery. / 在 Windows 桌面实测安装、升级、回退与卸载，检查长文档滚动、运行中断与恢复。 |
 | **1.0** | Publish a stable release with documented support and limitations. / 稳定发布，明确支持范围和限制。 | Verify the release download and core workflows on supported desktops. Publish bilingual guides, demos, privacy, security and contribution notes. / 验证下载包及正式支持平台的核心流程，补齐双语指南、演示、隐私、安全和贡献说明。 |
-
-### 0.7.2 · First install / 首次安装
-
-- Use a short prompt, a versioned installation guide and a tested installer. Reuse a compatible Node.js runtime or ask before downloading a private copy. / 采用短提示词、与发行版配套的安装指南和可测试的安装程序。优先复用现有 Node.js，缺失时经确认再下载插件专用版本。
-- Check the host, runtime and existing installation before making changes. Verify the release archive. Leave other plugin sources, notebooks and Python environments untouched. / 先检查宿主、运行环境及已有安装，校验发布包，保留其他安装来源、笔记本和 Python 环境。
-- Verify the installed version, enabled state and `.ipynb` handler. Open [Weekly orders](examples/weekly-orders.ipynb) without running code. If desktop confirmation is pending, show the next action. / 检查已安装版本、启用状态和文件入口。用[每周订单](examples/weekly-orders.ipynb)验证预览，不运行代码。桌面验证尚未完成时给出下一步。
-- Keep manual installation available. Test a second run, a conflicting installation, a failed download and a checksum mismatch. / 保留手动安装，测试重复执行、来源冲突、下载失败与校验不符。
 
 ### Release checks / 发布验收
 

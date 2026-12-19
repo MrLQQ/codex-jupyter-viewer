@@ -4,9 +4,15 @@
 
 在 Codex 桌面端的对话旁边直接打开、编辑和保存 Jupyter Notebook（`.ipynb`）。读长篇教程时，可以沿着左侧目录跳转，查看已保存的图表和公式，也可以在本机运行可信的 Python 代码。这款独立社区插件不会修改 Codex 应用本体。
 
-**[安装 v0.7.1](#安装-v071)** · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
+**一句话安装** · 在 Codex 桌面端新建本地对话，复制并发送下面这句话。
 
-只想阅读和编辑，无需安装 Python。保存需要 Codex 提供写入权限。[v0.7.2 一句话安装正在验收](#一句话安装候选版)。
+```text
+请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
+```
+
+下载、写入或打开文件时，Codex 可能请你确认。阅读和编辑无需 Python，保存需要写入权限。
+
+[安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.7.2](#安装-v072) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
@@ -83,29 +89,29 @@
 
 选中单元格，按 Esc 退出编辑。在命令模式下用 J/K 或 ↓/↑ 移动，Enter 编辑，A/B 在上方或下方插入代码格，M/Y 转为 Markdown 或代码。Ctrl+Enter 原地运行，Shift+Enter 运行并前进。首次启动内核仍需要确认。
 
-## 一句话安装（候选版）
+## 一句话安装
 
-**v0.7.2 尚未正式发布。** 下方是发布后的入口文案。当前请使用 [v0.7.1 手动安装](#安装-v071)。候选包验收需按 [Agent 安装指南](docs/install.md) 指定本地包，不能用旧版发行包代替。
+Agent 按最新公开稳定版对应的[安装指南](docs/install.md)核对桌面配置、全部市场和已有插件，优先复用 Node.js 22+。若找不到合适的版本，Agent 会先征得同意，再下载官方二进制包到用户专用目录。首次安装无需 Git、npm 或 Python。原生 Windows 支持仍为实验性。
 
-候选版在 Apple 芯片 Mac 上手动安装后，[预览与交互验收通过](docs/plans/v0.7.2.md)。用户首次手动打开示例，Agent 请求重开后，用户确认了文件打开权限。自动安装预检时远程市场查询超时。
+安装后分别报告发行包、当前安装、MCP 服务和桌面显示。保持内核关闭，检查每周订单副本的图表和已保存的 **Saturday: 22.6%**。遇到文件授权提示或需要选择查看器时，参见[初次打开](#初次打开)。同源同版已启用时只验证。下载失败或摘要不符时保留原安装。升级前需确认并保留旧目录，恢复未完成时按报告核对残留项。
 
-> 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
+[Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。公开包的一句话安装尚未完成端到端验证。
 
-在 Codex 桌面端新建本地对话。Agent 会先核实配置、全部市场和已有插件，优先复用 Node.js 22+。缺少运行时时，征得同意后才会下载官方二进制包到用户专用目录。下载和写入可能需要授权。首次安装无需 Git、npm 或 Python，原生 Windows 路径仍为实验性。
+## 安装 v0.7.2
 
-安装后分别报告发行包、当前安装、MCP 服务和桌面显示。保持内核关闭，检查每周订单副本的图表和已保存的 **Saturday: 22.6%**。遇到授权提示或内置预览时，参见[初次打开](#初次打开)。同版重复执行仅验证。来源冲突、下载失败或摘要不符时会停止，保留原安装。升级前需确认并保留旧目录，恢复未完成时按报告核对残留项。
+**手动安装前**，按[只读预检](docs/install.md#2-只读预检)核对所有来源。使用桌面端对应的 CLI 和配置，在原工作区和无项目配置的目录各执行一次 `codex plugin marketplace list --json` 和 `codex plugin list --available --json`。若有冲突、超时、警告、结果不完整或不一致，停止操作，保留现有安装，排查后重新预检。下方命令仅用于无冲突的首次安装。已有安装请先看[升级、回退和卸载](#升级回退和卸载)。
 
-## 安装 v0.7.1
+需要旧版时可查阅 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。同样须先通过预检，旧版不支持一句话安装。
 
-- **Mac 已安装 Git**，可直接执行下方三条命令，无需下载 ZIP。
-- **Windows 或未安装 Git 的 Mac**，请从 [v0.7.1 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1) 下载安装包和配套的 SHA-256 文件。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Mac 已安装 Git**，通过预检后可执行下方三条命令，无需下载 ZIP。
+- **Windows 或未安装 Git 的 Mac**，请从 [v0.7.2 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.1
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.2
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -121,7 +127,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.7.1"
+$market = Join-Path $HOME "codex-notebooks-0.7.2"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -132,7 +138,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 
 ### 升级、回退和卸载
 
-保存工作，关闭 Notebook 标签，保留旧版安装目录。先执行 `codex plugin list --marketplace mrlqq-notebooks --json` 核对来源。如果已经通过本项目的专用市场安装，切换到另一个目录前需移除插件和旧市场注册。首次安装或来自其他市场时请跳过这两条命令。
+保存工作，关闭 Notebook 标签并保留旧版安装目录。先完成[全部来源预检](docs/install.md#2-只读预检)，确认当前安装来自本项目的专用市场。来源不明、冲突或查询不完整时停止。仅在确认卸载或已准备好恢复旧版并决定切换目录时，才执行下面两条命令。
 
 ```sh
 codex plugin remove codex-jupyter-viewer@mrlqq-notebooks
