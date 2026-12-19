@@ -7,7 +7,7 @@ export type Cell = {
   source: Lines;
   execution_count?: number | null;
   attachments?: Record<string, Bundle>;
-  outputs?: {output_type: string; name?: string; text?: Lines; traceback?: string[]; evalue?: string; data?: Bundle}[];
+  outputs?: {output_type: string; name?: string; text?: Lines; traceback?: string[]; ename?: string; evalue?: string; data?: Bundle}[];
 };
 
 export function lines(value: unknown): string {

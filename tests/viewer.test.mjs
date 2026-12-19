@@ -937,3 +937,162 @@ while not Path("edit-ready").exists():
   });
   assert.deepEqual(errors,[]);
 });
+
+test('Ask Codex previews one local reference and copies only on request',async t=>{
+  const browser=await chromium.launch({executablePath:chrome,headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:670,height:810}});
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route(/^https?:/,route=>{errors.push('unexpected network access');return route.abort();});
+  const raw=JSON.stringify({nbformat:4,nbformat_minor:5,metadata:{marker:'META_810'},cells:[
+    {cell_type:'code',source:['OLD_803'],outputs:[]},
+    {cell_type:'code',source:'OTHER_805',outputs:[
+      {output_type:'stream',name:'stderr',text:'OUTPUT_806'},
+      {output_type:'error',ename:'TypeError',evalue:'ERROR_807',traceback:['TRACE_809','TypeError: ERROR_807']},
+      {output_type:'error',ename:'ValueError',evalue:'ERROR_808\nTRACE_809',traceback:['TRACE_809','ValueError: ERROR_808']}
+    ]},
+    {cell_type:'markdown',source:['# Demo\r\n','Line two']}
+  ]});
+  const composer={text:'DRAFT_812',attachments:['ATTACH_813.txt']};
+  const html=await readFile('plugin/dist/viewer.html','utf8');
+  await page.evaluate(({raw,composer,html})=>{
+    const panel=document.createElement('iframe');
+    panel.name='viewer';panel.style='position:fixed;inset:0;width:100%;height:100%;border:none';
+    window.composer=composer;window.notebook=raw;window.requests=[];
+    window.openSample=writable=>{
+      window.writable=writable;
+      panel.contentWindow.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-input',
+        params:{arguments:{file:{name:'QA_FILE_802.ipynb',resourceUri:'host-resource://sample'}}}},'*');
+    };
+    window.addEventListener('message',event=>{
+      if (event.source!==panel.contentWindow) return;
+      const {method,params,id}=event.data;
+      const reply=result=>panel.contentWindow.postMessage({jsonrpc:'2.0',id,result},'*');
+      if(method==='ui/initialize')reply({protocolVersion:params.protocolVersion,hostInfo:{name:'Test',version:'1'},
+        hostCapabilities:{serverTools:{},message:{text:{}},updateModelContext:{text:{}},
+          experimental:{'openai/resource':{}}},hostContext:{locale:'zh-CN',theme:'light'}});
+      else if(method==='ui/notifications/initialized')window.openSample(true);
+      else if(method==='resources/read')reply({contents:[{uri:params.uri,text:window.notebook,
+        _meta:{'openai/resource':{etag:'v1',writable:window.writable}}}]});
+      else if(method!=='ui/notifications/size-changed') window.requests.push(event.data);
+    });
+    panel.srcdoc=html;document.body.append(panel);
+  },{raw,composer,html});
+  await page.waitForFunction(()=>window.writable);
+  const view=page.frame({name:'viewer'});
+  await view.getByText('已保存',{exact:true}).waitFor();
+  await view.evaluate(()=>{
+    window.copies=[];
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{
+      window.copies.push(value);
+      if(window.clipMode==='deny') throw Error('denied');
+      if(window.clipMode==='delay') await new Promise(resolve=>window.late=resolve);
+    }}});
+  });
+  const copies=()=>view.evaluate(()=>window.copies);
+  const first=view.locator('section').first();
+  const editor=first.locator('.cm-content');
+  const ask=first.getByRole('button',{name:'向 Codex 提问',exact:true});
+  const dialog=view.getByRole('dialog',{name:'向 Codex 提问'});
+  const preview=dialog.getByLabel('复制预览');
+  const copy=dialog.getByRole('button',{name:'复制提问'});
+  const question=dialog.getByLabel('你的问题');
+  const cancel=()=>dialog.getByText('取消',{exact:true}).click();
+  await first.locator('.input pre').dblclick();
+  await editor.press('ControlOrMeta+a');
+  await page.keyboard.insertText('中文_NEW_804');
+  await ask.press('Enter');
+  assert.equal(await preview.inputValue(),'中文_NEW_804');
+  await question.press('ControlOrMeta+s');
+  await question.press('Control+Enter');
+  await question.fill('这个变量从哪里来？');
+  assert.equal(await preview.inputValue(),'这个变量从哪里来？\n\n中文_NEW_804');
+  if(process.env.ASK_SCREENSHOT) await page.screenshot({path:process.env.ASK_SCREENSHOT});
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await editor.textContent(),'中文_NEW_804');
+  assert.deepEqual(await copies(),[]);
+  await ask.click();
+  assert.equal(await question.inputValue(),'');
+  assert.equal(await preview.inputValue(),'中文_NEW_804');
+  await copy.click();
+  await dialog.getByText('完成',{exact:true}).click();
+  assert.deepEqual(await copies(),['中文_NEW_804']);
+  await ask.click();
+  await dialog.getByText('移除引用').click();
+  assert.ok(await copy.isDisabled());
+  await question.fill('只保留问题');
+  assert.equal(await preview.inputValue(),'只保留问题');
+  await copy.click();
+  await dialog.getByText('完成',{exact:true}).click();
+  assert.deepEqual(await copies(),['中文_NEW_804','只保留问题']);
+
+  await editor.press('ControlOrMeta+z');
+  await ask.click();
+  assert.equal(await preview.inputValue(),'OLD_803');
+  await cancel();
+  await view.getByLabel('查找',{exact:true}).click();
+  const find=view.getByRole('search');
+  await find.getByLabel('查找内容').fill('OLD_803');
+  await find.getByLabel('显示替换').click();
+  await find.getByLabel('替换为').fill('替换_NEW');
+  await find.getByRole('button',{name:'替换',exact:true}).click();
+  await ask.click();
+  assert.equal(await preview.inputValue(),'替换_NEW');
+  await dialog.getByLabel('引用单元格源码').fill('修改后的引用');
+  await question.fill('解释这段');
+  assert.equal(await preview.inputValue(),'解释这段\n\n修改后的引用');
+  // Simulate an update behind the modal while the user reviews their reference.
+  await view.evaluate(()=>document.querySelector('button[aria-label="撤销"]').click());
+  await dialog.getByRole('alert').waitFor();
+  assert.ok(await copy.isDisabled());
+  assert.equal(await preview.count(),0);
+  await cancel();
+  await view.getByText('已保存',{exact:true}).waitFor();
+  await page.evaluate(()=>window.openSample(false));
+  await view.getByText('只读',{exact:true}).waitFor();
+  assert.equal(await view.locator('.ask-error').count(),2);
+  await view.locator('.ask-error').first().click();
+  assert.equal(await preview.inputValue(),'TypeError: ERROR_807');
+  await cancel();
+  await view.locator('.ask-error').last().click();
+  assert.equal(await preview.inputValue(),'ValueError: ERROR_808');
+  await dialog.getByLabel('引用报错摘要').fill('ValueError: ERROR_808 (edited)');
+  await question.fill('如何修复？');
+  const expected='如何修复？\n\nValueError: ERROR_808 (edited)';
+  assert.equal(await preview.inputValue(),expected);
+  await copy.press('Enter');
+  await dialog.getByText('完成',{exact:true}).click();
+  assert.deepEqual(await copies(),['中文_NEW_804','只保留问题',expected]);
+
+  await page.setViewportSize({width:360,height:700});
+  await view.getByLabel('Switch to English').click();
+  const en=view.getByRole('dialog',{name:'Ask Codex'});
+  const manual=en.getByLabel('Copy preview');
+  for (const mode of ['deny','delay','missing']) {
+    await view.evaluate(mode=>{
+      window.clipMode=mode;
+      if(mode==='missing')Object.defineProperty(navigator,'clipboard',{value:undefined});
+    },mode);
+    await view.locator('section.markdown').getByRole('button',{name:'Ask Codex'}).press('Enter');
+    assert.equal(await manual.inputValue(),'# Demo\nLine two');
+    assert.ok(await en.evaluate(d=>d.scrollWidth<=d.clientWidth));
+    const submit=en.getByRole('button',{name:'Copy question'});
+    await submit.click();
+    if(mode==='delay') {
+      assert.ok(await en.getByText('Copying…').isDisabled());
+      await en.getByText(/Copy timed out/).waitFor();
+      await view.evaluate(()=>window.late());
+    } else await en.getByText(/Clipboard unavailable/).waitFor();
+    assert.equal(await manual.inputValue(),'# Demo\nLine two');
+    assert.equal(await en.getByText(/Copied/).count(),0);
+    await en.getByText('Select all',{exact:true}).click();
+    assert.equal(await manual.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await manual.inputValue());
+    await en.getByText('Cancel',{exact:true}).click();
+  }
+  assert.deepEqual(await copies(),['中文_NEW_804','只保留问题',expected,'# Demo\nLine two','# Demo\nLine two']);
+  assert.deepEqual(await page.evaluate(()=>[window.requests,window.notebook,window.composer]),[[],raw,composer]);
+  assert.deepEqual(errors,[]);
+});

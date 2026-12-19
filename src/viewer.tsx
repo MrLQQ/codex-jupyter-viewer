@@ -1,4 +1,5 @@
 import { Navigation } from './navigation';
+import { AskDialog, briefError } from './ask';
 import { useOutline } from './outline';
 import { useFind } from './find';
 import { Locale, initialLanguage, remember, useT, type Language } from './locale';
@@ -80,7 +81,7 @@ function Output({output:o}:{output:NonNullable<Cell['outputs']>[number]}) {
   return <pre className={error||o.name==='stderr'?'error':''}>{outputText(o)||t('该输出没有可预览的静态内容。')}</pre>;
 }
 
-const Preview=memo(function Preview({cell,run,busy,partial}:{cell:Cell;partial?:Cell['outputs'];run?:()=>void;busy?:boolean}) {
+const Preview=memo(function Preview({cell,run,busy,outputs,askError}:{cell:Cell;outputs?:Cell['outputs'];run?:()=>void;busy?:boolean;askError:(index:number)=>void}) {
   const t=useT();
   const text=lines(cell.source);
   const code=cell.cell_type==='code';
@@ -89,7 +90,10 @@ const Preview=memo(function Preview({cell,run,busy,partial}:{cell:Cell;partial?:
           <span className="count"><button disabled={!run} aria-label={t('运行单元格')} title={t('运行此格')} onClick={run}><Play/></button>[{busy?'*':cell.execution_count ?? ' '}]</span>
           <Code text={text}/><CopyCode text={text}/>
         </div>
-        {(partial??cell.outputs)?.map((output,i)=><div className="output" key={i}><Output output={output}/></div>)}
+        {outputs?.map((output,i)=><div className="output" key={i}>
+          <Output output={output}/>
+          {briefError(output) && <button className="ask-error" onClick={()=>askError(i)}>{t('就此报错向 Codex 提问')}</button>}
+        </div>)}
       </> : cell.cell_type==='raw' ? <pre>{text}</pre> :
       <Markdown skipHtml remarkPlugins={[gfm,math]} rehypePlugins={[[katex,{output:'mathml',trust:false,maxExpand:500}]]}
         urlTransform={(url,key)=>key==='src'?markdownImage(url,cell)||'':defaultUrlTransform(url)}
@@ -108,6 +112,8 @@ type Workbench=ReturnType<typeof useNotebook>;
 function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbench; kernel:ReturnType<typeof useKernel>}) {
   const t=useT();
   const [fold,setFold]=useState(false);
+  const [asking,ask]=useState<'source'|number>();
+  const outputs=(kernel.running===cell?kernel.partial:undefined)??cell.outputs;
   const editing=book.editing===index, folded=fold&&!editing;
   const selected=book.selected===index;
   const elapsed=book.timings.get(cell);
@@ -124,10 +130,12 @@ function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbe
       editing ? <>
         {cell.cell_type==='code' && <button className="run-edit" aria-label={t('运行单元格')} disabled={!run} onClick={run}><Play/>{t('运行')}</button>}
         {book.editor}
-      </> : <Preview cell={cell} run={run} busy={kernel.running===cell} partial={kernel.running===cell?kernel.partial:undefined}/>}
+      </> : <Preview cell={cell} run={run} busy={kernel.running===cell} outputs={outputs} askError={ask}/>}
     {!folded && !editing && elapsed!==undefined && kernel.running!==cell &&
       <small className="elapsed">{t('执行耗时')} {elapsed<1000?elapsed+' ms':(elapsed/1000).toFixed(2)+' s'}</small>}
-    {book.controls(index)}
+    {book.controls(index,()=>ask('source'))}
+    {asking!==undefined && <AskDialog error={asking!=='source'} close={()=>ask(undefined)}
+      source={asking==='source'?lines(cell.source):briefError(outputs?.[asking])}/>}
   </section>;
 }
 
