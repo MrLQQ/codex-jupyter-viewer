@@ -15,6 +15,12 @@ export function lines(value: unknown): string {
   return Array.isArray(value) ? value.filter(s => typeof s === 'string').join('') : '';
 }
 
+export function outputText(o:NonNullable<Cell['outputs']>[number]) {
+  const text=o.output_type==='error' ? (Array.isArray(o.traceback)?o.traceback.join('\n'):lines(o.evalue))
+    : lines(o.text) || lines(o.data?.['text/plain']);
+  return text.replace(/\x1b\[[0-9;]*m/g,'');
+}
+
 export type Notebook = {cells:Cell[]; nbformat_minor?:number};
 
 export function parseNotebook(text: string): Notebook {
@@ -87,6 +93,12 @@ export function withText(cell:Cell,text:string):Cell {
   const previous=lines(cell.source);
   if (previous.replace(/\r\n?/g,'\n')===text) return cell;
   if (previous.includes('\r\n')) text=text.replace(/\n/g,'\r\n');
+  return withSource(cell,text);
+}
+
+// Search works on the original source, including any mixed line endings.
+export function withSource(cell:Cell,text:string):Cell {
+  if (lines(cell.source)===text) return cell;
   return {...cell,source:Array.isArray(cell.source)?(text?text.split(/(?<=\n)(?!$)/):[]):text};
 }
 

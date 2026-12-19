@@ -111,6 +111,20 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('math').waitFor();
     await view.getByText('Saturday: 22.6%',{exact:true}).waitFor();
     assert.equal(events.length,before);
+    if (process.env.FIND_SCREENSHOT) {
+      await view.getByLabel('Switch to English').click();
+      await view.getByLabel('Find',{exact:true}).click();
+      const bar=view.getByRole('search');
+      await bar.getByLabel('Find text').fill('Saturday');
+      await bar.getByLabel('Show replace').click();
+      await bar.getByLabel('Replace with').fill('Sat');
+      await bar.getByText('1 / 5').waitFor();
+      await view.evaluate(()=>document.fonts.ready);
+      await page.mouse.move(0,0);
+      await page.screenshot({path:process.env.FIND_SCREENSHOT});
+      await bar.getByLabel('Close').click();
+      await view.getByLabel('切换到中文').click();
+    }
     if (process.env.PREVIEW_SCREENSHOT) {
       await view.getByLabel('Switch to English').click();
       await view.getByText('Kernel off',{exact:true}).waitFor();
@@ -133,7 +147,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.equal(await view.locator('section.markdown').count(),33);
     assert.equal(await view.locator('section.code').count(),9);
     assert.equal(await view.locator('table').count(),1);
-    assert.deepEqual(await view.locator('.actions > button:enabled').evaluateAll(buttons=>buttons.map(b=>b.ariaLabel||b.textContent)),['标题目录','单元格操作','全部运行']);
+    assert.deepEqual(await view.locator('.actions > button:enabled').evaluateAll(buttons=>buttons.map(b=>b.ariaLabel||b.textContent)),['查找','标题目录','单元格操作','全部运行']);
     await view.locator('section.code .input pre').first().click();
     await view.getByRole('button',{name:'单元格操作'}).click();
     const menu=view.getByRole('dialog',{name:'单元格操作'});
@@ -278,6 +292,154 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     {id:'first',cell_type:'markdown',source:['# 标题'],metadata:{tags:['a']},attachments:{a:{'image/png':'AA=='}},custom:5},
     {id:'second',cell_type:'code',source:'1',metadata:{},outputs:[{output_type:'stream',name:'stdout',text:'1'}],execution_count:2}
   ]};
+  await t.test('find follows folded cells and saved text outputs without write permission',async()=>{
+    await load([{cell_type:'markdown',source:'## First Zebra'},
+      {cell_type:'code',source:'value = 1',outputs:[{output_type:'stream',text:'zebra!'}]}]);
+    await view.getByText('First Zebra',{exact:true}).waitFor();
+    await view.getByLabel('折叠单元格 1',{exact:true}).click();
+    await view.getByRole('button',{name:'查找',exact:true}).click();
+    const find=view.getByRole('search');
+    const input=find.getByLabel('查找内容');
+    await input.fill('zebra');
+    await find.getByText('1 / 2').waitFor();
+    await view.locator('section.selected h2').waitFor();
+    assert.equal(await find.getByRole('button',{name:'显示替换'}).count(),0);
+    await input.press('Enter');
+    await find.getByText('2 / 2').waitFor();
+    await view.locator('section.code.selected').waitFor();
+    await input.press('Shift+Enter');
+    await find.getByText('1 / 2').waitFor();
+    await find.getByLabel('区分大小写').click();
+    await find.getByText('1 / 1').waitFor();
+    await view.getByLabel('Switch to English').click();
+    await find.getByLabel('Find text').fill('missing');
+    await find.getByText('No matches').waitFor();
+    await find.getByLabel('Find text').press('Escape');
+    await find.waitFor({state:'hidden'});
+    await view.getByLabel('切换到中文').click();
+  });
+  await t.test('literal replacements use unsaved source, preserve outputs and undo in one step',async()=>{
+    const nb=structuredClone(sample);
+    nb.cells[0].source=['# 标题\r\n','a.b A.b'];
+    nb.cells[1].source='a.b + aXb';
+    nb.cells[1].outputs[0].text='a.b';
+    await editable(JSON.stringify(nb));
+    await view.locator('section.code .input pre').dblclick();
+    await textInEditor('a.b + aXb + 2');
+    await source.press('Control+f');
+    const find=view.getByRole('search');
+    await find.getByLabel('查找内容').fill('a.b');
+    await find.getByText('1 / 4').waitFor();
+    await find.getByLabel('显示替换').click();
+    await find.getByLabel('替换为').fill('$&');
+    await find.getByRole('button',{name:'替换',exact:true}).click();
+    await find.getByText('1 / 3').waitFor();
+    await find.getByRole('button',{name:'全部替换'}).click();
+    const dialog=view.getByRole('dialog',{name:'确认替换'});
+    await dialog.getByText('取消').click();
+    await find.getByText('1 / 3').waitFor();
+    await find.getByRole('button',{name:'全部替换'}).click();
+    await dialog.getByText('确认替换').click();
+    await find.getByText('1 / 1').waitFor();
+    assert.ok(await find.getByRole('button',{name:'替换',exact:true}).isDisabled());
+    await view.getByLabel('撤销',{exact:true}).click();
+    await find.getByText('1 / 3').waitFor();
+    await view.getByLabel('重做',{exact:true}).click();
+    await save.click();await saved();
+    nb.cells[0].source[1]='$& $&';
+    nb.cells[1].source='$& + aXb + 2';
+    assert.deepEqual(JSON.parse(await readFile(copy,'utf8')),nb);
+    await find.getByLabel('查找内容').fill('$&');
+    await find.getByLabel('下一个匹配').click();
+    await find.getByLabel('编辑匹配项').click();
+    await find.waitFor({state:'hidden'});
+    await source.waitFor();
+    await page.keyboard.insertText('完成');
+    await source.press('Escape');
+    await save.click();await saved();
+    nb.cells[0].source[1]='$& 完成';
+    assert.deepEqual(JSON.parse(await readFile(copy,'utf8')),nb);
+  });
+  await t.test('Python suggests prefixes as you type, Tab accepts and Escape dismisses locally',async()=>{
+    const before=events.length;
+    await editable(JSON.stringify({nbformat:4,cells:[{cell_type:'code',source:'order_total = 42',outputs:[]}]}));
+    await view.locator('section.code .input pre').filter({hasText:'order_total'}).dblclick();
+    await source.press('End');
+    await source.press('Enter');
+    const menu=view.locator('.cm-tooltip-autocomplete');
+    const active=menu.locator('[aria-selected=true]');
+    await page.keyboard.type('pr');
+    await menu.getByText('property',{exact:true}).waitFor();
+    if(process.env.COMPLETION_SCREENSHOT) {
+      await page.mouse.move(0,0);
+      const cell=await view.locator('section.editing').boundingBox();
+      const popup=await menu.boundingBox();
+      await page.screenshot({path:process.env.COMPLETION_SCREENSHOT,clip:{
+        x:cell.x-12,y:cell.y-12,width:cell.width+24,height:popup.y+popup.height-cell.y+32
+      }});
+    }
+    await source.press('ArrowDown');
+    await active.filter({hasText:'property'}).waitFor();
+    await page.keyboard.type('i');
+    await active.filter({hasText:'print'}).waitFor();
+    assert.equal(await menu.getByText('PermissionError').count(),0);
+    assert.equal(await view.getByRole('button',{name:'代码补全'}).count(),0);
+    await source.press('Tab');
+    assert.equal(await source.locator('.cm-line').last().textContent(),'print');
+    await source.press('Enter');
+    await page.keyboard.type('ord');
+    await menu.getByText('order_total',{exact:true}).waitFor();
+    await source.press('Escape');
+    await menu.waitFor({state:'hidden'});
+    assert.equal(await source.locator('.cm-line').last().textContent(),'ord');
+    await page.keyboard.type('er_');
+    await active.filter({hasText:'order_total'}).waitFor();
+    await source.press('Enter');
+    assert.deepEqual(await source.locator('.cm-line').allTextContents(),['order_total = 42','print','order_','']);
+    await source.press('Escape');
+    await save.click();await saved();
+    assert.equal(events.length,before);
+  });
+  await t.test('Python completion leaves IME composition and normal indentation alone',async()=>{
+    await editable(JSON.stringify({nbformat:4,cells:[{cell_type:'code',source:'value = 1',outputs:[]}]}));
+    await view.locator('section.code .input pre').filter({hasText:'value'}).dblclick();
+    await source.press('End');
+    await source.press('Enter');
+    await source.press('Tab');
+    assert.match(await source.locator('.cm-line').last().textContent(),/^\s+$/);
+    await page.keyboard.type('pr');
+    const menu=view.locator('.cm-tooltip-autocomplete');
+    await menu.waitFor();
+    const session=await page.context().newCDPSession(page);
+    await session.send('Input.imeSetComposition',{text:'i',selectionStart:1,selectionEnd:1});
+    await menu.waitFor({state:'hidden'});
+    await session.send('Input.insertText',{text:'中文'});
+    await session.detach();
+    await view.waitForFunction(()=>document.querySelector('.cm-content')?.textContent.endsWith('pr中文'));
+    await source.press('Enter');
+    await page.keyboard.type('pri');
+    await menu.getByText('print',{exact:true}).waitFor();
+    await source.press('Escape');
+    await source.press('Escape');
+    await save.click();await saved();
+  });
+  await t.test('find skips generated matches and permits empty replacements in raw cells',async()=>{
+    await editable(JSON.stringify({nbformat:4,cells:[{cell_type:'raw',source:'你你'}]}));
+    await view.locator('section.raw').waitFor();
+    await view.getByLabel('查找',{exact:true}).click();
+    const bar=view.getByRole('search');
+    await bar.getByLabel('查找内容').fill('你');
+    await bar.getByLabel('显示替换').click();
+    await bar.getByLabel('替换为').fill('你好');
+    await bar.getByRole('button',{name:'替换',exact:true}).click();
+    await bar.getByText('2 / 2').waitFor();
+    await bar.getByLabel('替换为').fill('');
+    await bar.getByRole('button',{name:'替换',exact:true}).click();
+    await view.locator('section.raw pre').filter({hasText:/^你好$/}).waitFor();
+    await bar.getByLabel('关闭').click();
+    await save.click();await saved();
+    assert.equal(JSON.parse(await readFile(copy,'utf8')).cells[0].source,'你好');
+  });
   await t.test('edit Markdown, insert/move/convert/delete, undo/redo and serial saves',async()=>{
     await editable(JSON.stringify(sample));
     const title=view.getByRole('heading',{name:'标题',exact:true});
@@ -326,6 +488,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.getByText(/超出宿主/).waitFor();
     await page.evaluate(()=>window.mode='delay');
     await save.click();await view.getByText('保存中…').waitFor();
+    await page.waitForFunction(()=>typeof window.resumeWrite==='function');
     await source.press('End');await page.keyboard.insertText(' 2');
     await page.evaluate(()=>window.resumeWrite());
     await view.getByText('未保存',{exact:true}).waitFor();

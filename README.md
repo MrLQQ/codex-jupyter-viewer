@@ -28,7 +28,7 @@ No browser extension, separate Jupyter server or npm install is required for nor
 
 | Platform | Automated checks | Desktop verification |
 | --- | --- | --- |
-| macOS | Kernel, drafts, local package and browser tests | Apple Silicon desktop acceptance passed on the 0.6 preview. Intel Mac desktop testing is pending. |
+| macOS | Kernel, drafts, local package and browser tests | Find, replace and automatic Python suggestions were verified on an Apple Silicon Mac with the 0.7 previews. Intel Mac desktop testing is pending. |
 | Windows | Kernel, drafts and local package with a pinned Node executable | Experimental. Use the PowerShell steps below. |
 | Linux (Ubuntu) | Kernel, drafts and local package | Desktop integration unverified. |
 
@@ -59,36 +59,48 @@ Select a cell and click **…** for the actions menu.
 
 ![Cell actions menu with clipboard, run range and clear output commands](docs/actions.png)
 
+## Find, replace and complete Python
+
+1. Click the magnifier or press **⌘F / Ctrl+F** with the viewer focused. Try `Saturday` in [Weekly orders](examples/weekly-orders.ipynb). There are five matches, including one in the saved output. Enter and Shift+Enter move forward and back. **Aa** toggles case sensitivity.
+2. Search covers the current Markdown, code and raw sources, including unsaved edits, plus text outputs and tracebacks. The pencil selects a source match in the editor. Expand the arrow to replace literal text. An empty replacement deletes the match.
+3. **Replace all** asks for confirmation and creates one undo step. It leaves outputs, attachments and metadata intact. Old results can become stale after edits. Replacement is unavailable in read-only files and during execution.
+
+![Finding Saturday in Weekly orders with the replacement field expanded](docs/find.png)
+
+In a Python cell, type `pr` to see suggestions automatically. Type `i` to narrow the list to `print`. Use ↑/↓ to select, **Tab** to accept and **Esc** to dismiss. Enter still inserts a newline. Suggestions use Python keywords, built-ins and names in the current cell. No kernel or network connection is needed.
+
+![Python suggestions appear automatically after typing pr](docs/completion.png)
+
 ## Keyboard shortcuts
 
 Select a cell and press Esc to leave the editor. In command mode use J/K or ↓/↑ to navigate, Enter to edit, A/B to insert code above/below, and M/Y to switch to Markdown/code. Ctrl+Enter runs in place, Shift+Enter advances. Execution still requires confirmation for a new kernel.
 
-## Install v0.6.0
+## Install v0.7.0
 
-Download the ZIP and its matching SHA-256 file from [Releases](https://github.com/MrLQQ/codex-jupyter-viewer/releases) when available. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+Download the ZIP and its matching SHA-256 file from [the v0.7.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.0). Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.6.0
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.7.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
 
 The launcher checks Homebrew, /usr/local/bin, the ChatGPT desktop bundle and PATH for Node.js. If `codex` is unavailable, the macOS build used for testing included a CLI at `/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`. Substitute that path if present.
 
-For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
+For a local install, extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.0.zip) into a permanent folder, including hidden files. From its root replace the first command above with `codex plugin marketplace add "$PWD"`.
 
 If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite free space, try `ditto -x -k "viewer.zip" "viewer-files"` in the download folder. Replace `viewer.zip` with the actual ZIP name and use a fresh destination. Open the extracted folder containing `package.json` before registering the marketplace.
 
 ### Windows · experimental
 
-Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.6.0.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
+Install Node.js 22+ and a compatible Codex CLI. Extract the [source ZIP](https://github.com/MrLQQ/codex-jupyter-viewer/archive/refs/tags/v0.7.0.zip), including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.6.0"
+$market = Join-Path $HOME "codex-notebooks-0.7.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks

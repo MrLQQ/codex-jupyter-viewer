@@ -25,6 +25,18 @@ Use disposable copies of the examples below in the Codex desktop panel. / 在 Co
 2. Enable only local drafts. Edit a heading, wait for the draft indicator and reopen the same file. Restore, then enable autosave and verify the change after reopening. Try a same-name copy in another folder to check isolation. / 仅开启本机草稿，修改标题，等草稿提示出现后重开文件。恢复草稿，开启自动保存，保存后重开核对。另一个目录的同名文件不应出现该草稿。
 3. [Execution demo · 运行验收](tests/运行验收.ipynb) — Check a trusted interpreter. Select the second code cell, run above, then run selected and below. Expect 42, a table and timings. Clear all outputs, undo, save and reopen. Results should persist without timings. / 检查可信解释器。选中第二个代码格，先运行上方，再从当前格运行到末尾。检查 42、表格和耗时。清除全部输出后撤销，保存再打开，应保留结果，耗时不写入文件。
 
+## 0.7 · Search and completion / 查找与补全
+
+- **Beta 1** · Search current sources and text outputs, replace literals in sources, undo in one step and complete Python locally. / 跨格查找源码和文本输出、字面替换、整批撤销和本地 Python 补全。
+- **Beta 2** · Automatic Python suggestions, filtered by prefix. / 输入时自动弹出 Python 候选，按前缀筛选。
+- **Verified on macOS** · Source replacement preserved the saved output in beta 1. Typing `prin` brought up `print` in beta 2. / macOS 桌面实测确认，第一版替换后保留了已保存的输出，第二版输入 `prin` 后自动出现 `print`。
+- **Desktop check** · On a copy of [Weekly orders](examples/weekly-orders.ipynb), find `Saturday` (5 hits), replace all (4 in sources) and undo. With Python off, type `pri` in a code cell and press Tab to accept the automatic `print` suggestion. / 在每周订单副本中查找 `Saturday`（5 处），全部替换（仅 4 处源码），撤销。保持内核关闭，在代码格输入 `pri`，应自动弹出 `print`，按 Tab 接受。
+
+## 0.8–0.9 · Planned / 后续计划
+
+- **0.8** · Python environments, variables and execution controls. / Python 环境管理、变量查看与运行交互。
+- **0.9** · Performance, compatibility and installation. / 性能、兼容性与安装体验。
+
 ## 1.0 · Distribution / 稳定发布
 
 - **Preview** · Versioned ZIP and SHA-256, [compatibility notes](README.md), [15-second walkthrough](docs/walkthrough.gif) and local CLI tests for switching versions and uninstalling. / 预览版提供带校验值的 ZIP、[兼容表](README.zh-CN.md)、[15 秒演示](docs/walkthrough.gif)和本机 CLI 版本切换及卸载测试。

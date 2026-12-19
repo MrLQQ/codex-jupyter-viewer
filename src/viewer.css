@@ -184,3 +184,19 @@ dialog.commands{width:min(360px,94vw);max-height:80vh;padding:10px;color:var(--t
 .commands button span{overflow-wrap:anywhere}
 .markdown :is(h1,h2,h3,h4,h5,h6){scroll-margin-top:40px}
 @media(max-width:480px){.cell-tools{max-width:calc(100% - 40px)}.cell-tools select{min-width:48px}}
+
+.find{background:var(--surface);border-bottom:1px solid var(--line);padding:6px 12px;font-size:13px}
+.find>div{display:flex;align-items:center;gap:4px}
+.find>div+div{margin-top:5px}
+.find input{flex:1;min-width:0;color:inherit;background:var(--canvas);border:1px solid var(--line);border-radius:7px;font:inherit;padding:4px 8px}
+.find>div button{min-height:28px;padding:0 5px}
+.find [aria-pressed=true]{background:var(--hover);color:var(--accent)}
+.find [aria-expanded=true] svg{transform:rotate(90deg)}
+.find small{white-space:nowrap;color:var(--muted);font-size:12px;padding:0 4px}
+.hit span{flex:1;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;max-height:3.3em;overflow:auto;font-family:ui-monospace,monospace}
+.hit mark{background:light-dark(#ffeb99,#805918);color:inherit;border-radius:3px}
+.source-editor .cm-tooltip.cm-tooltip-autocomplete{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 4px 16px #0002}
+.source-editor .cm-tooltip.cm-tooltip-autocomplete ul li{padding:4px 8px;line-height:1.35}
+.source-editor .cm-tooltip-autocomplete li:hover{background:var(--hover)}
+.source-editor .cm-tooltip.cm-tooltip-autocomplete ul li[aria-selected]{background:var(--accent);color:var(--surface)}
+.source-editor .cm-completionMatchedText{font-weight:650;text-decoration:none}

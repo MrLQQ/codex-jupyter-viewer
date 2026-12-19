@@ -1,4 +1,5 @@
 import { Navigation } from './navigation';
+import { useFind } from './find';
 import { Locale, initialLanguage, remember, useT, type Language } from './locale';
 import { createRoot } from 'react-dom/client';
 import { useState, useRef, useLayoutEffect, memo, Component, type ReactNode } from 'react';
@@ -14,12 +15,12 @@ import math from 'remark-math';
 import katex from 'rehype-katex';
 import hljs from 'highlight.js/lib/core';
 import python from 'highlight.js/lib/languages/python';
-import { imageSource, lines, markdownImage, parseNotebook, type Cell } from './notebook';
+import { imageSource, lines, markdownImage, outputText, parseNotebook, type Cell } from './notebook';
 import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.6.0'});
+const app = new App({name:'Jupyter Viewer', version:'0.7.0'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
@@ -75,9 +76,7 @@ function Output({output:o}:{output:NonNullable<Cell['outputs']>[number]}) {
   const table=staticTable(lines(o.data?.['text/html']));
   if (table) return <div className="scroll" dangerouslySetInnerHTML={{__html:table}}/>;
   const error=o.output_type==='error';
-  const text=error ? (Array.isArray(o.traceback)?o.traceback.join('\n'):lines(o.evalue))
-    : lines(o.text) || lines(o.data?.['text/plain']);
-  return <pre className={error||o.name==='stderr'?'error':''}>{text ? text.replace(/\x1b\[[0-9;]*m/g,'') : t('该输出没有可预览的静态内容。')}</pre>;
+  return <pre className={error||o.name==='stderr'?'error':''}>{outputText(o)||t('该输出没有可预览的静态内容。')}</pre>;
 }
 
 const Preview=memo(function Preview({cell,run,busy,partial}:{cell:Cell;partial?:Cell['outputs'];run?:()=>void;busy?:boolean}) {
@@ -158,14 +157,15 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
   const [visited,setVisited]=useState(visible);
   const book=useNotebook(app,doc,extensions,()=>{notice('正在重新加载…');void load();});
   const kernel=useKernel(app,book);
+  const find=useFind(book,kernel.busy);
   useLayoutEffect(()=>{
     hasChanges=book.changed;
     return ()=>{hasChanges=false;};
   },[book.changed]);
   return <div className="viewer">
-    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<><Navigation book={book} kernel={kernel}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
+    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{find.button}<Navigation book={book} kernel={kernel}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
       toggle={()=>{setVisited(true);setVisible(!visible);}}/>
-    {book.banner}{kernel.prompt}
+    {find.panel}{book.banner}{kernel.prompt}
     <div className="workspace">
       <div className="reader"><main className={book.cells.length>=100?'long':undefined}>
         {error?<p role="status" className="message">{t('无法打开 Notebook')} · {t(error)}</p>:
