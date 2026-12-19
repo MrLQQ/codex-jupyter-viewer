@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
@@ -23,10 +23,10 @@ test('save options in isolated viewer tabs',async t=>{
   t.after(async()=>{await browser.close();await client.close();await rm(home,{recursive:true,force:true});});
   await client.connect(new StdioClientTransport({command:process.execPath,args:['plugin/dist/server.mjs'],
     env:{HOME:home,USERPROFILE:home}}));
-  const call=(name,args={})=>client.callTool({name,arguments:args,_meta:{'openai/resource':{path}}});
+  const call=(name,args={},file=path)=>client.callTool({name,arguments:args,_meta:{'openai/resource':{path:file}}});
   const drafts=async()=> (await call('list_drafts')).structuredContent.entries;
   const errors=[];
-  async function open(text=original,etag='v1',blocked=false,fault='') {
+  async function open(text=original,etag='v1',blocked=false,fault='',host={}) {
     const page=await browser.newPage({viewport:{width:900,height:740}});
     page.setDefaultTimeout(6000);
     page.on('pageerror',err=>errors.push(err.message));
@@ -42,9 +42,10 @@ test('save options in isolated viewer tabs',async t=>{
     await page.route('https://viewer.test/',route=>route.fulfill({contentType:'text/html',body:'<body></body>'}));
     await page.goto('https://viewer.test/');
     await page.exposeFunction('tool',({name,arguments:args})=>blocked&&name.endsWith('_drafts')?
-      {isError:true,content:[]}:call(name,args));
-    await page.evaluate(({html,text,etag})=>{
-      window.writes=[];
+      {isError:true,content:[]}:call(name,args,host.path));
+    await page.evaluate(({html,text,etag,host})=>{
+      window.writes=[];window.draftCalls=[];window.writable=host.writable!==false;
+      window.reads=[];window.tools=[];
       const panel=document.createElement('iframe');
       panel.name='viewer';panel.style='position:fixed;inset:0;width:100%;height:100%;border:none';
       const send=(method,params)=>panel.contentWindow.postMessage({jsonrpc:'2.0',method,params},'*');
@@ -53,11 +54,27 @@ test('save options in isolated viewer tabs',async t=>{
         const {method,id,params}=event.data;
         const reply=result=>panel.contentWindow.postMessage({jsonrpc:'2.0',id,result},'*');
         if(method==='ui/initialize')reply({protocolVersion:params.protocolVersion,hostInfo:{name:'test',version:'1'},
-          hostCapabilities:{serverTools:{},experimental:{'openai/resource':{}}},hostContext:{locale:'en-US'}});
-        if(method==='ui/notifications/initialized')send('ui/notifications/tool-input',
-          {arguments:{file:{name:'notes.ipynb',resourceUri:'host-resource://'+Math.random()}}});
-        if(method==='tools/call')reply(await window.tool(params));
-        if(method==='resources/read')reply({contents:[{uri:params.uri,text,_meta:{'openai/resource':{etag,writable:true}}}]});
+          hostCapabilities:{serverTools:{},experimental:host.noResource?{}:{'openai/resource':{}}},hostContext:{locale:'en-US'}});
+        if(method==='ui/notifications/initialized'){
+          window.loadFile=()=>send('ui/notifications/tool-input',
+            {arguments:{file:{name:'notes.ipynb',resourceUri:'host-resource://'+Math.random()}}});
+          window.loadFile();
+        }
+        if(method==='tools/call'){
+          window.tools.push(params.name);
+          if(params.name.includes('_draft'))window.draftCalls.push(params.name);
+          const result=await window.tool(params);
+          if(window.hold===params.name)await new Promise(resolve=>window.releaseDraft=resolve);
+          reply(result);
+        }
+        if(method==='resources/read'){
+          window.reads.push(params);
+          const payload=window.payload??host.payload??{text};
+          const contents=(Array.isArray(payload)?payload:[payload]).map(fields=>({uri:params.uri,
+            _meta:{'openai/resource':{etag:window.changedVersion?'new':etag,writable:window.writable}},...fields}));
+          if(window.holdRead)await new Promise(resolve=>window.releaseRead=resolve);
+          reply({contents});
+        }
         if(method==='openai/resources/write'){
           window.writes.push(params);
           if(window.delay)await new Promise(resolve=>window.resume=resolve);
@@ -67,9 +84,10 @@ test('save options in isolated viewer tabs',async t=>{
         }
       });
       panel.srcdoc=html;document.body.append(panel);
-    },{html,text,etag});
+    },{html,text,etag,host});
     const view=page.frameLocator('iframe');
-    await view.getByText(fault?/^(Saved|Read only)$/:'Saved',{exact:true}).waitFor();
+    if(host.invalid)await view.locator('section, p.message[role=status]').filter({hasNotText:/Loading/}).first().waitFor();
+    else await view.getByText(fault||host.noResource?/^(Saved|Read only)$/:'Saved',{exact:true}).waitFor();
     const options=view.getByRole('button',{name:'Save options',exact:true});
     const dialog=view.getByRole('dialog',{name:'Save options'});
     const finish=()=>dialog.getByText('Done',{exact:true}).click();
@@ -270,6 +288,291 @@ test('save options in isolated viewer tabs',async t=>{
     assert.ok(await tab.view.getByRole('button',{name:'Save',exact:true}).isDisabled());
     assert.deepEqual(await tab.page.evaluate(()=>window.writes),[]);
     await tab.page.close();
+  });
+  const blob=text=>({blob:Buffer.from(text).toString('base64')});
+  const other=rich.replace('Original','OTHER_NOTEBOOK');
+  const wrong={uri:'host-resource://foreign',text:other};
+  const checkRejected=async({view,page})=>{
+    assert.equal(await view.locator('section,header,dialog,.cm-content').count(),0);
+    const notice=await view.getByRole('status').innerText();
+    assert.match(notice,/reopen/i);
+    assert.doesNotMatch(notice,/OTHER_NOTEBOOK|host-resource|Original/);
+    await page.keyboard.press('ControlOrMeta+s');await page.keyboard.press('Control+Enter');
+    assert.deepEqual(await page.evaluate(()=>[window.writes,window.draftCalls]),[[],[]]);
+  };
+  await t.test('reject mismatched, multiple or ambiguous resources before mounting a notebook',async()=>{
+    for(const payload of [wrong,{uri:wrong.uri,...blob(other)},[],[{text:rich},wrong],[wrong,{text:rich}],
+      [{text:rich},{text:rich}],{}, {uri:null,text:other},{text:rich,...blob(rich)},{...blob(rich),text:rich},
+      {text:rich,...blob(other)},{...blob(other),text:rich},{text:rich,blob:null},{...blob(other),text:123}]){
+      const tab=await open(original,'v1',false,'',{invalid:true,payload});
+      try {
+        await checkRejected(tab);
+        assert.deepEqual(await tab.page.evaluate(()=>window.tools),[]);
+      } finally {await tab.page.close();}
+    }
+  });
+  await t.test('standard reads stay read-only and validate the same identity and representation',async()=>{
+    for(const payload of [{text:rich},blob(rich),wrong,{text:rich,...blob(other)}]){
+      const invalid=payload===wrong||('text' in payload && 'blob' in payload);
+      const tab=await open(original,'v1',false,'',{invalid,payload,noResource:true});
+      assert.equal(await tab.page.evaluate(()=>window.reads.some(p=>p._meta?.['openai/resource'])),false);
+      if(invalid)await checkRejected(tab);
+      else {
+        await tab.view.getByText('Read only',{exact:true}).waitFor();
+        await tab.view.getByText('Original',{exact:true}).waitFor();
+        assert.equal(await tab.options.count(),0);
+      }
+      await tab.page.close();
+    }
+  });
+  await t.test('a late resource cannot replace a newer rejection, and a fresh open can recover',async()=>{
+    const tab=await open();
+    const {page,view}=tab;
+    await page.evaluate(text=>{window.payload={text};window.holdRead=true;window.loadFile();},other);
+    await page.waitForFunction(()=>window.releaseRead);
+    await page.evaluate(bad=>{window.holdRead=false;window.payload=bad;window.loadFile();},wrong);
+    await view.getByText(/reopen/i).waitFor();
+    await page.evaluate(()=>window.releaseRead());
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    await checkRejected(tab);
+    await page.evaluate(()=>{window.payload=undefined;window.loadFile();});
+    await view.getByText('Original',{exact:true}).waitFor();
+    assert.ok(await page.evaluate(()=>window.reads.every(p=>p._meta?.['openai/resource']?.representation==='text')));
+    await page.close();
+  });
+  await t.test('ordinary blob editing preserves the UTF-8 signature and exact numbers',async()=>{
+    const raw='\uFEFF'+rich.replace('Original','原文 🧪');
+    const tab=await open(raw,'v1',false,'',{payload:blob(raw)});
+    await tab.view.getByText('原文 🧪',{exact:true}).waitFor();
+    await tab.edit('Edited');
+    assert.equal(await save(tab),raw.replace('原文 🧪','Edited'));
+    await tab.page.close();
+  });
+  await t.test('precision-only read mode exposes existing drafts on demand without mutations',async t=>{
+    const source=await open(rich);
+    await source.enable('Keep local drafts');await source.edit('Keep exact numbers');
+    await source.view.getByText(/Draft stored locally/).waitFor();
+    const {binding,entries}=(await call('list_drafts')).structuredContent;
+    const id=entries[0].id;
+    const expected=rich.replace('Original','Keep exact numbers');
+    assert.equal((await call('read_draft',{binding,id})).structuredContent.text,expected);
+    assert.deepEqual(await source.page.evaluate(()=>window.writes),[]);
+    await source.page.close();
+
+    const limited=async(host={},etag='v1')=>{
+      const tab=await open(rich,etag,false,'raw',host);
+      const {view,page}=tab;
+      await view.getByRole('alert').getByText(/number precision/i).waitFor();
+      assert.equal(await tab.options.count(),0);
+      assert.deepEqual(await page.evaluate(()=>window.draftCalls),[]);
+      await view.locator('body').evaluate(()=>{
+        window.copies=[];
+        Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copies.push(text)}});
+      });
+      const button=view.getByRole('button',{name:'View local drafts'});
+      const panel=view.getByRole('dialog',{name:'View local drafts'});
+      return {...tab,button,panel,select:()=>panel.getByLabel('Local drafts',{exact:true}).selectOption(id),
+        preview:panel.getByLabel('Draft contents'),copy:panel.getByRole('button',{name:'Copy draft'})};
+    };
+    const check=async tab=>{
+      assert.deepEqual(await tab.page.evaluate(()=>window.writes),[]);
+      assert.deepEqual(await drafts(),entries);
+      assert.equal((await call('read_draft',{binding,id})).structuredContent.text,expected);
+      await tab.page.close();
+    };
+    const tab=await limited();
+    assert.equal(await tab.button.count(),1);
+    await tab.button.press('Enter');
+    await tab.panel.getByLabel('Local drafts',{exact:true}).waitFor();
+    assert.deepEqual(await tab.page.evaluate(()=>window.draftCalls),['list_drafts']);
+    await tab.select();
+    assert.equal(await tab.preview.inputValue(),expected);
+    assert.ok(await tab.preview.evaluate(el=>el.readOnly));
+    assert.equal(await tab.panel.locator('input').count(),0);
+    assert.equal(await tab.panel.getByText(/Restore to editor|Delete draft/).count(),0);
+    assert.deepEqual(await tab.preview.evaluate(()=>window.copies),[]);
+    await tab.copy.click();await tab.panel.getByText('Copied',{exact:true}).waitFor();
+    assert.deepEqual(await tab.preview.evaluate(()=>window.copies),[expected]);
+    await tab.preview.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('denied');};});
+    await tab.copy.click();await tab.panel.getByText(/Clipboard unavailable/).waitFor();
+    assert.equal(await tab.preview.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),expected);
+    assert.equal(await tab.panel.getByText('Copied',{exact:true}).count(),0);
+    await tab.page.keyboard.press('Escape');
+    await tab.view.locator('section.markdown').first().dblclick();
+    assert.equal(await tab.editor.count(),0);
+    await tab.page.keyboard.press('ControlOrMeta+s');
+    assert.deepEqual(await tab.page.evaluate(()=>window.draftCalls),['list_drafts','read_draft']);
+    await check(tab);
+
+    const changed=blob(rich.replace('1e-330','0'));
+    for(const [stage,payload] of [
+      ['list',changed],['preview',changed],['copy',changed],['text',{text:rich+' '}],
+      ['signature',blob('\uFEFF'+rich)],['invalid UTF-8',{blob:'/w=='}],['invalid base64',{blob:'!'}],
+      ['late-en',changed],['late-zh',changed],['same',blob(rich)],
+      ['list-mixed',{text:rich,...changed}],['preview-mixed',{...changed,text:rich}],
+      ['late-mixed',{text:rich,...blob(rich)}],['copy-mixed',{...blob(rich),text:rich}],
+      ['copy-malformed',{text:rich,blob:'!'}],['copy-multiple',[{text:rich},wrong]]
+    ])await t.test('check draft resource at '+stage,async()=>{
+      const late=stage.startsWith('late-'),zh=stage==='late-zh';
+      const item=await limited({payload:late?{text:rich}:blob(rich)});
+      const {page,view}=item;
+      if(zh)await view.getByLabel('切换到中文').click();
+      const panel=view.locator('dialog.saving');
+      const change=()=>page.evaluate(value=>window.payload=value,payload);
+      const action=stage.split('-')[0];
+      if(action==='list')await change();
+      if(late)await page.evaluate(()=>window.hold='read_draft');
+      await view.getByRole('button',{name:zh?'查看本机草稿':'View local drafts'}).click();
+      if(action!=='list'){
+        await panel.locator('select').waitFor();
+        if(action==='preview')await change();
+        await panel.locator('select').selectOption(id);
+        if(late){
+          await page.waitForFunction(()=>window.releaseDraft);
+          await change();await page.evaluate(()=>window.releaseDraft());
+        } else if(action!=='preview'){
+          assert.equal(await item.preview.inputValue(),expected);
+          await change();await item.copy.click();
+        }
+      }
+      if(stage==='same'){
+        await panel.getByText('Copied',{exact:true}).waitFor();
+        assert.deepEqual(await view.locator('body').evaluate(()=>window.copies),[expected]);
+      } else {
+        await panel.getByRole('alert').filter({hasText:zh?/无法确认文件权限/:/Could not verify file/}).waitFor();
+        assert.equal(await panel.locator('textarea,select').count(),0);
+        assert.equal(await panel.getByRole('button',{name:/Copy draft|复制草稿/}).count(),0);
+        assert.deepEqual(await view.locator('body').evaluate(()=>window.copies),[]);
+      }
+      assert.deepEqual(await page.evaluate(()=>window.draftCalls),
+        action==='list'?[]:action==='preview'?['list_drafts']:['list_drafts','read_draft']);
+      await check(item);
+    });
+
+    for(const opts of [{writable:false},{noResource:true},{noVersion:true}]){
+      const denied=await limited(opts,opts.noVersion?null:'v1');
+      assert.equal(await denied.button.count(),0);
+      await check(denied);
+    }
+    await mkdir(join(home,'other'));
+    const other=join(home,'other','notes.ipynb');await writeFile(other,rich);
+    const isolated=await limited({path:other});
+    await isolated.button.click();
+    await isolated.panel.getByText(/No local drafts/).waitFor();
+    assert.equal(await isolated.panel.locator('select,textarea').count(),0);
+    await check(isolated);
+
+    for(const stage of ['list_drafts','read_draft','copy','version','switch']){
+      const late=await limited();
+      await late.page.evaluate(stage=>window.hold=stage==='switch'?'read_draft':stage,stage);
+      await late.button.click();
+      if(stage!=='list_drafts')await late.select();
+      if(stage==='copy' || stage==='version'){
+        assert.equal(await late.preview.inputValue(),expected);
+        await late.page.evaluate(stage=>{
+          if(stage==='copy')window.writable=false;
+          else window.changedVersion=true;
+        },stage);
+        await late.copy.click();
+      } else {
+        await late.page.waitForFunction(()=>window.releaseDraft);
+        await late.page.evaluate(stage=>{
+          window.writable=false;
+          if(stage==='switch')window.loadFile();
+        },stage);
+        if(stage==='switch')await late.button.waitFor({state:'detached'});
+        await late.page.evaluate(()=>window.releaseDraft());
+      }
+      if(stage!=='switch')await late.panel.getByRole('alert').waitFor();
+      assert.equal(await late.view.locator('dialog.saving select,dialog.saving textarea').count(),0);
+      assert.deepEqual(await late.view.locator('body').evaluate(()=>window.copies),[]);
+      await check(late);
+    }
+  });
+  async function discard(tab) {
+    await tab.view.getByText('Discard and reload',{exact:true}).click();
+    await tab.view.getByText('Discard changes',{exact:true}).click();
+  }
+  async function recovery(tab,source,text) {
+    const {page,view}=tab;
+    await view.getByRole('alert').filter({hasText:/Reload failed.*unsaved/}).waitFor();
+    assert.equal(await view.locator('section').first().locator('pre').textContent(),source);
+    assert.equal(await view.locator('header,dialog,.cm-content,.cell-tools').count(),0);
+    assert.doesNotMatch(await view.locator('body').innerText(),/OTHER_NOTEBOOK|host-resource/);
+    const full=view.getByLabel('Full notebook text');
+    await view.locator('summary').click();
+    assert.ok(await full.evaluate(el=>el.readOnly));
+    await full.press('ControlOrMeta+a');
+    assert.equal(await full.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),text);
+    await view.locator('section pre').first().dblclick();
+    await page.keyboard.press('ControlOrMeta+s');await page.keyboard.press('Shift+Enter');
+    assert.equal(await view.locator('.cm-content').count(),0);
+    assert.deepEqual(await page.evaluate(()=>[window.writes,window.draftCalls,window.tools]),[[],[],[]]);
+  }
+  await t.test('discard does not delete the local draft before a valid reload',async()=>{
+    const tab=await open();
+    await tab.enable('Keep local drafts');await tab.edit('Preserve this draft');
+    await tab.view.getByText(/Draft stored locally/).waitFor();
+    const before=await drafts();
+    await tab.page.evaluate(value=>{window.payload=value;window.draftCalls=[];window.tools=[];},wrong);
+    await discard(tab);
+    await recovery(tab,'Preserve this draft',original.replace('Original','Preserve this draft'));
+    assert.deepEqual(await drafts(),before);
+    await tab.page.evaluate(()=>{window.payload=undefined;window.holdRead=true;});
+    await tab.view.getByRole('button',{name:/Retry and discard/}).evaluate(b=>{b.click();b.click();});
+    await tab.page.waitForFunction(()=>window.releaseRead);
+    assert.deepEqual(await drafts(),before);
+    await tab.page.evaluate(()=>window.releaseRead());
+    await tab.view.getByText('Original',{exact:true}).waitFor();
+    assert.deepEqual(await tab.page.evaluate(()=>[window.reads.length,window.draftCalls,window.writes]),[3,['delete_draft'],[]]);
+    assert.deepEqual(await drafts(),before.slice(1));
+    await tab.page.close();
+  });
+  const latest='x = 222 # 未保存甲-只有本次';
+  for(const [kind,payload] of [
+    ['wrong URI',wrong],['mixed',{blob:blob(other).blob,text:rich}],['multiple',[{text:rich},wrong]],
+    ['bad encoding',{blob:'%%'}],['bad JSON',{text:'{'}],['reused version',{text:other}],
+    ['revoked',{text:rich,_meta:{'openai/resource':{etag:'v2',writable:false}}}],
+    ['missing version',{text:rich,_meta:{'openai/resource':{writable:true}}}]
+  ]) await t.test('failed reload keeps the latest unsaved content without drafts: '+kind,async()=>{
+    const tab=await open(rich);
+    const before=await drafts();
+    await tab.edit(latest);
+    await tab.page.evaluate(value=>{window.payload=value;window.tools=[];},payload);
+    await discard(tab);
+    await recovery(tab,latest,rich.replace('Original',latest));
+    assert.deepEqual(await drafts(),before);
+    assert.equal(await tab.page.evaluate(()=>window.reads.length),2);
+    await tab.page.close();
+  });
+  await t.test('cancel keeps editing, a late reload cannot replace newer input or clear another draft',async()=>{
+    const tab=await open();
+    const {page,view}=tab;
+    await tab.enable('Keep local drafts');await tab.edit('Earlier');
+    await view.getByText(/Draft stored locally/).waitFor();
+    const before=await drafts();
+    await tab.options.click();await tab.dialog.getByLabel('Keep local drafts').uncheck();await tab.finish();
+    await tab.edit('Cancel this discard');
+    await view.getByText('Discard and reload',{exact:true}).click();
+    await view.getByText('Cancel',{exact:true}).click();
+    await view.getByText('Cancel this discard',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.reads.length),1);
+    await tab.enable('Autosave this notebook');await tab.edit(latest);
+    await page.evaluate(()=>{window.tools=[];window.draftCalls=[];window.holdRead=true;});
+    await discard(tab);await page.waitForFunction(()=>window.releaseRead);
+    await page.evaluate(()=>window.loadFile());
+    await view.getByText(/Reload failed/).waitFor();
+    await page.evaluate(()=>{window.holdRead=false;window.releaseRead();});
+    await page.waitForTimeout(2200);
+    await recovery(tab,latest,original.replace('Original',latest));
+    assert.deepEqual(await drafts(),before);
+    assert.equal(await page.evaluate(()=>window.reads.length),2);
+    await page.evaluate(value=>{window.changedVersion=true;window.payload=value;},blob(rich));
+    await view.getByRole('button',{name:/Retry and discard/}).click();
+    await view.getByText('Original',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.draftCalls),['delete_draft']);
+    assert.deepEqual(await drafts(),before.slice(1));
+    await page.close();
   });
   assert.deepEqual(errors,[]);
 });

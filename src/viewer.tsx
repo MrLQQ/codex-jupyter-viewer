@@ -8,7 +8,7 @@ import { useState, useRef, useLayoutEffect, memo, Component, type ReactNode } fr
 import { App } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions, OpenAIFileEntrypointInputSchema } from '@openai/mcp-extensions/app';
 import { useKernel, staticTable } from './use-kernel';
-import { useNotebook, type Document } from './workbench';
+import { useNotebook, type Document, type Reload } from './workbench';
 import { FileTree } from './file-tree';
 import { Folders, ChevronDown, Copy, Check, Play, X, ImageOff, ZoomIn } from 'lucide-react';
 import Markdown, {defaultUrlTransform} from 'react-markdown';
@@ -17,7 +17,8 @@ import math from 'remark-math';
 import katex from 'rehype-katex';
 import hljs from 'highlight.js/lib/core';
 import python from 'highlight.js/lib/languages/python';
-import { imageSource, lines, markdownImage, outputText, parseNotebook, type Cell } from './notebook';
+import { imageSource, lines, markdownImage, outputText, parseNotebook, precisionRisk, type Cell } from './notebook';
+import { readNotebookResource } from './resource';
 import './viewer.css';
 
 hljs.registerLanguage('python',python);
@@ -147,7 +148,7 @@ class CellBoundary extends Component<{children:ReactNode;index:number}> {
 
 let hasChanges=false;
 let preference:Language|undefined;
-type ViewerProps={doc?:Document;error?:string};
+type ViewerProps={doc:Document};
 function Viewer(props:ViewerProps) {
   const [language,setLanguage]=useState(()=>preference??initialLanguage(app.getHostContext()?.locale));
   useLayoutEffect(()=>{document.documentElement.lang=language==='zh'?'zh-CN':'en';},[language]);
@@ -160,11 +161,11 @@ function Viewer(props:ViewerProps) {
     <Panel {...props} language={language} switchLanguage={switchLanguage}/>
   </Locale.Provider>;
 }
-function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Language;switchLanguage:()=>void}) {
+function Panel({doc,language,switchLanguage}:ViewerProps & {language:Language;switchLanguage:()=>void}) {
   const t=useT();
   const [visible,setVisible]=useState(()=>window.innerWidth>=690);
   const [visited,setVisited]=useState(visible);
-  const book=useNotebook(app,doc,extensions,()=>{notice('正在重新加载…');void load();});
+  const book=useNotebook(app,doc,extensions,snapshot=>void load(snapshot));
   const kernel=useKernel(app,book);
   const find=useFind(book,kernel.busy);
   const outline=useOutline(book,visible,()=>setVisible(false));
@@ -180,8 +181,7 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
       <div className="notebook" ref={outline.container}>
         {outline.panel}
         <div className="reader"><main className={book.cells.length>=100?'long':undefined}>
-          {error?<p role="status" className="message">{t('无法打开 Notebook')} · {t(error)}</p>:
-            !book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
+          {!book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
           {book.cells.map((cell,i)=><CellBoundary key={cell.id?'id:'+cell.id:'index:'+i} index={i+1}>
             <CellView cell={cell} index={i} book={book} kernel={kernel}/>
           </CellBoundary>)}
@@ -195,30 +195,79 @@ function Panel({doc,error,language,switchLanguage}:ViewerProps & {language:Langu
 }
 
 let uri='', generation=0, connected=false;
-function Notice({message}:{message:string}) {
+function Notice({message,failed}:{message:string;failed:boolean}) {
   const t=useT();
-  return <p role="status" className="message">{t(message)}</p>;
+  return <p role="status" className="message">{failed && t('无法打开 Notebook')+' · '}{t(message)}</p>;
 }
-function notice(message:string) {
-  root.render(<Locale.Provider value={preference??initialLanguage(connected?app.getHostContext()?.locale:undefined)}><Notice message={message}/></Locale.Provider>);
+function notice(message:string,failed=false) {
+  root.render(<Locale.Provider value={preference??initialLanguage(connected?app.getHostContext()?.locale:undefined)}><Notice message={message} failed={failed}/></Locale.Provider>);
 }
-async function load() {
+// No editor, kernel shortcuts or draft timers run against an unverified resource.
+function Recovery({snapshot,retry}:{snapshot:Reload;retry?:()=>void}) {
+  const t=useT();
+  useLayoutEffect(()=>{
+    function warn(e:BeforeUnloadEvent) {e.preventDefault();e.returnValue=true;}
+    function shortcut(e:KeyboardEvent) {
+      if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s') e.preventDefault();
+    }
+    window.addEventListener('beforeunload',warn);
+    window.addEventListener('keydown',shortcut,true);
+    return ()=>{
+      window.removeEventListener('beforeunload',warn);
+      window.removeEventListener('keydown',shortcut,true);
+    };
+  },[]);
+  return <div className="viewer">
+    <div className="feedback" role={retry?'alert':'status'}>
+      <span className="unsaved">{t(retry?'重载失败，未保存的编辑仍在本页。请先复制需要的内容，再重试。':'正在重新加载…')}</span>
+      {retry && <button onClick={retry}>{t('重试并在成功后放弃修改')}</button>}
+    </div>
+    <div className="reader"><main>
+      <details><summary>{t('复制完整 Notebook 内容')}</summary>
+        <textarea readOnly rows={8} style={{width:'100%'}} aria-label={t('完整 Notebook 内容')} value={snapshot.text}/>
+      </details>
+      {snapshot.cells.map((cell,i)=><section key={i} className={cell.cell_type} aria-label={t('单元格 ')+(i+1)}>
+        <div className="input"><pre>{lines(cell.source)}</pre></div>
+      </section>)}
+    </main></div>
+  </div>;
+}
+let interruptReload:(()=>void)|undefined;
+async function load(snapshot?:Reload) {
   if (!connected || !uri) return;
   const ticket=++generation;
+  const current=()=>ticket===generation;
+  function recover(failed:boolean) {
+    if (!snapshot) return;
+    const attempt=generation;
+    interruptReload=failed?()=>{}:()=>{generation++;recover(true);};
+    const retry=()=>{if (attempt===generation) void load(snapshot);};
+    root.render(<Locale.Provider value={preference??initialLanguage(app.getHostContext()?.locale)}>
+      <Recovery snapshot={snapshot} retry={failed?retry:undefined}/>
+    </Locale.Provider>);
+  }
+  if (snapshot) recover(false);
+  const resource=await readNotebookResource(app,uri,extensions.resources).catch(()=>undefined);
+  if (!current()) return;
+  if (!resource) {
+    if (snapshot) return recover(true);
+    notice('无法核对文件身份或内容。请重新打开文件重试。',true);
+    return;
+  }
   try {
-    const result=extensions.resources ? await extensions.resources.read({uri,representation:'text'}) :
-      await app.readServerResource({uri});
-    if (ticket!==generation) return;
-    const item=result.contents[0];
-    if (!item) throw new Error('宿主未返回文件内容。');
-    const raw='text' in item?item.text:
-      new TextDecoder().decode(Uint8Array.from(atob(String(item.blob)), c=>c.charCodeAt(0)));
-    const meta=item._meta?.['openai/resource'] as {writable?:boolean;etag?:string}|undefined;
-    const etag=meta?.writable===true && typeof meta.etag==='string'?meta.etag:undefined;
-    root.render(<Viewer key={ticket} doc={{nb:parseNotebook(raw),raw,uri,etag}}/>);
+    const nb=parseNotebook(resource.raw);
+    if (snapshot) {
+      if (!resource.etag || nb[precisionRisk] ||
+          (resource.etag===snapshot.baseline.etag && resource.raw!==snapshot.baseline.raw)) return recover(true);
+      // The discard is committed only after the same file passes every check.
+      interruptReload=()=>{};
+      await snapshot.clear();
+      interruptReload=undefined;
+    }
+    if (current()) root.render(<Viewer key={ticket} doc={{...resource,nb,current}}/>);
   } catch (error) {
-    if (ticket===generation) root.render(<Viewer key={ticket}
-      error={error instanceof Error?error.message:'读取失败'}/>);
+    if (current() && snapshot) return recover(true);
+    if (current()) notice(error instanceof Error?error.message:'读取失败',true);
   }
 }
 function theme(value?:string) {
@@ -226,6 +275,7 @@ function theme(value?:string) {
 }
 notice('正在读取 Notebook…');
 app.addEventListener('toolinput',({arguments:args})=>{
+  if (interruptReload) {interruptReload();return;}
   if (hasChanges) return;
   const input=OpenAIFileEntrypointInputSchema.safeParse(args);
   generation++;

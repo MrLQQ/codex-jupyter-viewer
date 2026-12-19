@@ -45,6 +45,17 @@ function needsRawNumbers(text:string) {
   return false;
 }
 
+// Compare the exact same text on open and on draft access, including any BOM.
+export function resourceText(item:{text:string}|{blob:string}) {
+  if ('text' in item && !('blob' in item)) return item.text;
+  if ('blob' in item && !('text' in item)) {
+    const bytes=atob(item.blob);
+    if (btoa(bytes)===item.blob)
+      return new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(Uint8Array.from(bytes,c=>c.charCodeAt(0)));
+  }
+  throw new Error('文件为空或 JSON 格式损坏。');
+}
+
 export function parseNotebook(text: string): Notebook {
   let nb;
   let unsafe=false;

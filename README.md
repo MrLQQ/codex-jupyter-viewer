@@ -53,6 +53,8 @@ Open **Save options** beside the save icon in a writable notebook. Both switches
 
 **Number precision.** v0.8.2 preserves the original JSON spelling of unchanged numbers in files and drafts, including metadata, attachments and outputs. If the host cannot preserve those numbers, the affected file opens read-only or draft restoration stops. Keep the original and draft, update the host and reopen the file.
 
+When number precision is the only reason a file is read-only, choose **View local drafts** beside the warning. Select a draft for this file to see its original JSON, then choose **Copy draft** or copy the text manually. You cannot restore, delete, edit or save in this mode. The host must still provide write access and a file version.
+
 v0.8.1 could round numbers even when you edited an unrelated cell. An upgrade cannot recover lost digits. Compare any affected file or draft with a trusted backup or earlier revision and restore the original values in a separate copy.
 
 To recover, reopen the same file, choose **Save options**, select a draft and review the JSON. **Restore to editor** leaves the original untouched and switches off autosave. Check your edits, then save manually. If the loaded version or content differs from the draft’s base, you can view or copy the draft but cannot apply it. Resolve any unsaved edits first.
