@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -37,6 +38,9 @@ function bundle(home,target=version) {
 function setup(t,executable=process.execPath) {
   const home=realpathSync(mkdtempSync(join(tmpdir(),'安装 test-')));
   t.after(()=>rmSync(home,{recursive:true,force:true}));
+  const temp=mkdtempSync(join(tmpdir(),'viewer-cli-'));
+  t.after(()=>rmSync(temp,{recursive:true,force:true}));
+  t.diagnostic(executable===process.execPath?'Simulated CLI':'Real Codex CLI, isolated profile');
   const config=join(home,'codex'),base=join(home,'.codex-jupyter-viewer');
   mkdirSync(config);
   mkdirSync(join(base,'drafts'),{recursive:true});
@@ -44,7 +48,7 @@ function setup(t,executable=process.execPath) {
   writeFileSync(join(config,'config.toml'),'# keep\n');
   for(const file of keep) writeFileSync(file,'# keep\n');
   const current=bundle(home);
-  const env={...process.env,HOME:home,USERPROFILE:home,CODEX_HOME:config,PATH:''};
+  const env={...process.env,HOME:home,USERPROFILE:home,CODEX_HOME:config,TMPDIR:temp,TEMP:temp,TMP:temp,PATH:''};
   function run(status,release=current,extra=[]) {
     const result=spawnSync(process.execPath,[join(release.root,'scripts/install.mjs'),'--archive',release.archive,
       '--tag',release.tag,'--cli',executable,'--codex-home',config,...extra],
@@ -165,18 +169,63 @@ test('installs without Git or Python, repeats, preserves edits, respects disable
   }
 });
 
-test('upgrades only with approval, restores an old install on failure and reports failed restoration',t=>{
-  const {home,run}=setup(t);
+test('upgrades only with approval, restores an old install on failure and reports failed restoration',async t=>{
+  const {home,config,run}=setup(t);
   const {save,state}=simulate(home);
   const old=bundle(home,'0.8.2');
   const previous=run(2,old);
   assert.equal(previous.version,'0.8.2');
   assert.match(run(1).error,/approval/);
   const approved=['--upgrade-from',old.archive];
+  const cache=join(config,'plugins/cache',market,name);
+  const viewer=join(cache,previous.version,'dist/viewer.html');
+  const before=readFileSync(viewer);
+  const intact=()=>{
+    assert.equal(state().root,previous.market);
+    assert.equal(state().other,'keep');
+    assert.equal(read(join(config,'config.toml')),'# keep\n');
+    assert.equal(existsSync(join(cache,version)),false);
+    assert.ok(readFileSync(viewer).equals(before));
+  };
+  await t.test('Windows exclusive cache lock blocks upgrade before mutation and releases cleanly (simulated CLI)',
+    {skip:process.platform!=='win32' && 'Requires native Windows file sharing'},async t=>{
+      assert.match(viewer,/安装 test-/);
+      // Only the fixture uses Python. Deny sharing until stdin closes, including on test failure.
+      const holder=spawn('python',['-I','-B','-c',`import _winapi as win,sys
+handle=win.CreateFile(sys.argv[1],win.GENERIC_READ,0,0,win.OPEN_EXISTING,0,0)
+try:
+    print("1",end="",flush=True)
+    sys.stdin.buffer.read(1)
+finally:
+    win.CloseHandle(handle)
+`,viewer],{windowsHide:true,timeout:60000,stdio:['pipe','pipe','inherit']});
+      const closed=once(holder,'close');
+      try {
+        const [ready]=await Promise.race([once(holder.stdout,'data'),closed]);
+        assert.deepEqual(ready,Buffer.from('1'));
+        const busy=()=>assert.throws(()=>readFileSync(viewer),{code:'EBUSY'});
+        busy();
+        const blocked=run(1,undefined,approved);
+        busy();
+        assert.match(blocked.error,/EBUSY.*viewer\.html/);
+        assert.equal(blocked.release,'passed');
+        assert.equal(blocked.installed,'failed');
+        assert.equal(blocked.transaction,undefined);
+        assert.equal(blocked.example,undefined);
+        t.diagnostic('Native read denied before and after upgrade preflight. No transaction started.');
+      } finally {
+        holder.stdin.end();
+        assert.deepEqual(await closed,[0,null]);
+      }
+      intact();
+      assert.equal(run(2,old).action,'verify');
+      t.diagnostic('Holder exited cleanly. Previous cache bytes and registration verified.');
+    });
   save({...state(),fail:version});
   const failed=run(1,undefined,approved);
   assert.match(failed.transaction.recovery,/restored/);
   assert.equal(state().root,previous.market);
+  intact();
   assert.equal(run(2,old).action,'verify');
   save({...state(),fail:'all'});
   const residual=run(1,undefined,approved).transaction.recovery;
@@ -190,6 +239,9 @@ test('upgrades only with approval, restores an old install on failure and report
   assert.equal(upgraded.version,version);
   assert.notEqual(upgraded.market,previous.market);
   assert.ok(existsSync(previous.market));
+  assert.ok(readFileSync(join(previous.market,'plugin/dist/viewer.html')).equals(before));
+  assert.equal(state().other,'keep');
+  assert.equal(read(join(config,'config.toml')),'# keep\n');
 });
 
 test('a confirmed service failure rolls back upgrades, an unavailable query leaves the new install intact',t=>{

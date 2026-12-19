@@ -46,6 +46,9 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
     const {session}=config;
     const {job}=await request(path,'run_cell',{session,candidate:python.id,code});
     if(code===args.code)assert.equal((await call(first,'run_cell',args)).isError,true);
+    return resultFor(path,session,job);
+  }
+  async function resultFor(path,session,job) {
     for(let n=0;n<300;n++){
       const r=await request(path,'kernel_result',{session,job});
       if (r.done) return r;
@@ -53,6 +56,17 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
     }
     throw Error('kernel timeout');
   }
+  const stop={session:a.session,request:1};
+  assert.equal((await call(second,'interrupt_kernel',stop)).isError,true);
+  await request(first,'interrupt_kernel',stop);
+  const marker={...args,code:'should_not_run=True'};
+  assert.deepEqual(await request(first,'run_cell',{...marker,request:1}),{cancelled:true});
+  const {job}=await request(first,'run_cell',{...marker,request:2});
+  await request(first,'interrupt_kernel',{session:a.session,job});
+  const cancelled=await resultFor(first,a.session,job);
+  assert.equal(cancelled.cancelled,true);
+  assert.equal(cancelled.execution_count,undefined);
+  assert.deepEqual(cancelled.outputs,[]);
   assert.equal((await run(first,a,args.code)).execution_count,1);
   const result=await run(first,a,'import sys, os, json\nprint(json.dumps([sys.executable, os.getcwd(), os.getpid()]))\nn*7');
   assert.equal(result.execution_count,2);
@@ -61,6 +75,25 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
   assert.equal(python,a.choices[0].path);
   assert.equal(dir,cwd);
   assert.equal(result.outputs[1].data['text/plain'],'42');
+  const live=await request(first,'run_cell',{...args,request:3,
+    code:'import time\nassert "should_not_run" not in globals()\nprint("B-enter",flush=True)\ntime.sleep(30)'});
+  await request(first,'interrupt_kernel',{session:a.session,request:2});
+  const poll={session:a.session,job:live.job};
+  let entered=false;
+  for (let i=0;i<100;i++) {
+    const state=await request(first,'kernel_result',poll);
+    if (state.outputs?.[0]?.text==='B-enter\n') {entered=true;break;}
+    await wait(100);
+  }
+  assert.ok(entered);
+  await request(first,'interrupt_kernel',{session:a.session,request:3});
+  const interrupted=await resultFor(first,a.session,live.job);
+  assert.equal(interrupted.interrupted,true);
+  assert.equal(interrupted.failed,true);
+  assert.equal(interrupted.execution_count,3);
+  const recovered=await run(first,a,'n*7');
+  assert.equal(recovered.execution_count,4);
+  assert.equal(recovered.outputs[0].data['text/plain'],'42');
   const other=await run(first,b,'n');
   assert.equal(other.outputs[0].ename,'NameError');
   const last=await run(second,c,'import sys\nprint(sys.executable)\n"n" in globals()',c.choices[0]);

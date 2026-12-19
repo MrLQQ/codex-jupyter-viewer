@@ -127,6 +127,7 @@ type Session={
   plan?:{plan:Plan;entry:Candidate;location:string}; task?:Task;
   outputs:NonNullable<Cell["outputs"]>; revision:number;
   child?:ChildProcessWithoutNullStreams; job?:string; result?:object; error?:string;
+  request?:number; cancelledThrough?:number;
 };
 const sessions=new Map<string,Session>();
 const idle=15*60_000;
@@ -134,6 +135,7 @@ const ok=(structuredContent:Record<string,unknown>)=>({content:[],structuredCont
 const fail=(text:string)=>({isError:true,content:[{type:'text' as const,text}]});
 const appOnly={ui:{visibility:['app']}};
 const session=z.string().uuid();
+const sequence=z.number().int().positive();
 const mount=z.string().regex(/^[a-f0-9]{32}$/);
 const scope={session,mount,job:session,batch:z.number().int().positive()};
 const label=z.string().max(400).refine(s=>[...s].length<=200);
@@ -441,7 +443,7 @@ export function registerKernels(server:McpServer) {
     title:'在本机执行当前 Python 单元格',_meta:appOnly,
     description:'Execute only the cell explicitly requested in this viewer. Code has local user permissions.',
     annotations:{readOnlyHint:false,destructiveHint:true,openWorldHint:true,idempotentHint:false},
-    inputSchema:{session,candidate:z.string().uuid(),code:z.string().max(512*1024)}
+    inputSchema:{session,candidate:z.string().uuid(),code:z.string().max(512*1024),request:sequence.optional()}
   },async (args,extra)=>{
     try {
       const s=await lookup(args.session,extra._meta);
@@ -450,6 +452,8 @@ export function registerKernels(server:McpServer) {
       if (!await stillReady(args.session,s,entry)) return fail(changed);
       if (s.error) return fail(s.error);
       if (s.job && !s.result) return fail('当前内核正在运行。');
+      if (args.request!==undefined && args.request<=(s.cancelledThrough??0)) return ok({cancelled:true});
+      s.request=args.request;
       const child=s.child??launch(s,entry.path);
       releaseListing(s);
       s.outputs=[];s.revision=0;
@@ -534,12 +538,18 @@ export function registerKernels(server:McpServer) {
     } catch {return fail(unavailable);}
   });
   server.registerTool('interrupt_kernel',{
-    title:'中断当前任务',inputSchema:{session,job:z.string().uuid()},_meta:appOnly,
+    title:'中断当前任务',inputSchema:{session,job:session.optional(),request:sequence.optional()},_meta:appOnly,
     annotations:{readOnlyHint:false,openWorldHint:false}
   },async (args,extra)=>{
     try {
       const s=await lookup(args.session,extra._meta);
-      if (s.job!==args.job || !s.child) return fail('执行任务不匹配。');
+      // A stop can overtake run_cell or its acknowledgement. Only the matching
+      // session and request may interrupt a child, never a newer job.
+      if (args.request!==undefined && args.job===undefined) {
+        s.cancelledThrough=Math.max(s.cancelledThrough??0,args.request);
+        if (s.request!==args.request) return ok({requested:true});
+      } else if (!args.job || args.request!==undefined || s.job!==args.job) return fail('执行任务不匹配。');
+      if (!s.child) return fail('执行任务不匹配。');
       if (!s.result) s.child.stdin.write(JSON.stringify({job:s.job,interrupt:true})+'\n');
       return ok({requested:true});
     } catch {return fail('执行会话已失效。');}
@@ -554,6 +564,7 @@ export function registerKernels(server:McpServer) {
       if (!s.child || !s.result || s.error) return fail('请先停止运行或重新连接内核。');
       releaseListing(s);
       s.outputs=[];s.revision=0;
+      s.request=undefined;
       s.job=randomUUID();s.result=undefined;s.expires=Date.now()+45_000;
       s.child.stdin.write(JSON.stringify({job:s.job,restart:true})+'\n');
       return ok({job:s.job});

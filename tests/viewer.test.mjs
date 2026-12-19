@@ -47,10 +47,10 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   const kernelPath=join(project,'课件/test-kernel.ipynb');
   const events=[];
   const diagnostics=[];
-  let delayedList,delayedPreview;
+  let delayedList,delayedPreview,executionGate;
   let progress=0;
   let setupFailure;
-  await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
+  await page.exposeFunction('serverTool',async({name,arguments:args},file)=>{
     if(name!=='list_project_files' && file==='missing.ipynb'){
       diagnostics.push(name);
       const ok=structuredContent=>({content:[],structuredContent});
@@ -84,7 +84,19 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       events.push(name);
       if(name==='list_variables' && delayedList)return delayedList.promise;
       if(name==='preview_variable' && delayedPreview)return delayedPreview.promise;
-      return client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
+      const gate=executionGate;
+      if(name==='run_cell' && gate?.beforeRun){
+        await page.evaluate(()=>window.held='run');
+        await gate.promise;
+      }
+      const reply=await client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
+      if(gate && name==='interrupt_kernel' && reply.structuredContent?.requested)
+        await page.evaluate(()=>window.held='stop');
+      if(gate && name==='kernel_result' && reply.structuredContent?.done){
+        await page.evaluate(()=>window.held='result');
+        await gate.promise;
+      }
+      return reply;
     }
     assert.equal(name,'list_project_files');
     if(file==='test-kernel.ipynb') return listFiles(kernelPath,args);
@@ -1290,6 +1302,61 @@ orders*7`;
     assert.doesNotMatch(outputs[1].data['text/html'],/onclick|img|script/);
     await view.getByLabel('关闭内核',{exact:true}).click();
   });
+  await t.test('stop before relay, after completion and discard a closed session result',kernelOnly,async()=>{
+    const cells=['n=99\nprint("ran")','globals().get("n",6)*7'].map(source=>
+      ({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    cells[0].execution_count=17;
+    cells[0].outputs=[{output_type:'stream',name:'stdout',text:'saved output'}];
+    await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells});
+    const stop=view.getByLabel('停止',{exact:true});
+    const counts=()=>view.locator('.count').allTextContents();
+    const runs=()=>events.filter(name=>name==='run_cell').length;
+    const before=runs();
+    const writes=await page.evaluate(()=>window.writes.length);
+    const hold=async(beforeRun,close=false)=>{
+      await page.evaluate(()=>window.held='');
+      const gate=executionGate={...Promise.withResolvers(),beforeRun};
+      try {
+        await runAll.click();await approve();
+        await page.waitForFunction(state=>window.held===state,beforeRun?'run':'result');
+        if(close)await view.getByLabel('关闭内核',{exact:true}).click();
+        else {
+          await stop.press('Enter');
+          await page.waitForFunction(()=>window.held==='stop');
+        }
+      } finally {
+        executionGate=undefined;
+        gate.resolve();
+      }
+    };
+    await hold(true);await idle();
+    await view.getByText(/当前格未提交给内核。 已完成 0 格，未运行 2 格/).waitFor();
+    assert.equal(runs(),before+1);
+    assert.deepEqual(await counts(),['[17]','[ ]']);
+    await view.getByText('saved output',{exact:true}).waitFor();
+    await saved();
+    await view.getByLabel('Switch to English').click();
+    await page.setViewportSize({width:390,height:840});
+    await view.getByText(/Cancelled before sending.*Completed 0, not run 2/).waitFor();
+    assert.equal(await view.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await page.setViewportSize({width:1050,height:820});
+    await view.getByLabel('切换到中文').click();
+    await runCell.last().click();await idle();
+    await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
+    assert.deepEqual(await counts(),['[17]','[1]']);
+    await hold(false,true);
+    await view.getByText('内核未启动',{exact:true}).waitFor();
+    await runCell.last().click();await approve();await idle();
+    assert.deepEqual(await counts(),['[17]','[1]']);
+    await view.getByText('saved output',{exact:true}).waitFor();
+    await hold(false);await idle();
+    await view.getByText(/当前格已完成，已停止队列。 已完成 1 格，未运行 1 格/).waitFor();
+    assert.equal(runs(),before+5);
+    assert.deepEqual(await counts(),['[2]','[1]']);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+  });
   await t.test('interrupt live queue, keep state, restart and stop on error',kernelOnly,async()=>{
     const cells=['import time\nx=21\nprint("started",flush=True)\ntime.sleep(30)','x*2','print(333)']
       .map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
@@ -1304,6 +1371,7 @@ orders*7`;
     assert.equal(events.filter(n=>n==='list_variables').length,lists);
     await view.getByLabel('停止',{exact:true}).click();
     await idle();
+    await view.getByText(/当前格已中断，部分代码可能已执行。 已完成 0 格，未运行 2 格/).waitFor();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[ ]','[ ]']);
     await runCell.nth(1).click();
     await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
@@ -1314,6 +1382,7 @@ orders*7`;
     await source.press('Escape');
     await runAll.click();await approve();
     await view.getByText(/执行失败，已停止队列/).waitFor();
+    await view.getByText(/已完成 1 格，未运行 1 格/).waitFor();
     await view.locator('.output .error').filter({hasText:'NameError'}).waitFor();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[2]','[ ]']);
     await save.click();await saved();

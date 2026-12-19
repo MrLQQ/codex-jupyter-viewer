@@ -11,7 +11,8 @@ type Active={session:string;candidate:string;job?:string};
 type Request={cells:Cell[]; select?:boolean; range?:'above'|'below'|'from'; all?:boolean; advance?:boolean; restart?:boolean};
 type Pending=Request & {setup?:Setup;initial?:Selection};
 export type Result=Pick<Cell,'execution_count'|'outputs'>;
-type Reply=Result & {duration_ms?:number;done:boolean;revision?:number;failed?:boolean};
+type Reply=Result & {duration_ms?:number;done:boolean;revision?:number;failed?:boolean;
+  cancelled?:boolean;interrupted?:boolean;unconfirmed?:boolean};
 
 async function call<T>(app:App,name:string,args:Record<string,unknown>) {
   const r=await app.callServerTool({name,arguments:args});
@@ -83,10 +84,13 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   const [phase,setPhase]=useState('');
   const [pending,setPending]=useState<Pending>();
   const [error,setError]=useState('');
+  const [summary,setSummary]=useState('');
   const dialog=useRef<HTMLDialogElement>(null);
   const version=useRef(0);
   const locked=useRef(false);
   const stopping=useRef(false);
+  const sequence=useRef(0);
+  const interrupt=useRef<(()=>void)|undefined>(undefined);
   const latest=useRef(book);
   latest.current=book;
 
@@ -101,6 +105,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   }
   function release() {
     version.current++;
+    interrupt.current=undefined;
     listing.current=undefined;
     setVariables(false);
     const sessions=[current.current,preparing.current,prepared.current?.setup];
@@ -117,10 +122,11 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
 
   function finish() {
     locked.current=false;stopping.current=false;
+    interrupt.current=undefined;
     setReady(undefined);setSwitching(false);setPending(undefined);setPhase('');setRunning(null);setPartial(undefined);
   }
   function reset(message='') {
-    void release();finish();setInterpreter('');setError(message);
+    void release();finish();setInterpreter('');setError(message);setSummary('');
   }
   useEffect(()=>{
     if (!interpreter || phase) return;
@@ -132,7 +138,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
     if (locked.current || (!request.cells.length&&!request.restart&&!request.select)) return;
     locked.current=true;
     closeVariables();
-    book.finish();setPhase('准备中…');setError('');
+    book.finish();setPhase('准备中…');setError('');setSummary('');
     const ticket=version.current;
     try {
       if (!current.current || request.select) {
@@ -194,24 +200,39 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
     const active=current.current!;
     const {session}=active;
     setPending(undefined);
+    let i=0;
+    const counts=(completed:number,remaining:number)=>setSummary('已完成 '+completed+' 格，未运行 '+remaining+' 格。');
+    const cancelled=()=>{
+      setError('已取消，当前格未提交给内核。');
+      counts(i,cells.length-i);
+    };
     try {
-      for (let i=0;i<(restart?1:cells.length);i++) {
+      for (;i<(restart?1:cells.length);i++) {
         const cell=cells[i];
         if (!restart && !latest.current.cells.includes(cell)) {
+          counts(i,cells.length-i);
           setError('待运行单元格已更改或删除，已停止队列。');break;
         }
         setPhase(restart?'重启中…':all?'运行中 '+(i+1)+'/'+cells.length:'运行中…');
-        setRunning(cell??null);setPartial([]);
-        const {job}=restart ? await call<{job:string}>(app,'restart_kernel',{session})
-          : await call<{job:string}>(app,'run_cell',{session,candidate:active.candidate,code:lines(cell.source)});
-        let revision=0,interrupted=false;
+        setRunning(cell??null);setPartial(undefined);
+        const request=++sequence.current;
+        // Stop is independent of the run acknowledgement and result polling.
+        const stop=()=>{
+          void call(app,'interrupt_kernel',{session,request}).catch(()=>{
+            if (ticket===version.current && interrupt.current===stop)
+              setError('无法确认中断，正在等待当前格的结果。');
+          });
+        };
+        interrupt.current=restart?undefined:stop;
+        const response=restart ? await call<{job:string}>(app,'restart_kernel',{session})
+          : await call<{job:string}|{cancelled:true}>(app,'run_cell',{session,request,candidate:active.candidate,code:lines(cell.source)});
+        if (ticket!==version.current) return;
+        if ('cancelled' in response) {cancelled();break;}
+        const {job}=response;
+        let revision=0;
         let reply:Reply;
         do {
           if (ticket!==version.current) return;
-          if (stopping.current && !interrupted) {
-            interrupted=true;
-            await call(app,'interrupt_kernel',{session,job});
-          }
           reply=await call<Reply>(app,'kernel_result',{session,job,revision});
           if (ticket!==version.current) return;
           if (reply.done) {active.job=job;break;}
@@ -221,18 +242,30 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
           await new Promise(resolve=>setTimeout(resolve,200));
         } while (true);
         if (restart) break;
+        if (reply.cancelled) {cancelled();break;}
+        const remaining=cells.length-i-1;
+        if (reply.unconfirmed) {
+          setError('内核已空闲，未收到当前格的执行回执，部分代码可能已执行。');
+          counts(i,remaining);break;
+        }
         const unchanged=latest.current.cells.includes(cell);
         latest.current.applyResult(cell,{outputs:outputs(reply),execution_count:reply.execution_count},reply.duration_ms);
-        if (stopping.current || !unchanged) break;
-        if (advance) latest.current.advance(cell);
+        if (advance && unchanged && !stopping.current) latest.current.advance(cell);
         if (reply.failed) {
-          if (all) setError('第 '+(i+1)+' 个代码格执行失败，已停止队列。');
+          if (reply.interrupted) setError('当前格已中断，部分代码可能已执行。');
+          else setError('第 '+(i+1)+' 个代码格执行失败，已停止队列。');
+          counts(i,remaining);
           break;
         }
+        if (stopping.current) setError('当前格已完成，已停止队列。');
+        if (stopping.current || !unchanged || (all && !remaining)) counts(i+1,remaining);
+        if (stopping.current || !unchanged) break;
       }
       finish();
     } catch (e) {
-      if (ticket===version.current) reset(e instanceof Error?e.message:'内核运行失败。');
+      if (ticket!==version.current) return;
+      reset(e instanceof Error?e.message:'内核运行失败。');
+      if (!restart) setSummary('已完成 '+i+' 格，当前格可能已部分执行，后续 '+(cells.length-i-1)+' 格未运行。');
     }
   }
 
@@ -256,8 +289,8 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
   const controls=<>
     <button disabled={!!phase||!book.cells.some(runnable)} onClick={()=>void start({cells:book.cells.filter(runnable),all:true})}><ChevronsRight/>{t('全部运行')}</button>
     <button disabled={!running||stopping.current} className="stop" aria-label={t('停止')} title={t('中断当前格并停止队列')}
-      onClick={()=>{stopping.current=true;setPhase('正在中断…');}}><Square/></button>
-    <button disabled={!interpreter||!!phase} aria-label={t('重启内核')} title={t('重启内核')}
+      onClick={()=>{stopping.current=true;setPhase('正在中断…');interrupt.current?.();}}><Square/></button>
+    <button disabled={!current.current?.job||!!phase} aria-label={t('重启内核')} title={t('重启内核')}
       onClick={()=>void start({cells:[],restart:true})}><RotateCw/></button>
   </>;
   const status=<>
@@ -299,7 +332,8 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
           return detail;
         }};
       }}/>}
-    {error && <div role="alert" className="feedback"><span>{t(error)}</span><button onClick={()=>setError('')}>{t('知道了')}</button></div>}
+    {(error||summary) && <div role={error?'alert':'status'} className="feedback"><span>{t(error)} {t(summary)}</span>
+      <button onClick={()=>{setError('');setSummary('');}}>{t('知道了')}</button></div>}
     {pending && <dialog ref={dialog} className="confirm kernel" aria-label={t('运行本机 Python')} onCancel={e=>{e.preventDefault();cancel();}}>
       <strong>{t(pending.select?'选择 Python 环境':pending.restart?'重启内核并清空所有变量？':pending.all?'按顺序运行 '+pending.cells.length+' 个代码格？':'在本机运行此单元格？')}</strong>
       {pending.range && <p>{t(pending.range==='above'?'仅运行当前格上方的代码':pending.range==='below'?'仅运行当前格下方的代码':'从当前格运行到末尾')}</p>}

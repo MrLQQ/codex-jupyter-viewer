@@ -9,6 +9,7 @@ import threading
 import time
 import weakref
 from pathlib import Path
+from queue import Empty
 
 
 def protect_windows_preparation():
@@ -482,9 +483,12 @@ async def list_variables(client, key, selection):
     print(line, flush=True)
 
 
-async def execute(client, request, started):
+async def execute(client, request, started, stopped):
     key = request["job"]
     begin = time.monotonic()
+    # No await between this check and dispatch. A cancelled cell has no result or count.
+    if stopped.is_set():
+        return dict(cancelled=True)
     msg_id = client.execute(request["code"], allow_stdin=False, stop_on_error=True)
     remaining = 2 * 1024 * 1024
     count = 0
@@ -496,9 +500,11 @@ async def execute(client, request, started):
         kind, data = msg["msg_type"], msg["content"]
         if kind == "status":
             if data["execution_state"] == "idle":
+                started.clear()
                 break
-            if data["execution_state"] == "busy":
-                started.set()
+            continue
+        if kind == "execute_input":
+            started.set()
             continue
         if kind == "clear_output":
             clear = data.get("wait", False)
@@ -530,13 +536,20 @@ async def execute(client, request, started):
         else:
             truncated = True
     while True:
-        reply = await client.get_shell_msg(timeout=15)
+        try:
+            reply = await client.get_shell_msg(timeout=15)
+        except Empty:
+            if stopped.is_set():
+                # Matching idle was observed but the interrupted reply is missing.
+                return dict(unconfirmed=True)
+            raise
         if reply["parent_header"].get("msg_id") == msg_id:
             break
     if truncated:
         send(key, output=dict(output_type="stream", name="stderr", text="输出已截断。"))
     return dict(duration_ms=round((time.monotonic() - begin) * 1000),
                 execution_count=reply["content"].get("execution_count"),
+                interrupted=stopped.is_set() and reply["content"].get("ename") == "KeyboardInterrupt",
                 failed=reply["content"]["status"] != "ok")
 
 
@@ -577,6 +590,7 @@ async def serve(root):
     threading.Thread(target=read_commands, daemon=True).start()
     client = job = interrupt = incoming = query = None
     started = asyncio.Event()
+    stopped = asyncio.Event()
 
     async def run(request):
         nonlocal client
@@ -592,15 +606,28 @@ async def serve(root):
             await client.wait_for_ready(timeout=20)
         if request.get("restart"):
             return {}
-        return await asyncio.wait_for(execute(client, request, started), 120)
+        return await asyncio.wait_for(execute(client, request, started, stopped), 120)
 
     async def stop():
-        # A request can arrive while Python is still starting.
+        # Busy precedes execute_input. Don't signal the kernel while it sets up
+        # the request, or after an idle event has already ended this execution.
         await started.wait()
-        await manager.interrupt_kernel()
+        if started.is_set():
+            await manager.interrupt_kernel()
+
+    async def read_command():
+        nonlocal interrupt
+        while line := await reader.readline():
+            request = json.loads(line)
+            if not request.get("interrupt"):
+                return request
+            if job and request["job"] == key and not interrupt:
+                stopped.set()
+                interrupt = asyncio.create_task(stop())
+        stopped.set()
 
     try:
-        incoming = asyncio.create_task(reader.readline())
+        incoming = asyncio.create_task(read_command())
         while True:
             await asyncio.wait([incoming, job] if job else [incoming],
                                return_when=asyncio.FIRST_COMPLETED)
@@ -616,20 +643,17 @@ async def serve(root):
                     break
                 job = None
             if incoming.done():
-                line = incoming.result()
-                if not line:
+                request = incoming.result()
+                if request is None:
                     break
-                incoming = asyncio.create_task(reader.readline())
-                request = json.loads(line)
-                if request.get("interrupt"):
-                    if job and request["job"] == key and not interrupt:
-                        interrupt = asyncio.create_task(stop())
-                elif job is None:
-                    # One channel reader at a time. Execution always takes priority.
-                    if query:
-                        query.cancel()
-                        await asyncio.gather(query, return_exceptions=True)
-                        query = None
+                # Register the next reader only once the job can be assigned
+                # without yielding, so a queued stop cannot miss its target.
+                if job is None and query:
+                    query.cancel()
+                    await asyncio.gather(query, return_exceptions=True)
+                    query = None
+                incoming = asyncio.create_task(read_command())
+                if job is None:
                     if "release" in request:
                         if client is not None:
                             try:
@@ -644,6 +668,7 @@ async def serve(root):
                         continue
                     key = request["job"]
                     started.clear()
+                    stopped.clear()
                     job = asyncio.create_task(run(request))
     finally:
         for task in (interrupt, incoming, job, query):
