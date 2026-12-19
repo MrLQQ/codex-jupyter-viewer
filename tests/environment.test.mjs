@@ -325,10 +325,18 @@ test('provision once, validate without cells, preserve the old process and reuse
     const fresh={session:other.session,candidate:found.id};
     assert.equal((await b.call('run_cell',{...fresh,code:'42'})).isError,true);
     await b.request('check_python',{...fresh,modules:[]});
+    const main=await b.request('check_python',{...fresh,modules:['__main__']});
+    assert.deepEqual(main.missing,[]);
+    assert.deepEqual(main.unverified,[]);
+    assert.equal(main.plan,undefined);
     const result=await runCell(b,fresh,'import sys\nprint(sys.executable)\n6*7');
     assert.equal(result.execution_count,1);
     assert.equal(result.outputs[0].text.trim(),env);
     assert.equal(result.outputs[1].data['text/plain'],'42');
+    const imported=await runCell(b,fresh,'x=42\nfrom __main__ import x\nx');
+    assert.equal(imported.execution_count,2);
+    assert.equal(imported.outputs[0].data['text/plain'],'42');
+    assert.deepEqual((await events()).map(e=>e[0]),['create','install','verify']);
     await b.cancel(other);
     const candidate={session:auth.session,candidate:done.entry.id,modules:[]};
     await a.request('check_python',candidate);

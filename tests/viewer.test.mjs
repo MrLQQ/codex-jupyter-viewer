@@ -72,6 +72,9 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       }
       if(name==='check_python' && args.candidate==='/broken/python')
         return {isError:true,content:[{type:'text',text:'启动 Python 超时，请重试或更换解释器。'}]};
+      if(name==='check_python' && args.candidate==='/uncertain/python')
+        return ok({version:'3.12',executable:args.candidate,venv:false,
+          checked:['ipykernel','jupyter_client','demo'],missing:[],unverified:['demo']});
       if(name==='check_python')return ok({version:'3.12',executable:args.candidate,venv:false,
         checked:['ipykernel','jupyter_client','demo'],missing:args.candidate==='/core/python'?['ipykernel']:['demo']});
       throw Error('unexpected '+name);
@@ -809,13 +812,15 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await dialog.waitFor({state:'hidden'});
     assert.equal(diagnostics.filter(n=>n==='prepare_kernel').length,2);
     assert.ok(!diagnostics.includes('check_python'));
-    for(const [value,message,ready] of [['broken',/启动 Python 超时/,false],['core',/缺少内核依赖.*ipykernel/,false],['business',/未找到模块.*demo/,true]]){
+    for(const [value,message,ready] of [['broken',/启动 Python 超时/,false],['core',/缺少内核依赖.*ipykernel/,false],
+      ['business',/未找到模块.*demo/,true],['uncertain',/无法确认模块.*demo/,true]]){
       await view.getByRole('button',{name:'运行单元格',exact:true}).click();
       await manual('/'+value+'/python');
       const confirm=dialog.getByText('确认运行',{exact:true});
       assert.equal(await confirm.isDisabled(),true);
       await dialog.getByText('信任并检查',{exact:true}).click();
       await dialog.getByText(message).waitFor();
+      if(value==='uncertain')assert.doesNotMatch(await dialog.textContent(),/未找到模块/);
       assert.equal(await confirm.isEnabled(),ready);
       if(ready)await dialog.getByText(/不支持创建/).waitFor();
       assert.equal(await dialog.getByRole('button',{name:'创建专用环境'}).count(),0);
@@ -867,6 +872,16 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await page.keyboard.press('Escape');
     await en.waitFor({state:'hidden'});
     assert.equal(diagnostics.filter(n=>n==='check_python').length,before);
+    await view.getByRole('button',{name:'Python environment'}).press('Enter');
+    await en.getByText('Specify Python manually').press('Enter');
+    await input.fill('/uncertain/python');
+    await en.getByText('Review path').press('Enter');
+    await en.getByText('Trust and check').press('Enter');
+    await en.getByText(/Could not verify module availability.*demo/).waitFor();
+    assert.doesNotMatch(await en.textContent(),/Missing modules/);
+    assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await page.keyboard.press('Escape');
+    await en.waitFor({state:'hidden'});
     await view.getByRole('button',{name:'Python environment'}).press('Enter');
     await en.getByText('Specify Python manually').press('Enter');
     await input.fill('/base/python');
@@ -993,6 +1008,28 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.equal(events.slice(before).filter(name=>name==='run_cell').length,1);
     await view.getByLabel('关闭内核',{exact:true}).click();
     await save.click();await saved();
+  });
+  await t.test('both __main__ import forms keep the first-run confirmation',kernelOnly,async()=>{
+    for(const code of ['import __main__\n42','x=42\nfrom __main__ import x\nx']){
+      await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells:[
+        {cell_type:'code',metadata:{},source:code,outputs:[],execution_count:null}
+      ]});
+      const before=events.length;
+      await runCell.first().click();
+      const dialog=view.getByRole('dialog',{name:'运行本机 Python'});
+      const confirm=dialog.getByText('确认运行',{exact:true});
+      assert.equal(await confirm.isDisabled(),true);
+      await dialog.getByText('信任并检查',{exact:true}).click();
+      await dialog.getByText('内核依赖已就绪',{exact:true}).waitFor();
+      assert.match(await dialog.textContent(),/已检查 3/);
+      assert.doesNotMatch(await dialog.textContent(),/未找到模块|无法确认模块/);
+      assert.deepEqual(events.slice(before),['prepare_kernel','check_python']);
+      await confirm.click();await idle();
+      await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
+      assert.equal(events.slice(before).filter(n=>n==='run_cell').length,1);
+      await view.getByLabel('关闭内核',{exact:true}).click();
+      await save.click();await saved();
+    }
   });
   await t.test('explicit dependency probe, run ranges and transient timings',kernelOnly,async()=>{
     const cells=['import os as x, math\nprint(11)',

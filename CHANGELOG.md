@@ -4,6 +4,8 @@
 
 - [Choose Python](README.md#run-python-locally) from the kernel status or first run. Review an absolute path and its target before starting the interpreter. Reading and editing still work without Python.
 - 从内核状态或首次运行窗口[选择 Python](README.zh-CN.md#在本机运行-python)。支持手动指定路径，启动前显示来源和链接目标。没有可用解释器时仍可阅读和编辑。
+- Imports from `__main__` no longer block environment checks. Missing or unverified application modules produce warnings.
+- 修复导入 `__main__` 导致环境检查失败的问题。业务模块缺失或无法确认时分别提示。
 - Approve a dedicated environment to install missing kernel packages from PyPI using wheels only. A temporary kernel verifies the environment without running cells. Switching and the first run each require confirmation.
 - 缺少内核包时，可单独授权创建专用环境。仅从官方 PyPI 安装预编译包及必要依赖。临时内核验证不执行单元格，切换与首次运行分别确认。
 - Cancelled or failed setup preserves non-empty directories to protect unrelated files. Incomplete environments remain unavailable. Approving a retry uses a new directory.

@@ -174,10 +174,25 @@ function environment(python:string) {
 }
 
 const probe=`import importlib.util, json, sys
-names = list(dict.fromkeys(["jupyter_client","ipykernel",*sys.argv[1:]]))
-missing = [name for name in names if importlib.util.find_spec(name) is None]
-venv = all(importlib.util.find_spec(name) is not None for name in ("venv","ensurepip"))
-print(json.dumps(dict(version=sys.version.split()[0],executable=sys.executable,venv=venv,checked=names,missing=missing)))`;
+core = ("jupyter_client", "ipykernel")
+names = list(dict.fromkeys([*core, *sys.argv[1:]]))
+missing = [name for name in core if importlib.util.find_spec(name) is None]
+unverified = []
+for name in names[len(core):]:
+    # Loaded modules such as __main__ can legitimately have no spec.
+    if sys.modules.get(name) is not None:
+        continue
+    try:
+        if importlib.util.find_spec(name) is None:
+            missing.append(name)
+    except Exception:
+        unverified.append(name)
+try:
+    venv = all(importlib.util.find_spec(name) is not None for name in ("venv","ensurepip"))
+except Exception:
+    venv = False
+print(json.dumps(dict(version=sys.version.split()[0],executable=sys.executable,venv=venv,
+                      checked=names,missing=missing,unverified=unverified)))`;
 
 function launch(s:Session,python:string) {
   const env=environment(python);
@@ -278,7 +293,8 @@ export function registerKernels(server:McpServer) {
         const {stdout}=await promisify(execFile)(entry.path,['-I','-B','-X','utf8','-c',probe,...args.modules],
           {env:environment(entry.path),cwd:tmpdir(),timeout:8000,killSignal:'SIGKILL',signal:controller.signal,
             windowsHide:true,maxBuffer:65536,encoding:'utf8'});
-        const result=z.object({version:z.string(),executable:z.string(),venv:z.boolean(),checked:z.array(z.string()),missing:z.array(z.string())});
+        const result=z.object({version:z.string(),executable:z.string(),venv:z.boolean(),
+          checked:z.array(z.string()),missing:z.array(z.string()),unverified:z.array(z.string())});
         const report=result.parse(JSON.parse(stdout));
         if (controller.signal.aborted || !await unchanged(entry)) return fail(changed);
         if (report.executable!==entry.path && (await inspect(report.executable,entry.source)).runtime!==entry.runtime)

@@ -83,6 +83,7 @@ const en:Record<string,string>={
   '内核依赖已就绪':'Kernel dependencies found','缺少内核依赖':'Missing kernel dependencies',
   '请换用已具备内核依赖的 Python。':'Choose another Python with the required kernel dependencies.',
   '未找到模块':'Missing modules','部分代码可能无法运行，不会自动安装这些模块。':'Some code may not run. These modules will not be installed automatically.',
+  '无法确认模块是否可用':'Could not verify module availability',
   '不支持创建专用环境，已有内核依赖齐全时仍可直接使用。':'Cannot create a dedicated environment. You can still use this Python if it has the required kernel dependencies.',
   '仅静态检查导入，不能保证所有代码都能运行。':'Static import checks cannot guarantee that all code will run.',
   '仅检查前 128 个导入模块。':'Only the first 128 imported modules were checked.',

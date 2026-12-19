@@ -154,6 +154,9 @@ test('manual trust, changed targets and actual B interpreter in an isolated prof
       await writeFile(stub,'raise RuntimeError("must not import")');
       const report=await request('check_python',probe);
       assert.deepEqual(report.missing,[missing,'viewer_absent']);
+      const mixed=await request('check_python',{...probe,modules:['__main__',missing,'viewer_absent']});
+      assert.deepEqual(mixed.missing,[missing,'viewer_absent']);
+      assert.deepEqual(mixed.plan.packages,['jupyter_client','ipykernel']);
       assert.equal((await call('run_cell',{session,candidate:candidate.id,code:'1'})).isError,true);
       await unlink(stub);
     }
@@ -164,6 +167,29 @@ test('manual trust, changed targets and actual B interpreter in an isolated prof
     const startup=join(packages,'viewer_fixture.py');
     const hook=join(packages,'viewer_fixture.pth');
     await writeFile(hook,'import viewer_fixture\n');
+    await writeFile(join(packages,'viewer_side_effect.py'),
+      'from pathlib import Path\nPath(__file__).with_name("imported").touch()\nraise RuntimeError("must not import")');
+    await writeFile(startup,`import sys, types
+sys.modules['viewer_loaded']=types.ModuleType('viewer_loaded')
+sys.modules['viewer_blocked']=None
+class Finder:
+    def find_spec(self, name, path=None, target=None):
+        if name in ('viewer_unknown','venv'): raise RuntimeError('synthetic lookup failure')
+sys.meta_path.insert(0,Finder())
+`);
+    const modules=['__main__','viewer_loaded','viewer_unknown','math','viewer_absent','viewer_blocked','viewer_side_effect','__main__'];
+    const diagnostic=await request('check_python',{...probe,modules});
+    assert.deepEqual(diagnostic.checked,['jupyter_client','ipykernel',...new Set(modules)]);
+    assert.deepEqual(diagnostic.missing,['viewer_absent','viewer_blocked']);
+    assert.deepEqual(diagnostic.unverified,['viewer_unknown']);
+    assert.equal(diagnostic.venv,false);
+    assert.equal(diagnostic.plan,undefined);
+    await assert.rejects(realpath(join(packages,'imported')),{code:'ENOENT'});
+    await writeFile(startup,"import sys, types\nsys.modules['ipykernel']=types.ModuleType('ipykernel')\n");
+    assert.equal((await call('check_python',{...probe,modules})).isError,true);
+    assert.equal((await call('run_cell',{session,candidate:candidate.id,code:'1'})).isError,true);
+    await writeFile(startup,'');
+    assert.deepEqual((await request('check_python',probe)).missing,['viewer_absent']);
     await writeFile(startup,'import sys\nsys.exit(3)\n');
     const failure=await call('check_python',probe);
     assert.equal(failure.isError,true);

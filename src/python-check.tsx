@@ -8,7 +8,7 @@ export type Candidate={id:string;source:string;path:string;target:string};
 export type Setup={session:string;choices:Candidate[];unavailable:boolean;cwd:string};
 type Plan={token:string;base:string;target:string;source:string;packages:string[]};
 type Progress={phase:'create'|'install'|'verify';done:boolean;entry?:Candidate;error?:string};
-export type Report={version:string;executable:string;venv:boolean;checked:string[];missing:string[];plan?:Plan};
+export type Report={version:string;executable:string;venv:boolean;checked:string[];missing:string[];unverified:string[];plan?:Plan};
 export type Selection={entry:Candidate;report:Report;limited:boolean};
 
 // Only module names are sent to the probe, never source text or import expressions.
@@ -155,6 +155,7 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
   const core=(name:string)=>name==='ipykernel'||name==='jupyter_client';
   const missing=report?.missing.filter(core)??[];
   const other=report?.missing.filter(n=>!core(n))??[];
+  const unverified=report?.unverified??[];
   const location=(target:string)=><p>{t('安装位置')}<br/><code>{target}</code>
     <small>{t('取消、失败或中断后，未完成的目录可能占用空间。确认进程已停止后，仅清理此处能确认属于本次的文件。保留父目录和来源不明的内容。')}</small>
   </p>;
@@ -194,7 +195,8 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
       {missing.length?<p>{t('缺少内核依赖')} · {missing.join(', ')}</p>:<p>{t('内核依赖已就绪')}</p>}
       {missing.length>0 && <p>{t('请换用已具备内核依赖的 Python。')}</p>}
       {other.length>0 && <p>{t('未找到模块')} · {other.join(', ')}</p>}
-      {other.length>0 && <small>{t('部分代码可能无法运行，不会自动安装这些模块。')}</small>}
+      {unverified.length>0 && <p>{t('无法确认模块是否可用')} · {unverified.join(', ')}</p>}
+      {(other.length>0||unverified.length>0) && <small>{t('部分代码可能无法运行，不会自动安装这些模块。')}</small>}
       {!report.venv && <p>{t('不支持创建专用环境，已有内核依赖齐全时仍可直接使用。')}</p>}
       <small>{t('仅静态检查导入，不能保证所有代码都能运行。')}</small>
       {limited && <small>{t('仅检查前 128 个导入模块。')}</small>}
