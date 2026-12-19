@@ -23,7 +23,7 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'0.9.0'});
+const app = new App({name:'Jupyter Viewer', version:'0.9.1'});
 const extensions = new OpenAIExtensions(app);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
@@ -66,13 +66,14 @@ function CopyCode({text}:{text:string}) {
   }}>{result==='已复制'?<Check/>:t(result)||<Copy/>}</button>;
 }
 
-function Code({text}:{text:string}) {
+// Reuse only the display content. Run handlers and execution state stay live in Preview.
+const Code=memo(function Code({text}:{text:string}) {
   // Highlight.js escapes all source text before adding syntax spans.
   if (text.length > 50000) return <pre>{text}</pre>;
   return <pre dangerouslySetInnerHTML={{__html:hljs.highlight(text,{language:'python'}).value}}/>;
-}
+});
 
-function Output({output:o}:{output:NonNullable<Cell['outputs']>[number]}) {
+const Output=memo(function Output({output:o}:{output:NonNullable<Cell['outputs']>[number]}) {
   const t=useT();
   const src=imageSource(o.data);
   if (src) return <Picture src={src} alt={t('单元格输出')}/>;
@@ -80,7 +81,7 @@ function Output({output:o}:{output:NonNullable<Cell['outputs']>[number]}) {
   if (table) return <div className="scroll" dangerouslySetInnerHTML={{__html:table}}/>;
   const error=o.output_type==='error';
   return <pre className={error||o.name==='stderr'?'error':''}>{outputText(o)||t('该输出没有可预览的静态内容。')}</pre>;
-}
+});
 
 const Preview=memo(function Preview({cell,run,busy,outputs,askError}:{cell:Cell;outputs?:Cell['outputs'];run?:()=>void;busy?:boolean;askError:(index:number)=>void}) {
   const t=useT();

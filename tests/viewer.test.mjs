@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join,resolve } from 'node:path';
 import { mkdir, mkdtemp, writeFile, realpath, rm, symlink, readFile } from 'node:fs/promises';
@@ -47,10 +48,10 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   const kernelPath=join(project,'课件/test-kernel.ipynb');
   const events=[];
   const diagnostics=[];
-  let delayedList,delayedPreview;
+  let variableGate,executionGate;
   let progress=0;
   let setupFailure;
-  await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
+  await page.exposeFunction('serverTool',async({name,arguments:args},file,id)=>{
     if(name!=='list_project_files' && file==='missing.ipynb'){
       diagnostics.push(name);
       const ok=structuredContent=>({content:[],structuredContent});
@@ -82,9 +83,38 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     }
     if(name!=='list_project_files' && file==='test-kernel.ipynb' && process.env.VIEWER_KERNEL_TESTS==='1'){
       events.push(name);
-      if(name==='list_variables' && delayedList)return delayedList.promise;
-      if(name==='preview_variable' && delayedPreview)return delayedPreview.promise;
-      return client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
+      if(variableGate?.name===name){
+        const held=variableGate;
+        variableGate=undefined;
+        await view.evaluate(id=>{
+          window.variableHeld=true;
+          const receive=e=>{
+            if(e.source!==parent || e.data?.id!==id || !e.data.result)return;
+            window.removeEventListener('message',receive);
+            window.variableReply=e.data.result;
+          };
+          window.addEventListener('message',receive);
+        },id);
+        const mock=await held.promise;
+        if(mock)return mock;
+      }
+      const gate=executionGate;
+      if(name==='run_cell' && gate?.beforeRun){
+        await page.evaluate(()=>window.held='run');
+        await gate.promise;
+      }
+      const reply=await client.callTool({name,arguments:args,_meta:{'openai/resource':{path:kernelPath}}});
+      if(gate && name==='interrupt_kernel' && reply.structuredContent?.requested)
+        await page.evaluate(()=>window.held='stop');
+      if(gate?.verify && name==='check_python' && args.verifySwitch){
+        await page.evaluate(()=>window.held='switch');
+        await gate.promise;
+      }
+      if(gate && name==='kernel_result' && reply.structuredContent?.done){
+        await page.evaluate(()=>window.held='result');
+        await gate.promise;
+      }
+      return reply;
     }
     assert.equal(name,'list_project_files');
     if(file==='test-kernel.ipynb') return listFiles(kernelPath,args);
@@ -107,7 +137,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
         hostCapabilities:{serverTools:{},experimental:{'openai/resource':{},'openai/files':{}}},hostContext:{theme:'light',locale:'zh-CN'}
       });
       if(method==='ui/notifications/initialized')window.ready=true;
-      if(method==='tools/call')window.serverTool(params,window.file).then(reply);
+      if(id==='end-variables' && event.data.result)window.ended=true;
+      if(method==='tools/call')window.serverTool(params,window.file,id).then(reply);
       if(method==='openai/files/open'){window.opened=params.path;reply({});}
       if(method==='openai/resources/write'){
         const meta=window.data._meta['openai/resource'];
@@ -999,7 +1030,34 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await view.locator('section.code').first().waitFor();
   };
   const kernelOnly={skip:process.env.VIEWER_KERNEL_TESTS!=='1'};
-  await t.test('variables open on demand, discard late lists and preserve edits, outputs and focus',kernelOnly,async()=>{
+  await t.test('variables open on demand, discard late lists and preserve edits, outputs and focus',kernelOnly,async t=>{
+    let pending;
+    const defer=async name=>{
+      await view.evaluate(()=>{window.variableHeld=false;window.variableReply=undefined;});
+      return pending=variableGate={name,...Promise.withResolvers()};
+    };
+    t.after(async()=>{
+      variableGate=undefined;
+      pending?.resolve({isError:true,content:[]});
+      // Even a failed English preview must not leave a modal or kernel for the next file.
+      await page.setViewportSize({width:1050,height:820});
+      try {
+        await page.evaluate(()=>{
+          const panel=document.querySelector('iframe');
+          window.ended=false;
+          panel.contentWindow.postMessage({jsonrpc:'2.0',id:'end-variables',method:'ui/resource-teardown',params:{}},'*');
+        });
+        await page.waitForFunction(()=>window.ended);
+      } finally {
+        await page.evaluate(()=>{
+          window.ready=false;
+          try { localStorage.removeItem('codex-jupyter-viewer.language'); } catch { /* Opaque test frame. */ }
+          const panel=document.querySelector('iframe');
+          panel.srcdoc=panel.srcdoc;
+        });
+        await page.waitForFunction(()=>window.ready);
+      }
+    });
     const sourceText=`orders=6
 首项='A'*600000
 超额='B'*500000
@@ -1072,34 +1130,34 @@ orders*7`;
     assert.equal(count(),prior+2);
     await dialog.getByRole('button',{name:'关闭'}).press('Enter');
     assert.equal(await button.evaluate(el=>document.activeElement===el),true);
-    const held=delayedList=Promise.withResolvers();
+    const held=await defer('list_variables');
     await button.press('Enter');
     await dialog.getByText(/正在读取变量/).waitFor();
+    await view.waitForFunction(()=>window.variableHeld);
     await page.keyboard.press('Escape');
     await dialog.waitFor({state:'hidden'});
-    delayedList=undefined;
     await view.getByLabel('Switch to English').click();
     await page.setViewportSize({width:360,height:710});
     await view.getByRole('button',{name:'Variables',exact:true}).press('Enter');
     const en=view.getByRole('dialog',{name:'Variables',exact:true});
     await en.getByRole('cell',{name:'orders',exact:true}).waitFor();
     held.resolve({content:[],structuredContent:{items:[{name:'STALE',type:'int'}],truncated:false}});
+    await view.waitForFunction(()=>window.variableReply);
     await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.doesNotMatch(await en.textContent(),/STALE/);
     assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth),true);
     const refresh=en.getByRole('button',{name:'Refresh',exact:true});
-    const failure=delayedList=Promise.withResolvers();
+    const failure=await defer('list_variables');
     failure.resolve({isError:true,content:[{type:'text',text:'SYNTHETIC_DIAGNOSTIC'}]});
     await refresh.press('Enter');
     await en.getByText(/Cannot read variables/).waitFor();
     assert.doesNotMatch(await en.textContent(),/orders|SYNTHETIC_DIAGNOSTIC/);
-    delayedList=undefined;
     await refresh.press('Enter');
     await en.getByRole('cell',{name:'orders',exact:true}).waitFor();
     const pick=en.getByRole('button',{name:'orders',exact:true});
     const enBack=en.getByRole('button',{name:'Back to list'});
     await checkCapacity(en,enBack,true);
-    const table=delayedPreview=Promise.withResolvers();
+    const table=await defer('preview_variable');
     const literal='<img src="https://invalid.test/">';
     table.resolve({content:[],structuredContent:{kind:'table',truncated:true,rows:200,columns:14,
       head:['City','City','Status','Notes','Notes'],data:[['上海','',null,false,literal]]}});
@@ -1113,7 +1171,7 @@ orders*7`;
     assert.equal(await sample.evaluate(el=>el.scrollWidth>el.clientWidth),true);
     assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth && document.body.scrollWidth<=innerWidth),true);
     await enBack.press('Enter');
-    const malformed=delayedPreview=Promise.withResolvers();
+    const malformed=await defer('preview_variable');
     malformed.resolve({content:[],structuredContent:{kind:'table',rows:1,columns:1,head:['x'],data:[{}]}});
     await pick.press('Enter');
     await en.getByText(/Cannot read variables/).waitFor();
@@ -1121,29 +1179,44 @@ orders*7`;
     assert.equal(await pick.count(),0);
     assert.equal(await en.locator('.variable-value').count(),0);
     assert.equal(await en.locator('.variable-table').count(),0);
-    delayedPreview=undefined;
     await refresh.press('Enter');
     await pick.waitFor();
-    const late=delayedPreview=Promise.withResolvers();
+    const late=await defer('preview_variable');
     await pick.press('Enter');
     await en.getByText(/Reading variables/).waitFor();
+    await view.waitForFunction(()=>window.variableHeld);
     await enBack.press('Enter');
-    delayedPreview=undefined;
     await pick.press('Enter');
     await en.locator('.variable-value').filter({hasText:/^6$/}).waitFor();
     late.resolve({content:[],structuredContent:{kind:'scalar',value:'STALE_DETAIL',truncated:false}});
+    await view.waitForFunction(()=>window.variableReply);
     await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.equal(await en.locator('.variable-value').textContent(),'6');
     await enBack.press('Enter');
-    const closed=delayedPreview=Promise.withResolvers();
+    // Send both real requests, forwarding the first only after the second succeeded.
+    const reversed=await defer('preview_variable');
+    const sent=previews();
+    await en.getByRole('button',{name:'小项',exact:true}).press('Enter');
+    await view.waitForFunction(()=>window.variableHeld);
+    await enBack.press('Enter');
+    await pick.press('Enter');
+    await en.locator('.variable-value').filter({hasText:/^6$/}).waitFor();
+    reversed.resolve();
+    await view.waitForFunction(()=>window.variableReply);
+    assert.equal(await view.evaluate(()=>window.variableReply.isError),true);
+    assert.equal(previews(),sent+2);
+    assert.equal(await en.locator('.variable-value').textContent(),'6');
+    await enBack.press('Enter');
+    const closed=await defer('preview_variable');
     await pick.press('Enter');
     await en.getByText(/Reading variables/).waitFor();
+    await view.waitForFunction(()=>window.variableHeld);
     await page.keyboard.press('Escape');
     await en.waitFor({state:'hidden'});
-    delayedPreview=undefined;
     await view.getByRole('button',{name:'Variables',exact:true}).press('Enter');
     await pick.waitFor();
     closed.resolve({content:[],structuredContent:{kind:'scalar',value:'CLOSED_DETAIL',truncated:false}});
+    await view.waitForFunction(()=>window.variableReply);
     await view.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
     assert.doesNotMatch(await en.textContent(),/CLOSED_DETAIL|STALE_DETAIL/);
     await page.keyboard.press('Escape');
@@ -1290,6 +1363,127 @@ orders*7`;
     assert.doesNotMatch(outputs[1].data['text/html'],/onclick|img|script/);
     await view.getByLabel('关闭内核',{exact:true}).click();
   });
+  const stop=view.getByLabel('停止',{exact:true});
+  const hold=async(beforeRun,close=false)=>{
+    await page.evaluate(()=>window.held='');
+    const gate=executionGate={...Promise.withResolvers(),beforeRun};
+    try {
+      await runAll.click();await approve();
+      await page.waitForFunction(state=>window.held===state,beforeRun?'run':'result');
+      if(close)await view.getByLabel('关闭内核',{exact:true}).click();
+      else {
+        await stop.press('Enter');
+        await page.waitForFunction(()=>window.held==='stop');
+      }
+    } finally {
+      executionGate=undefined;
+      gate.resolve();
+    }
+  };
+  await t.test('stop before relay, after completion and discard a closed session result',kernelOnly,async()=>{
+    const cells=['n=99\nprint("ran")','globals().get("n",6)*7'].map(source=>
+      ({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    cells[0].execution_count=17;
+    cells[0].outputs=[{output_type:'stream',name:'stdout',text:'saved output'}];
+    await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells});
+    const counts=()=>view.locator('.count').allTextContents();
+    const runs=()=>events.filter(name=>name==='run_cell').length;
+    const before=runs();
+    const writes=await page.evaluate(()=>window.writes.length);
+    await hold(true);await idle();
+    await view.getByText(/当前格未提交给内核。 已完成 0 格，未运行 2 格/).waitFor();
+    assert.equal(runs(),before+1);
+    assert.deepEqual(await counts(),['[17]','[ ]']);
+    await view.getByText('saved output',{exact:true}).waitFor();
+    await saved();
+    await view.getByLabel('Switch to English').click();
+    await page.setViewportSize({width:390,height:840});
+    await view.getByText(/Cancelled before sending.*Completed 0, not run 2/).waitFor();
+    assert.equal(await view.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+    await page.setViewportSize({width:1050,height:820});
+    await view.getByLabel('切换到中文').click();
+    await runCell.last().click();await idle();
+    await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
+    assert.deepEqual(await counts(),['[17]','[1]']);
+    await hold(false,true);
+    await view.getByText('内核未启动',{exact:true}).waitFor();
+    await runCell.last().click();await approve();await idle();
+    assert.deepEqual(await counts(),['[17]','[1]']);
+    await view.getByText('saved output',{exact:true}).waitFor();
+    await hold(false);await idle();
+    await view.getByText(/当前格已完成，已停止队列。 已完成 1 格，未运行 1 格/).waitFor();
+    assert.equal(runs(),before+5);
+    assert.deepEqual(await counts(),['[2]','[1]']);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+  });
+  await t.test('switch after stop before relay, ignore a late verification and confirm the first run in B',kernelOnly,async()=>{
+    const cells=['unexpected=True','import sys\nprint(sys.executable)\nn=globals().get("n",5)+1\nn*7'].map(source=>
+      ({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
+    cells[0].execution_count=17;
+    cells[0].outputs=[{output_type:'stream',name:'stdout',text:'saved output'}];
+    await openFixture({nbformat:4,nbformat_minor:4,metadata:{},cells});
+    const runs=()=>events.filter(name=>name==='run_cell').length;
+    const before=runs(),writes=await page.evaluate(()=>window.writes.length);
+    await hold(true);await idle();
+    await view.getByText(/当前格未提交给内核/).waitFor();
+    const status=view.getByRole('button',{name:'Python 环境'});
+    const dialog=view.getByRole('dialog',{name:'运行本机 Python'});
+    const original=await status.getAttribute('title');
+    // A separate offline environment using the trusted test interpreter's kernel packages.
+    const folder=join(temp,'环境 B');
+    const python=(exe,args)=>execFileSync(exe,['-I','-B','-X','utf8',...args],{encoding:'utf8'}).trim();
+    python(original,['-m','venv','--without-pip',folder]);
+    const other=join(folder,process.platform==='win32'?'Scripts/python.exe':'bin/python');
+    const packages=python(other,['-c','import sysconfig;print(sysconfig.get_path("purelib"))']);
+    await writeFile(join(packages,'fixture.pth'),python(original,['-c','import site;print("\\n".join(site.getsitepackages()))'])+'\n');
+    const choose=async path=>{
+      await status.click();
+      await dialog.getByText('手动指定 Python').click();
+      await dialog.getByLabel('解释器绝对路径').fill(path);
+      await dialog.getByText('核对路径').click();
+      await dialog.getByText('信任并检查').click();
+      await dialog.getByText('内核依赖已就绪').waitFor();
+      return dialog.getByText('确认切换',{exact:true});
+    };
+    const confirm=await choose(other);
+    const gate=executionGate={...Promise.withResolvers(),verify:true};
+    try {
+      await confirm.click();
+      await page.waitForFunction(()=>window.held==='switch');
+      await page.keyboard.press('Escape');await idle();
+    } finally {
+      executionGate=undefined;
+      gate.resolve();
+    }
+    assert.equal(await status.getAttribute('title'),original);
+    await (await choose(other)).click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await status.getAttribute('title'),other);
+    await view.getByText('内核未启动',{exact:true}).waitFor();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[17]','[ ]']);
+    await view.getByText('saved output',{exact:true}).waitFor();
+    await saved();
+    await runCell.last().click();
+    await dialog.getByText('确认运行',{exact:true}).waitFor();
+    assert.equal(await dialog.locator('.python-check code').first().textContent(),other);
+    assert.equal(runs(),before+1);
+    await approve();await idle();
+    assert.equal(runs(),before+2);
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[17]','[1]']);
+    const output=view.locator('section.code').last().locator('.output pre');
+    assert.deepEqual((await output.allTextContents()).map(s=>s.trim()),[other,'42']);
+    await choose(original);
+    await dialog.getByText('取消',{exact:true}).click();await idle();
+    await runCell.last().click();await idle();
+    assert.deepEqual((await output.allTextContents()).map(s=>s.trim()),[other,'49']);
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[17]','[2]']);
+    assert.equal(runs(),before+3);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await save.click();await saved();
+  });
   await t.test('interrupt live queue, keep state, restart and stop on error',kernelOnly,async()=>{
     const cells=['import time\nx=21\nprint("started",flush=True)\ntime.sleep(30)','x*2','print(333)']
       .map(source=>({cell_type:'code',metadata:{},source,outputs:[],execution_count:null}));
@@ -1304,6 +1498,7 @@ orders*7`;
     assert.equal(events.filter(n=>n==='list_variables').length,lists);
     await view.getByLabel('停止',{exact:true}).click();
     await idle();
+    await view.getByText(/当前格已中断，部分代码可能已执行。 已完成 0 格，未运行 2 格/).waitFor();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[ ]','[ ]']);
     await runCell.nth(1).click();
     await view.locator('.output pre').filter({hasText:/^42$/}).waitFor();
@@ -1314,10 +1509,64 @@ orders*7`;
     await source.press('Escape');
     await runAll.click();await approve();
     await view.getByText(/执行失败，已停止队列/).waitFor();
+    await view.getByText(/已完成 1 格，未运行 1 格/).waitFor();
     await view.locator('.output .error').filter({hasText:'NameError'}).waitFor();
     assert.deepEqual(await view.locator('.count').allTextContents(),['[1]','[2]','[ ]']);
     await save.click();await saved();
     await view.getByLabel('关闭内核',{exact:true}).click();
+  });
+  await t.test('code and output follow review, undo, move and the current run target',kernelOnly,async()=>{
+    const nb={nbformat:4,nbformat_minor:5,metadata:{},cells:['print(10)','print(20)'].map((source,i)=>({
+      id:'code-'+i,cell_type:'code',metadata:{},source,execution_count:null,
+      outputs:[{output_type:'display_data',data:{},metadata:{}}]
+    }))};
+    const before=events.filter(n=>n==='run_cell').length;
+    const writes=await page.evaluate(()=>window.writes.length);
+    await openFixture(nb);
+    const cells=view.locator('section.code');
+    const first=cells.first();
+    await first.getByText('该输出没有可预览的静态内容。').waitFor();
+    await view.getByLabel('Switch to English').click();
+    await first.getByText('No static preview available.').waitFor();
+    await view.getByLabel('切换到中文').click();
+    await page.evaluate(()=>{
+      const disk=JSON.parse(window.data.text);
+      disk.cells[0].source='print(35)';
+      disk.cells[0].outputs=[{output_type:'stream',name:'stdout',text:'disk output'}];
+      window.data.text=JSON.stringify(disk);
+      window.data._meta['openai/resource'].etag='v2';
+    });
+    await view.getByRole('button',{name:'审阅修改',exact:true}).click();
+    const review=view.getByRole('dialog',{name:'审阅修改'});
+    await review.getByRole('button',{name:'使用磁盘版本',exact:true}).click();
+    await review.getByRole('button',{name:'应用到编辑器',exact:true}).click();
+    await first.getByText('disk output').waitFor();
+    await view.getByLabel('撤销',{exact:true}).click();
+    await first.getByText('该输出没有可预览的静态内容。').waitFor();
+    assert.equal(await first.locator('.input pre').textContent(),'print(10)');
+    await view.getByLabel('重做',{exact:true}).click();
+    await first.getByText('disk output').waitFor();
+    await first.locator('.input pre').click();
+    await view.getByLabel('下移',{exact:true}).click();
+    await cells.last().getByText('disk output').waitFor();
+    await cells.last().locator('.input pre').dblclick();
+    await textInEditor('print(6*7)');
+    await source.press('Escape');
+    await cells.last().locator('.input pre').filter({hasText:'print(6*7)'}).waitFor();
+    assert.equal(events.filter(n=>n==='run_cell').length,before);
+    await runCell.last().click();await approve();await idle();
+    await cells.last().locator('.output pre').filter({hasText:/^42\s*$/}).waitFor();
+    assert.equal(await first.locator('.input pre').textContent(),'print(20)');
+    await first.getByText('该输出没有可预览的静态内容。').waitFor();
+    assert.deepEqual(await view.locator('.count').allTextContents(),['[ ]','[1]']);
+    assert.equal(events.filter(n=>n==='run_cell').length,before+1);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+    await save.click();await saved();
+    const written=JSON.parse(await readFile(copy,'utf8')).cells;
+    assert.deepEqual(written.map(c=>[c.id,c.source]),[['code-1','print(20)'],['code-0','print(6*7)']]);
+    assert.equal(written[1].outputs[0].text.trim(),'42');
+    await view.getByLabel('关闭内核',{exact:true}).click();
+    await view.getByText('内核未启动',{exact:true}).waitFor();
   });
   await t.test('move current cell, edit queued code and prevent a conflicting write',kernelOnly,async()=>{
     const before=events.filter(n=>n==='run_cell').length;

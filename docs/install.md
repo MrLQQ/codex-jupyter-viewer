@@ -1,6 +1,6 @@
 # Install Jupyter Viewer · Agent 安装指南
 
-**v0.9.0** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v090)或[英文](../README.md#install-v090)。仅在 v0.9.0 正式公开后使用本版安装步骤。上一版请参阅 [v0.8.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.2/docs/install.md)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
+**v0.9.1** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v091)或[英文](../README.md#install-v091)。上一版请参阅 [v0.9.0 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.0/docs/install.md)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
 
 用户只需在本地新对话中说一句话。
 
@@ -143,9 +143,11 @@ if ($LASTEXITCODE) { throw "Node runtime failed" }
 - `release` 验证 ZIP、配套摘要、版本、清单与实际文件。
 - `installed` 验证当前配置下市场来源、插件 ID、版本、启用状态和缓存。保留原市场路径和本次结果用于恢复。
 - `service` 用同一 CLI 和配置启动临时查询进程。核对 MCP 服务属于目标插件、工具加载无误、open_notebook 提供 .ipynb 文件入口、资源与包内 viewer.html 完全一致。宿主不支持查询、首次需授权或查询超时，标为未验证，说明如何在桌面核对。
-- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v0.9.0 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/0.9.0/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
+- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v0.9.1 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/0.9.1/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
 
 示例中的[变量查看练习](../README.zh-CN.md#查看变量)供用户日后自行选择。安装验证保持内核关闭，不执行示例，不为预览安装或导入 pandas。
+
+Windows 仍为实验性支持。若升级预检报告文件被占用，先备份未保存的编辑、关闭相关标签和占用文件的程序。不要强删缓存或旧目录。解除占用后，用原版安装包和指南复验原版，再重新预检并确认升级。若已开始变更，先核对 `transaction.recovery` 和实际注册状态，不确定时停止。
 
 若 `service.status` 为 `failed`，停止打开示例并报告原因。升级时安装器会尝试恢复原市场、版本和启用状态，按 `transaction.recovery` 报告结果。首次安装、续装或仅验证时保留已安装状态，提示排查服务。若为 `unverified`，保留当前版本，不回退，说明待授权、查询超时或宿主能力限制，提供手动核实方式。
 

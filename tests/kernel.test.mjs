@@ -46,6 +46,9 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
     const {session}=config;
     const {job}=await request(path,'run_cell',{session,candidate:python.id,code});
     if(code===args.code)assert.equal((await call(first,'run_cell',args)).isError,true);
+    return resultFor(path,session,job);
+  }
+  async function resultFor(path,session,job) {
     for(let n=0;n<300;n++){
       const r=await request(path,'kernel_result',{session,job});
       if (r.done) return r;
@@ -53,6 +56,22 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
     }
     throw Error('kernel timeout');
   }
+  const stop={session:a.session,request:1};
+  assert.equal((await call(second,'interrupt_kernel',stop)).isError,true);
+  await request(first,'interrupt_kernel',stop);
+  const marker={...args,code:'should_not_run=True'};
+  assert.deepEqual(await request(first,'run_cell',{...marker,request:1}),{cancelled:true});
+  const stale=await request(first,'prepare_kernel',{active:a.session});
+  const {job}=await request(first,'run_cell',{...marker,request:2});
+  await request(first,'interrupt_kernel',{session:a.session,job});
+  const cancelled=await resultFor(first,a.session,job);
+  assert.equal(cancelled.cancelled,true);
+  assert.equal(cancelled.execution_count,undefined);
+  assert.deepEqual(cancelled.outputs,[]);
+  // A switch prepared before a newer job cannot replace it, even after it stops.
+  const verify=setup=>call(first,'check_python',{session:setup.session,candidate:setup.choices[0].id,modules:[],verifySwitch:true});
+  assert.equal((await verify(stale)).isError,true);
+  await request(first,'close_kernel',{session:stale.session});
   assert.equal((await run(first,a,args.code)).execution_count,1);
   const result=await run(first,a,'import sys, os, json\nprint(json.dumps([sys.executable, os.getcwd(), os.getpid()]))\nn*7');
   assert.equal(result.execution_count,2);
@@ -61,6 +80,29 @@ test('explicit local execution, path binding, isolation and cleanup',{timeout:90
   assert.equal(python,a.choices[0].path);
   assert.equal(dir,cwd);
   assert.equal(result.outputs[1].data['text/plain'],'42');
+  const pending=await request(first,'prepare_kernel',{active:a.session});
+  const live=await request(first,'run_cell',{...args,request:3,
+    code:'import time\nassert "should_not_run" not in globals()\nprint("B-enter",flush=True)\ntime.sleep(30)'});
+  await request(first,'interrupt_kernel',{session:a.session,request:2});
+  const poll={session:a.session,job:live.job};
+  let entered=false;
+  for (let i=0;i<100;i++) {
+    const state=await request(first,'kernel_result',poll);
+    if (state.outputs?.[0]?.text==='B-enter\n') {entered=true;break;}
+    await wait(100);
+  }
+  assert.ok(entered);
+  assert.equal((await call(first,'prepare_kernel',{active:a.session})).isError,true);
+  assert.equal((await verify(pending)).isError,true);
+  await request(first,'close_kernel',{session:pending.session});
+  await request(first,'interrupt_kernel',{session:a.session,request:3});
+  const interrupted=await resultFor(first,a.session,live.job);
+  assert.equal(interrupted.interrupted,true);
+  assert.equal(interrupted.failed,true);
+  assert.equal(interrupted.execution_count,3);
+  const recovered=await run(first,a,'n*7');
+  assert.equal(recovered.execution_count,4);
+  assert.equal(recovered.outputs[0].data['text/plain'],'42');
   const other=await run(first,b,'n');
   assert.equal(other.outputs[0].ename,'NameError');
   const last=await run(second,c,'import sys\nprint(sys.executable)\n"n" in globals()',c.choices[0]);
@@ -224,13 +266,30 @@ sys.meta_path.insert(0,Finder())
     assert.equal((await call('run_cell',{session,candidate:trusted.id,code:'1'})).isError,true);
     await request('close_kernel',{session});
     await writeFile(join(config,'python-paths'),python+'\n'+interpreter+'\n');
-    const s=await request('prepare_kernel');
+    // Stop reaches the service before the very first run. No helper or job exists.
+    const mount='a'.repeat(32);
+    const prior=await request('prepare_kernel',{mount});
+    const active=prior.session;
+    const first={session:active,candidate:prior.choices[0].id};
+    await request('check_python',{...first,modules:[]});
+    const stop={session:active,request:1};
+    await request('interrupt_kernel',stop);
+    const delayed={...first,request:1,code:'unexpected=True'};
+    assert.deepEqual(await request('run_cell',delayed),{cancelled:true});
+    assert.equal((await call('prepare_kernel',{active,mount:'b'.repeat(32)})).isError,true);
+    const s=await request('prepare_kernel',{active,mount});
     assert.deepEqual(s.choices.slice(0,2).map(p=>p.path),[python,interpreter]);
     const selected={session:s.session,candidate:s.choices[1].id};
     const report=await request('check_python',{...selected,modules:[]});
     assert.deepEqual(report.missing,[]);
     assert.equal(report.executable,interpreter);
     assert.equal(report.venv,true);
+    const verified=await request('check_python',{...selected,modules:[],verifySwitch:true});
+    assert.equal(verified.executable,interpreter);
+    assert.deepEqual(await request('run_cell',delayed),{cancelled:true});
+    await request('close_kernel',{session:active});
+    assert.equal((await call('run_cell',delayed)).isError,true);
+    assert.equal((await call('interrupt_kernel',stop)).isError,true);
     assert.equal((await call('run_cell',{...selected,candidate:s.choices[0].id,code:'1'})).isError,true);
     const {job}=await request('run_cell',{...selected,code:'import sys\nprint(sys.executable)\n6*7'});
     for(let n=0;n<200;n++){
@@ -349,12 +408,20 @@ _held=id(trap)
     await stale(a,{...selected,batch:2});
     assert.deepEqual(await preview(a,selected),{kind:'scalar',value:'SYNTHETIC_FIRST',truncated:false});
     assert.deepEqual(await preview(a,{...selected,ref:refs[0]}),{kind:'scalar',value:false,truncated:false});
+    // The second selection reaches the service first. No older request can replace it.
+    assert.equal((await preview(a,{...selected,request:2})).value,'SYNTHETIC_FIRST');
+    await stale(a,{...selected,ref:refs[2],request:1});
+    await stale(a,{...selected,request:2});
+    await stale(a,selected);
+    await stale(a,{...selected,request:4,ref:refs[2],mount:'d'.repeat(32)});
+    assert.equal((await preview(a,{...selected,request:3,ref:refs[2]})).value,'SYNTHETIC_SECOND');
     await rejected(a,direct);
     await request(a,'close_variables',direct);
     await stale(a,selected);
     await rejected(a,direct);
     const refreshed=[];
     assert.deepEqual(await list(tab,job,2,refreshed),expected);
+    assert.equal((await preview(a,{...direct,batch:2,ref:refreshed[1],request:1})).value,'SYNTHETIC_FIRST');
     await stale(a,{...selected,batch:2});
     assert.deepEqual(await list(tab,job,3),expected);
     await stale(a,{...selected,ref:refreshed[1],batch:3});
