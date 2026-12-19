@@ -227,5 +227,5 @@ export function useSaving({app,doc,writable,resources,cells,dirty,saving,conflic
       </footer>
     </dialog>
   </>;
-  return {toggle,panel,auto,clear,committed,stop:()=>setAuto(false),hasDraft:savedDraft===cells};
+  return {toggle,panel,auto,clear,committed,baseline,stop:()=>setAuto(false),hasDraft:savedDraft===cells};
 }

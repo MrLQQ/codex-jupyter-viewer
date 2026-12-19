@@ -10,7 +10,9 @@ import { Editor } from './editor';
 
 export type Document = {nb:Notebook; raw:string; uri:string; etag?:string; current:()=>boolean};
 
-export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:(clearDraft:()=>Promise<void>)=>void) {
+export type Reload = {cells:Cell[]; text:string; baseline:{etag?:string;raw?:string}; clear:()=>Promise<void>};
+
+export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExtensions,reload:(snapshot:Reload)=>void) {
   const t=useT();
   const [cells,setCells]=useState(doc?.nb.cells??[]);
   const [saved,setSaved]=useState(cells);
@@ -139,7 +141,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     finish();select(-1);record(next);
   }});
   async function save() {
-    if (!doc || !tag.current || !extensions.resources || writing.current || !dirty || conflict) return;
+    if (!doc?.current() || !tag.current || !extensions.resources || writing.current || !dirty || conflict) return;
     writing.current=true;
     typing.current=null;
     setSaving(true);notify('');
@@ -198,9 +200,15 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     setConfirm(action);dialog.current?.showModal();
   }
   function accept() {
+    if (!dialog.current?.open || !doc?.current()) return;
     dialog.current?.close();
     if (confirm==='clear') {clearOutputs(true);return;}
-    if (confirm==='discard') {options.stop();reload(options.clear);return;}
+    if (confirm==='discard') {
+      if (writing.current || !writable) return;
+      options.stop();
+      reload({cells,text:serializeNotebook(doc.raw,doc.nb,cells),baseline:options.baseline.current,clear:options.clear});
+      return;
+    }
     finish();record(cells.filter((_,i)=>i!==selected));select(Math.min(selected,cells.length-2));
   }
   function canOpen() {
@@ -232,7 +240,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     </div>}
     <dialog className="confirm" ref={dialog} aria-label={t('确认操作')}>
       <strong>{t(confirm==='clear'?'清除所有代码格的输出和执行序号？':confirm==='delete'?'删除第 '+(selected+1)+' 个单元格？':'放弃当前修改并重新加载？')}</strong>
-      <p>{t(confirm!=='discard'?'此操作可以撤销。':'尚未保存的内容将丢失。')}</p>
+      <p>{t(confirm!=='discard'?'此操作可以撤销。':'只有成功重载此文件后，才会放弃未保存的修改。')}</p>
       <button onClick={()=>dialog.current?.close()}>{t('取消')}</button>
       <button onClick={accept}>{t(confirm==='clear'?'确认清除':confirm==='delete'?'确认删除':'放弃修改')}</button>
     </dialog>

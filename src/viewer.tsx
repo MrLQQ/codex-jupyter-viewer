@@ -8,7 +8,7 @@ import { useState, useRef, useLayoutEffect, memo, Component, type ReactNode } fr
 import { App } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions, OpenAIFileEntrypointInputSchema } from '@openai/mcp-extensions/app';
 import { useKernel, staticTable } from './use-kernel';
-import { useNotebook, type Document } from './workbench';
+import { useNotebook, type Document, type Reload } from './workbench';
 import { FileTree } from './file-tree';
 import { Folders, ChevronDown, Copy, Check, Play, X, ImageOff, ZoomIn } from 'lucide-react';
 import Markdown, {defaultUrlTransform} from 'react-markdown';
@@ -165,7 +165,7 @@ function Panel({doc,language,switchLanguage}:ViewerProps & {language:Language;sw
   const t=useT();
   const [visible,setVisible]=useState(()=>window.innerWidth>=690);
   const [visited,setVisited]=useState(visible);
-  const book=useNotebook(app,doc,extensions,clear=>{notice('正在重新加载…');void load(clear);});
+  const book=useNotebook(app,doc,extensions,snapshot=>void load(snapshot));
   const kernel=useKernel(app,book);
   const find=useFind(book,kernel.busy);
   const outline=useOutline(book,visible,()=>setVisible(false));
@@ -202,21 +202,71 @@ function Notice({message,failed}:{message:string;failed:boolean}) {
 function notice(message:string,failed=false) {
   root.render(<Locale.Provider value={preference??initialLanguage(connected?app.getHostContext()?.locale:undefined)}><Notice message={message} failed={failed}/></Locale.Provider>);
 }
-async function load(clearDraft?:()=>Promise<void>) {
+// No editor, kernel shortcuts or draft timers run against an unverified resource.
+function Recovery({snapshot,retry}:{snapshot:Reload;retry?:()=>void}) {
+  const t=useT();
+  useLayoutEffect(()=>{
+    function warn(e:BeforeUnloadEvent) {e.preventDefault();e.returnValue=true;}
+    function shortcut(e:KeyboardEvent) {
+      if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='s') e.preventDefault();
+    }
+    window.addEventListener('beforeunload',warn);
+    window.addEventListener('keydown',shortcut,true);
+    return ()=>{
+      window.removeEventListener('beforeunload',warn);
+      window.removeEventListener('keydown',shortcut,true);
+    };
+  },[]);
+  return <div className="viewer">
+    <div className="feedback" role={retry?'alert':'status'}>
+      <span className="unsaved">{t(retry?'重载失败，未保存的编辑仍在本页。请先复制需要的内容，再重试。':'正在重新加载…')}</span>
+      {retry && <button onClick={retry}>{t('重试并在成功后放弃修改')}</button>}
+    </div>
+    <div className="reader"><main>
+      <details><summary>{t('复制完整 Notebook 内容')}</summary>
+        <textarea readOnly rows={8} style={{width:'100%'}} aria-label={t('完整 Notebook 内容')} value={snapshot.text}/>
+      </details>
+      {snapshot.cells.map((cell,i)=><section key={i} className={cell.cell_type} aria-label={t('单元格 ')+(i+1)}>
+        <div className="input"><pre>{lines(cell.source)}</pre></div>
+      </section>)}
+    </main></div>
+  </div>;
+}
+let interruptReload:(()=>void)|undefined;
+async function load(snapshot?:Reload) {
   if (!connected || !uri) return;
   const ticket=++generation;
   const current=()=>ticket===generation;
+  function recover(failed:boolean) {
+    if (!snapshot) return;
+    const attempt=generation;
+    interruptReload=failed?()=>{}:()=>{generation++;recover(true);};
+    const retry=()=>{if (attempt===generation) void load(snapshot);};
+    root.render(<Locale.Provider value={preference??initialLanguage(app.getHostContext()?.locale)}>
+      <Recovery snapshot={snapshot} retry={failed?retry:undefined}/>
+    </Locale.Provider>);
+  }
+  if (snapshot) recover(false);
   const resource=await readNotebookResource(app,uri,extensions.resources).catch(()=>undefined);
   if (!current()) return;
   if (!resource) {
+    if (snapshot) return recover(true);
     notice('无法核对文件身份或内容。请重新打开文件重试。',true);
     return;
   }
   try {
     const nb=parseNotebook(resource.raw);
-    if (clearDraft && resource.etag && !nb[precisionRisk]) await clearDraft();
+    if (snapshot) {
+      if (!resource.etag || nb[precisionRisk] ||
+          (resource.etag===snapshot.baseline.etag && resource.raw!==snapshot.baseline.raw)) return recover(true);
+      // The discard is committed only after the same file passes every check.
+      interruptReload=()=>{};
+      await snapshot.clear();
+      interruptReload=undefined;
+    }
     if (current()) root.render(<Viewer key={ticket} doc={{...resource,nb,current}}/>);
   } catch (error) {
+    if (current() && snapshot) return recover(true);
     if (current()) notice(error instanceof Error?error.message:'读取失败',true);
   }
 }
@@ -225,6 +275,7 @@ function theme(value?:string) {
 }
 notice('正在读取 Notebook…');
 app.addEventListener('toolinput',({arguments:args})=>{
+  if (interruptReload) {interruptReload();return;}
   if (hasChanges) return;
   const input=OpenAIFileEntrypointInputSchema.safeParse(args);
   generation++;

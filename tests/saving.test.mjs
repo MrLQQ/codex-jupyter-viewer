@@ -489,18 +489,90 @@ test('save options in isolated viewer tabs',async t=>{
       await check(late);
     }
   });
+  async function discard(tab) {
+    await tab.view.getByText('Discard and reload',{exact:true}).click();
+    await tab.view.getByText('Discard changes',{exact:true}).click();
+  }
+  async function recovery(tab,source,text) {
+    const {page,view}=tab;
+    await view.getByRole('alert').filter({hasText:/Reload failed.*unsaved/}).waitFor();
+    assert.equal(await view.locator('section').first().locator('pre').textContent(),source);
+    assert.equal(await view.locator('header,dialog,.cm-content,.cell-tools').count(),0);
+    assert.doesNotMatch(await view.locator('body').innerText(),/OTHER_NOTEBOOK|host-resource/);
+    const full=view.getByLabel('Full notebook text');
+    await view.locator('summary').click();
+    assert.ok(await full.evaluate(el=>el.readOnly));
+    await full.press('ControlOrMeta+a');
+    assert.equal(await full.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),text);
+    await view.locator('section pre').first().dblclick();
+    await page.keyboard.press('ControlOrMeta+s');await page.keyboard.press('Shift+Enter');
+    assert.equal(await view.locator('.cm-content').count(),0);
+    assert.deepEqual(await page.evaluate(()=>[window.writes,window.draftCalls,window.tools]),[[],[],[]]);
+  }
   await t.test('discard does not delete the local draft before a valid reload',async()=>{
     const tab=await open();
     await tab.enable('Keep local drafts');await tab.edit('Preserve this draft');
     await tab.view.getByText(/Draft stored locally/).waitFor();
     const before=await drafts();
-    await tab.page.evaluate(value=>{window.payload=value;window.draftCalls=[];},wrong);
-    await tab.view.getByText('Discard and reload',{exact:true}).click();
-    await tab.view.getByText('Discard changes',{exact:true}).click();
-    await tab.view.getByText(/reopen/i).waitFor();
-    await checkRejected(tab);
+    await tab.page.evaluate(value=>{window.payload=value;window.draftCalls=[];window.tools=[];},wrong);
+    await discard(tab);
+    await recovery(tab,'Preserve this draft',original.replace('Original','Preserve this draft'));
     assert.deepEqual(await drafts(),before);
+    await tab.page.evaluate(()=>{window.payload=undefined;window.holdRead=true;});
+    await tab.view.getByRole('button',{name:/Retry and discard/}).evaluate(b=>{b.click();b.click();});
+    await tab.page.waitForFunction(()=>window.releaseRead);
+    assert.deepEqual(await drafts(),before);
+    await tab.page.evaluate(()=>window.releaseRead());
+    await tab.view.getByText('Original',{exact:true}).waitFor();
+    assert.deepEqual(await tab.page.evaluate(()=>[window.reads.length,window.draftCalls,window.writes]),[3,['delete_draft'],[]]);
+    assert.deepEqual(await drafts(),before.slice(1));
     await tab.page.close();
+  });
+  const latest='x = 222 # 未保存甲-只有本次';
+  for(const [kind,payload] of [
+    ['wrong URI',wrong],['mixed',{blob:blob(other).blob,text:rich}],['multiple',[{text:rich},wrong]],
+    ['bad encoding',{blob:'%%'}],['bad JSON',{text:'{'}],['reused version',{text:other}],
+    ['revoked',{text:rich,_meta:{'openai/resource':{etag:'v2',writable:false}}}],
+    ['missing version',{text:rich,_meta:{'openai/resource':{writable:true}}}]
+  ]) await t.test('failed reload keeps the latest unsaved content without drafts: '+kind,async()=>{
+    const tab=await open(rich);
+    const before=await drafts();
+    await tab.edit(latest);
+    await tab.page.evaluate(value=>{window.payload=value;window.tools=[];},payload);
+    await discard(tab);
+    await recovery(tab,latest,rich.replace('Original',latest));
+    assert.deepEqual(await drafts(),before);
+    assert.equal(await tab.page.evaluate(()=>window.reads.length),2);
+    await tab.page.close();
+  });
+  await t.test('cancel keeps editing, a late reload cannot replace newer input or clear another draft',async()=>{
+    const tab=await open();
+    const {page,view}=tab;
+    await tab.enable('Keep local drafts');await tab.edit('Earlier');
+    await view.getByText(/Draft stored locally/).waitFor();
+    const before=await drafts();
+    await tab.options.click();await tab.dialog.getByLabel('Keep local drafts').uncheck();await tab.finish();
+    await tab.edit('Cancel this discard');
+    await view.getByText('Discard and reload',{exact:true}).click();
+    await view.getByText('Cancel',{exact:true}).click();
+    await view.getByText('Cancel this discard',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.reads.length),1);
+    await tab.enable('Autosave this notebook');await tab.edit(latest);
+    await page.evaluate(()=>{window.tools=[];window.draftCalls=[];window.holdRead=true;});
+    await discard(tab);await page.waitForFunction(()=>window.releaseRead);
+    await page.evaluate(()=>window.loadFile());
+    await view.getByText(/Reload failed/).waitFor();
+    await page.evaluate(()=>{window.holdRead=false;window.releaseRead();});
+    await page.waitForTimeout(2200);
+    await recovery(tab,latest,original.replace('Original',latest));
+    assert.deepEqual(await drafts(),before);
+    assert.equal(await page.evaluate(()=>window.reads.length),2);
+    await page.evaluate(value=>{window.changedVersion=true;window.payload=value;},blob(rich));
+    await view.getByRole('button',{name:/Retry and discard/}).click();
+    await view.getByText('Original',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.draftCalls),['delete_draft']);
+    assert.deepEqual(await drafts(),before.slice(1));
+    await page.close();
   });
   assert.deepEqual(errors,[]);
 });
