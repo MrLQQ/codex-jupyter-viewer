@@ -1001,14 +1001,16 @@ test('Ask Codex previews one local reference and copies only on request',async t
   await page.waitForFunction(()=>window.writable);
   const view=page.frame({name:'viewer'});
   await view.getByText('已保存',{exact:true}).waitFor();
-  await view.evaluate(()=>{
+  const mockClipboard=()=>view.evaluate(()=>{
     window.copies=[];
+    window.clipMode='ok';
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async value=>{
       window.copies.push(value);
       if(window.clipMode==='deny') throw Error('denied');
       if(window.clipMode==='delay') await new Promise(resolve=>window.late=resolve);
     }}});
   });
+  await mockClipboard();
   const copies=()=>view.evaluate(()=>window.copies);
   const first=view.locator('section').first();
   const editor=first.locator('.cm-content');
@@ -1111,6 +1113,48 @@ test('Ask Codex previews one local reference and copies only on request',async t
     await en.getByText('Cancel',{exact:true}).click();
   }
   assert.deepEqual(await copies(),['中文_NEW_804','只保留问题',expected,'# Demo\nLine two','# Demo\nLine two']);
+  await t.test('one Enter reopens a fresh question before the previous close notification',async()=>{
+    await mockClipboard();
+    const opener=view.locator('section.markdown').getByRole('button',{name:'Ask Codex'});
+    const input=en.getByLabel('Your question');
+    const reference=en.getByLabel('Cell source reference');
+    const submit=en.getByRole('button',{name:'Copy question'});
+    await opener.press('Enter');
+    for (const action of ['Cancel','Done','Escape']) {
+      await input.fill(action);
+      await reference.fill('edited');
+      if (action!=='Escape') {
+        await view.evaluate(mode=>window.clipMode=mode,action==='Cancel'?'delay':'ok');
+        await submit.click();
+        if (action==='Cancel') await en.getByText('Copying…').waitFor();
+      }
+      // Keep the native close notification behind the next keystroke, regardless of frame rate.
+      const deliver=await en.evaluateHandle(d=>{
+        const hold=e=>e.stopImmediatePropagation();
+        d.addEventListener('close',hold,true);
+        return ()=>{
+          d.removeEventListener('close',hold,true);
+          d.dispatchEvent(new Event('close'));
+        };
+      });
+      if (action==='Escape') await page.keyboard.press('Escape');
+      else await en.getByRole('button',{name:action,exact:true}).press('Enter');
+      assert.ok(await opener.evaluate(b=>b===document.activeElement),action);
+      await page.keyboard.press('Enter');
+      assert.ok(await en.isVisible(),action+' lost the next Enter');
+      await deliver.evaluate(send=>send());
+      await deliver.dispose();
+      if (action==='Cancel') await view.evaluate(()=>window.late());
+      assert.ok(await input.evaluate(el=>el===document.activeElement));
+      assert.equal(await input.inputValue(),'');
+      assert.equal(await reference.inputValue(),'# Demo\nLine two');
+      assert.equal(await manual.inputValue(),'# Demo\nLine two');
+      assert.ok(await submit.isEnabled());
+      assert.equal(await en.getByRole('status').textContent(),'');
+    }
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await copies(),['Cancel\n\nedited','Done\n\nedited']);
+  });
   assert.deepEqual(await page.evaluate(()=>[window.requests,window.notebook,window.composer]),[[],raw,composer]);
   assert.deepEqual(errors,[]);
 });

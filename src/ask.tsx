@@ -26,6 +26,12 @@ export function AskDialog({source,error,close}:Props) {
   const manual=status==='manual'||status==='timeout';
   useLayoutEffect(()=>{dialog.current?.showModal();},[]);
 
+  function dismiss() {
+    // Restore focus and clear the selection before another Enter can reopen this cell.
+    dialog.current?.close();
+    close();
+  }
+
   async function copy() {
     if (!preview.current || !text.trim() || status!=='idle') return;
     setStatus('pending');
@@ -45,7 +51,7 @@ export function AskDialog({source,error,close}:Props) {
   }
 
   const title=t('向 Codex 提问');
-  return <dialog className="ask" ref={dialog} aria-label={title} onClose={close}
+  return <dialog className="ask" ref={dialog} aria-label={title} onCancel={e=>{e.preventDefault();dismiss();}}
     onKeyDown={e=>{if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='s') e.preventDefault();}}>
     <strong><MessageCircleQuestionMark/>{title}</strong>
     <p>{t('仅在本地预览。请核对密钥和路径，复制后自行粘贴到 Codex 对话。')}</p>
@@ -72,7 +78,7 @@ export function AskDialog({source,error,close}:Props) {
       </div>
     </>}
     <footer>
-      <button onClick={()=>dialog.current?.close()}>{t(status==='copied'?'完成':'取消')}</button>
+      <button onClick={dismiss}>{t(status==='copied'?'完成':'取消')}</button>
       {manual && !stale?<button onClick={()=>preview.current?.select()}>{t('选中全文')}</button>:
         <button disabled={!text.trim()||status!=='idle'} onClick={copy}>
           {status==='copied'?<Check/>:<Copy/>}{t(pending?'正在复制…':status==='copied'?'已复制':'复制提问')}
