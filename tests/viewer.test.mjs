@@ -47,6 +47,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   const kernelPath=join(project,'课件/test-kernel.ipynb');
   const events=[];
   const diagnostics=[];
+  let progress=0;
   await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
     if(name!=='list_project_files' && file==='missing.ipynb'){
       diagnostics.push(name);
@@ -54,6 +55,19 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       if(name==='prepare_kernel')return ok({session:'empty',choices:[],cwd:'/demo',unavailable:false});
       if(name==='close_kernel')return ok({closed:true});
       if(name==='inspect_python')return ok({candidate:{id:args.path,path:args.path,target:'/resolved/python',source:'手动指定'}});
+      if(name==='check_python' && args.candidate==='/base/python')
+        return ok({version:'3.12',executable:args.candidate,venv:true,checked:['ipykernel','jupyter_client'],missing:['ipykernel'],
+          plan:{token:'approved',base:args.candidate,target:'/demo/env',source:'https://pypi.org/simple',packages:['jupyter_client','ipykernel']}});
+      if(name==='create_python'){
+        assert.equal(args.approved,true);
+        assert.equal(args.plan.token,'approved');
+        progress=0;
+        return ok({started:true});
+      }
+      if(name==='environment_status'){
+        if(progress<3)return ok({phase:['create','install','verify'][progress++],done:false});
+        return ok({phase:'verify',done:true,entry:{id:'/demo/env/python',path:'/demo/env/python',target:'/demo/env/python',source:'专用环境'}});
+      }
       if(name==='check_python' && args.candidate==='/broken/python')
         return {isError:true,content:[{type:'text',text:'启动 Python 超时，请重试或更换解释器。'}]};
       if(name==='check_python')return ok({version:'3.12',executable:args.candidate,venv:false,
@@ -806,6 +820,26 @@ test('bundled viewer inside a simulated MCP host',async t=>{
       await dialog.getByText('取消',{exact:true}).click();
     }
     assert.ok(!diagnostics.includes('run_cell'));
+    for (const confirm of [false,true]) {
+      await view.getByRole('button',{name:'Python 环境'}).click();
+      assert.equal(await dialog.getByText('使用此环境',{exact:true}).count(),0);
+      await manual('/base/python');
+      await dialog.getByText('信任并检查').click();
+      await dialog.getByText('创建专用环境',{exact:true}).click();
+      await dialog.getByText('/demo/env',{exact:true}).waitFor();
+      assert.match(await dialog.textContent(),/https:\/\/pypi.org\/simple/);
+      assert.match(await dialog.textContent(),/jupyter_client.*ipykernel/);
+      assert.ok(!diagnostics.includes('create_python'));
+      if(confirm) {
+        await dialog.getByText('同意创建并下载',{exact:true}).click();
+        await dialog.getByText('内核依赖已就绪',{exact:true}).waitFor();
+        assert.equal(diagnostics.filter(n=>n==='create_python').length,1);
+        assert.equal(await dialog.getByText('使用此环境',{exact:true}).isEnabled(),true);
+        assert.ok(!diagnostics.includes('run_cell'));
+      }
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'hidden'});
+    }
     await view.locator('section.code .input pre').dblclick();
     await textInEditor('x=2');
     await source.press('Escape');

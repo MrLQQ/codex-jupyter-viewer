@@ -183,7 +183,9 @@ dialog.kernel{width:min(460px,94vw);max-height:94vh}
 .kernel fieldset{border:0;margin:0;padding:0;min-width:0}
 .kernel :is(select,input,textarea){display:block;margin:5px 0;width:100%;font:inherit;color:inherit;background:var(--subtle);padding:6px;border:1px solid var(--line);border-radius:6px}
 dialog.kernel button:last-child{color:inherit}
-dialog.kernel>button:last-child{background:light-dark(#1b7847,#9be3b1);color:light-dark(#fff,#173b27)}
+dialog.kernel>.confirm-python:enabled{background:light-dark(#1b7847,#9be3b1);color:light-dark(#fff,#173b27)}
+dialog.kernel>.confirm-python:disabled{background:var(--subtle);color:var(--muted);opacity:.55}
+.python-plan{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:6px}
 @media(max-width:550px){.count button{display:inline-flex}}
 @media(max-width:400px){section.code.editing{padding-top:70px}.run-edit{top:36px}}
 

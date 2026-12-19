@@ -1,11 +1,11 @@
-import { promisify } from 'node:util';
+import { promisify, isDeepStrictEqual } from 'node:util';
 import type { Cell } from './notebook';
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, readFile, readdir, realpath, stat } from 'node:fs/promises';
+import { access, lstat, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { getResourcePath } from '@openai/mcp-extensions/server';
@@ -16,6 +16,41 @@ const helper=fileURLToPath(new URL('./kernel.py',import.meta.url));
 const windows=process.platform==='win32';
 const python=windows?'python.exe':'bin/python';
 const venvPython=windows?'Scripts/python.exe':python;
+const root=join(homedir(),'.codex-jupyter-viewer','environments');
+const record=join(root,'ready.json');
+const planSchema=z.object({token:z.string().uuid(),source:z.string(),base:z.string(),target:z.string(),packages:z.array(z.string())}).strict();
+type Plan=z.infer<typeof planSchema>;
+type Task={token:string;phase:string;done:boolean;child?:ChildProcessWithoutNullStreams;error?:string;entry?:ReturnType<typeof describe>};
+
+async function location() {
+  const stamps=[];
+  for (const path of [dirname(root),root,record]) {
+    try {
+      const info=await lstat(path,{bigint:true});
+      if (path===record || !info.isDirectory() || await realpath(path)!==path) return;
+      stamps.push([info.dev,info.ino].join(':'));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code!=='ENOENT') return;
+      stamps.push('-');
+    }
+  }
+  return stamps.join('/');
+}
+
+async function managedPython() {
+  try {
+    const info=await lstat(record,{bigint:true});
+    if (!info.isFile() || info.size>128n || await realpath(record)!==record) return;
+    const {id}=z.object({id:z.string().uuid()}).parse(JSON.parse(await readFile(record,'utf8')));
+    const marker=await lstat(join(root,id,'.viewer-ready'),{bigint:true});
+    if (!marker.isFile() || marker.dev!==info.dev || marker.ino!==info.ino) return;
+    const path=join(root,id,venvPython);
+    const cfg=join(root,id,'pyvenv.cfg');
+    if (!(await lstat(cfg)).isFile() || await realpath(cfg)!==cfg) return;
+    if (await realpath(path)===path) return path;
+  } catch { /* A partial or missing environment is never a candidate. */ }
+}
+
 // Discovery reads names only. Never run a probe or search the notebook's directory.
 async function pythonCandidates() {
   const home=homedir();
@@ -27,6 +62,8 @@ async function pythonCandidates() {
   };
   for (const line of paths.split(/\r?\n/)) add(line.trim(),'用户配置');
   add(join(config,'venv',venvPython),'旧版专用环境');
+  const managed=await managedPython();
+  if (managed) add(managed,'专用环境');
   const versions=await readFile(join(home,'.pyenv/version'),'utf8').catch(()=>'');
   for (const version of versions.trim().split(/\s+/)) {
     if (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(version))
@@ -47,7 +84,7 @@ async function pythonCandidates() {
   return candidates;
 }
 
-type Candidate={id:string;path:string;target:string;source:string;identity:string};
+type Candidate={id:string;path:string;target:string;source:string;identity:string;runtime:string};
 const describe=({id,path,target,source}:Candidate)=>({id,path,target,source});
 const changed='解释器或链接目标已改变，请重新核对路径并确认信任。';
 const unavailable='该路径不是可执行的本机 Python 文件。';
@@ -66,12 +103,16 @@ async function inspect(path:string,source:string) {
     return [info.dev,info.ino,info.ctimeNs,info.mtimeNs,info.size].join(':');
   };
   const bin=await realpath(dirname(path));
+  // A raw manual path or a user-configured alias must not expose an unfinished environment.
+  if ([path,bin,target].some(file=>file.startsWith(root+sep)) && path!==await managedPython()) throw Error();
   const cfg=await stamp(join(bin,'..','pyvenv.cfg')).catch(e=>{
     if (e.code!=='ENOENT') throw e;
     return '';
   });
-  const identity=JSON.stringify([target,bin,await stamp(target),cfg]);
-  return {id:randomUUID(),path,target,source,identity};
+  // Homebrew may report its opt link instead of the user's bin link.
+  // Keep the venv directory in the comparison whenever a venv is present.
+  const runtime=JSON.stringify([target,await stamp(target),cfg,cfg?bin:null]);
+  return {id:randomUUID(),path,target,source,identity:JSON.stringify([runtime,bin]),runtime};
 }
 async function unchanged(candidate:Candidate) {
   try {return (await inspect(candidate.path,candidate.source)).identity===candidate.identity;}
@@ -80,7 +121,8 @@ async function unchanged(candidate:Candidate) {
 
 type Session={
   path:string; expires:number; choices:Candidate[]; preview?:Candidate; ready?:Candidate;
-  checking?:AbortController;
+  checking?:AbortController; active?:string;
+  plan?:{plan:Plan;entry:Candidate;location:string}; task?:Task;
   outputs:NonNullable<Cell["outputs"]>; revision:number;
   child?:ChildProcessWithoutNullStreams; job?:string; result?:object; error?:string;
 };
@@ -116,6 +158,7 @@ function close(id:string) {
   const s=sessions.get(id);
   sessions.delete(id);
   s?.checking?.abort();
+  s?.task?.child?.stdin.end();
   s?.child?.stdin.end();
 }
 
@@ -179,20 +222,22 @@ export function registerKernels(server:McpServer) {
       const path=await hostFile(extra._meta);
       const choices:Candidate[]=[];
       let unavailable=false;
-      const paths=await pythonCandidates();
       if (active) {
-        const current=await lookup(active,extra._meta);
+        const current=await lookup(active,extra._meta).catch(()=>undefined);
+        if (!current) return fail('会话已失效，请重新确认运行环境。');
         if (current.job && !current.result) return fail('当前内核正在运行。');
         // One renewal per explicit preparation. No background keep-alive.
         current.expires=Date.now()+idle;
-        if (current.ready && !paths.has(current.ready.path)) paths.set(current.ready.path,current.ready.source);
       }
+      const paths=await pythonCandidates();
+      const current=active?sessions.get(active)?.ready:undefined;
+      if (current && !paths.has(current.path)) paths.set(current.path,current.source);
       for (const [file,source] of paths) {
         try {choices.push(await inspect(file,source));}
         catch (e) {if ((e as NodeJS.ErrnoException).code!=='ENOENT') unavailable=true;}
       }
       const id=randomUUID();
-      sessions.set(id,{path,choices,outputs:[],revision:0,expires:Date.now()+idle});
+      sessions.set(id,{path,choices,active,outputs:[],revision:0,expires:Date.now()+idle});
       return ok({session:id,choices:choices.map(describe),unavailable,cwd:dirname(path)});
     } catch {return fail('无法验证当前 Notebook 路径，未启动 Python。');}
   });
@@ -202,8 +247,8 @@ export function registerKernels(server:McpServer) {
   },async (args,extra)=>{
     try {
       const s=await lookup(args.session,extra._meta);
-      if (s.child || s.checking) return fail('当前内核正在运行。');
-      s.ready=undefined;
+      if (s.child || s.checking || (s.task && !s.task.done)) return fail('当前内核正在运行。');
+      s.ready=undefined;s.plan=undefined;s.task=undefined;
       s.preview=undefined;
       if (!isAbsolute(args.path)) return fail('请输入解释器的绝对路径。');
       const candidate=await inspect(args.path,'手动指定').catch(()=>undefined);
@@ -215,12 +260,12 @@ export function registerKernels(server:McpServer) {
   server.registerTool('check_python',{
     title:'检查所选 Python 环境',_meta:appOnly,
     annotations:{readOnlyHint:false,openWorldHint:false},
-    inputSchema:{session,candidate:z.string().uuid(),modules:z.array(z.string().max(100).regex(/^[a-zA-Z_]\w*$/)).max(128)}
+    inputSchema:{session,candidate:z.string().uuid(),verifySwitch:z.boolean().optional(),modules:z.array(z.string().max(100).regex(/^[a-zA-Z_]\w*$/)).max(128)}
   },async(args,extra)=>{
     try {
       const s=await lookup(args.session,extra._meta);
-      if (s.child || s.checking) return fail('当前内核正在运行。');
-      s.ready=undefined;
+      if (s.child || s.checking || (s.task && !s.task.done)) return fail('当前内核正在运行。');
+      s.ready=undefined;s.plan=undefined;s.task=undefined;
       const entry=s.preview?.id===args.candidate?s.preview:s.choices.find(p=>p.id===args.candidate);
       if (!entry) return fail('解释器与会话不匹配。');
       const controller=s.checking=new AbortController();
@@ -236,15 +281,101 @@ export function registerKernels(server:McpServer) {
         const result=z.object({version:z.string(),executable:z.string(),venv:z.boolean(),checked:z.array(z.string()),missing:z.array(z.string())});
         const report=result.parse(JSON.parse(stdout));
         if (controller.signal.aborted || !await unchanged(entry)) return fail(changed);
-        if (report.executable!==entry.path && (await inspect(report.executable,entry.source)).identity!==entry.identity)
+        if (report.executable!==entry.path && (await inspect(report.executable,entry.source)).runtime!==entry.runtime)
           return fail('实际解释器与所选路径不同，请直接指定实际解释器。');
-        if (!report.missing.some(name=>name==='jupyter_client'||name==='ipykernel')) s.ready=entry;
+        const missing=report.missing.some(name=>name==='jupyter_client'||name==='ipykernel');
+        if (!missing) {
+          if (args.verifySwitch) {
+            if (!s.active) return fail('请先停止运行或重新连接内核。');
+            const old=await lookup(s.active,extra._meta);
+            if (!old.result || old.error) return fail('当前内核正在运行。');
+            try {
+              await promisify(execFile)(entry.path,['-I','-B','-X','utf8',helper,'--verify'],
+                {cwd:tmpdir(),env:environment(entry.path),signal:controller.signal,timeout:40000,windowsHide:true});
+            } catch {return fail('临时内核验证失败，未切换环境。');}
+            if (!await unchanged(entry) || controller.signal.aborted || !old.result || old.error ||
+                sessions.get(s.active)!==old || old.expires<=Date.now()) return fail('临时内核验证失败，未切换环境。');
+          }
+          s.ready=entry;
+        } else if (report.venv) {
+          const stamp=await location();
+          if (stamp) {
+            const token=randomUUID();
+            const plan={token,base:entry.path,target:join(root,token),source:'https://pypi.org/simple',
+              packages:['jupyter_client','ipykernel']};
+            s.plan={plan,entry,location:stamp};
+          }
+        }
         s.expires=Date.now()+idle;
-        return ok(report);
+        return ok({...report,plan:s.plan?.plan});
       } catch (e) {
         if ((e as {killed?:boolean}).killed) return fail('启动 Python 超时，请重试或更换解释器。');
         return fail('环境检查失败，请核对解释器路径或重新选择环境。');
       } finally {s.checking=undefined;}
+    } catch {return fail('会话已失效，请重新确认运行环境。');}
+  });
+  server.registerTool('create_python',{
+    title:'确认下载并创建专用 Python 环境',_meta:appOnly,
+    annotations:{readOnlyHint:false,openWorldHint:true,destructiveHint:false,idempotentHint:false},
+    inputSchema:{session,plan:planSchema,approved:z.boolean()}
+  },async(args,extra)=>{
+    try {
+      const s=await lookup(args.session,extra._meta);
+      const pending=s.plan;
+      s.plan=undefined;
+      if (!args.approved || !pending || s.child || s.checking || s.task ||
+          !isDeepStrictEqual(args.plan,pending.plan)) return fail('创建授权已失效，请重新检查。');
+      const task:Task={token:pending.plan.token,phase:'create',done:false};
+      s.task=task;
+      const {base,target}=pending.plan;
+      if (await location()!==pending.location || !await unchanged(pending.entry) ||
+          !sessions.has(args.session) || s.task!==task || s.expires<=Date.now()) {
+        s.task=undefined;
+        return fail('创建授权已失效，请重新检查。');
+      }
+      // The worker has no notebook arguments, inherited pip settings or project cwd.
+      const child=spawn(base,['-I','-B','-X','utf8','-u',helper,'--create',target],
+        {cwd:tmpdir(),env:environment(base),windowsHide:true});
+      task.child=child;
+      s.expires=Date.now()+idle;
+      const active=s.active && sessions.get(s.active);
+      if (active && active.expires>Date.now() && active.result) active.expires=s.expires;
+      let success=false;
+      child.stdin.on('error',()=>{});
+      child.stderr.resume();
+      createInterface({input:child.stdout}).on('line',line=>{
+        try {
+          const info=JSON.parse(line);
+          if (['create','install','verify'].includes(info.phase)) task.phase=info.phase;
+          if (['busy','occupied','timeout','create','install','verify','cancel'].includes(info.error)) task.error=info.error;
+          if (info.done===true) success=true;
+        } catch { /* Ignore interpreter diagnostics. */ }
+      });
+      child.once('error',()=>{task.error='create';});
+      child.once('close',async code=>{
+        task.child=undefined;
+        if (!sessions.has(args.session) || s.task!==task) return;
+        try {
+          const path=join(target,venvPython);
+          if (code!==0 || !success || task.error || await managedPython()!==path) throw Error();
+          const candidate=await inspect(path,'专用环境');
+          s.choices.push(candidate);
+          task.entry=describe(candidate);
+        } catch {task.error??=task.phase;}
+        task.done=true;
+      });
+      return ok({started:true});
+    } catch {return fail('创建授权已失效，请重新检查。');}
+  });
+  server.registerTool('environment_status',{
+    title:'查看专用环境准备进度',_meta:appOnly,annotations:{readOnlyHint:true,openWorldHint:false},
+    inputSchema:{session,token:session}
+  },async(args,extra)=>{
+    try {
+      const s=await lookup(args.session,extra._meta);
+      const task=s.task;
+      if (!task || task.token!==args.token) return fail('创建授权已失效，请重新检查。');
+      return ok({done:task.done,phase:task.phase,error:task.error,entry:task.entry});
     } catch {return fail('会话已失效，请重新确认运行环境。');}
   });
   server.registerTool('run_cell',{

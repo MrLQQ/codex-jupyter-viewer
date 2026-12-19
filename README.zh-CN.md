@@ -4,7 +4,7 @@
 
 在 Codex 桌面端的对话旁边直接打开、编辑和保存 Jupyter Notebook（`.ipynb`）。读长篇教程时，可以沿着左侧目录跳转，查看已保存的图表和公式，也可以在本机运行可信的 Python 代码。这款独立社区插件不会修改 Codex 应用本体。
 
-**一句话安装稳定版 v0.8.0** · 在 Codex 桌面端新建本地对话，复制并发送下面这句话。
+**一句话安装最新公开稳定版** · 在 Codex 桌面端新建本地对话，复制并发送下面这句话。
 
 ```text
 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
@@ -12,7 +12,7 @@
 
 下载、写入或打开文件时，Codex 可能请你确认。阅读和编辑无需 Python，保存需要写入权限。
 
-[向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.8.0](#安装-v080) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
+[向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.8.1](#安装-v081) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
 
 ![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
 
@@ -111,21 +111,23 @@ Agent 按最新公开稳定版对应的[安装指南](docs/install.md)核对桌�
 
 [Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。v0.7.2 公开包已在隔离配置中通过首次安装和同版复验。全新桌面对话中仅凭一句话完成安装并打开示例的流程仍待验证。
 
-## 安装 v0.8.0
+## 安装 v0.8.1
 
 **手动安装前**，按[只读预检](docs/install.md#2-只读预检)核对所有来源。使用桌面端对应的 CLI 和配置，在原工作区和无项目配置的目录各执行一次 `codex plugin marketplace list --json` 和 `codex plugin list --available --json`。若有冲突、超时、警告、结果不完整或不一致，停止操作，保留现有安装，排查后重新预检。下方命令仅用于无冲突的首次安装。已有安装请先看[升级、回退和卸载](#升级回退和卸载)。
+
+上一稳定版 [v0.8.0 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.8.0/README.zh-CN.md#安装-v080)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0)仍可查阅。
 
 需要旧版时可查阅 [v0.7.2 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.zh-CN.md#安装-v072)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)，或 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。两个版本都须先通过预检。v0.7.1 仅支持手动安装。
 
 - **Mac 已安装 Git**，通过预检后可执行下方三条命令，无需下载 ZIP。
-- **Windows 或未安装 Git 的 Mac**，请从 [v0.8.0 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.0) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Windows 或未安装 Git 的 Mac**，请从 [v0.8.1 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.8.1) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.0
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.8.1
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -141,7 +143,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.8.0"
+$market = Join-Path $HOME "codex-notebooks-0.8.1"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -179,25 +181,14 @@ codex plugin marketplace remove mrlqq-notebooks
 
 **只运行可信代码。** 代码具有当前用户的文件和网络权限。每个标签的变量独立，内核不提供安全沙箱。工作目录是 Notebook 实际所在的目录。打开文件不会执行任何单元格。
 
-如需创建专用环境，按操作系统选择一组命令执行一次即可。
+1. 点击工具栏的内核状态或首次运行按钮。核对解释器来源、完整路径和链接目标，再点「信任并检查」。这会启动所选 Python，检查两个内核包及最多 128 个静态导入的顶层模块，不运行单元格。缺少业务模块仅提示，动态导入、项目模块和版本兼容性仍需自行核对。
+2. 列表为空时，可选择「手动指定 Python」，粘贴可信解释器的绝对路径并核对，或重新检查。选择仅用于当前标签。也可复制检查请求，自己粘贴给 Codex。未发现候选时仍可阅读和编辑，插件不会下载 Python。
+3. 已有 `jupyter_client` 和 `ipykernel` 时可以直接使用，不下载或重装。若缺少内核包且基础解释器支持创建环境，可点「创建专用环境」。核对基础解释器、目标和来源，再点「同意创建并下载」。只从官方 PyPI 安装这两个包及必要的预编译依赖。不会根据 Notebook 的导入安装其他包。
+4. 创建、安装和临时内核启动与关闭验证完成后，核对结果，再单独确认运行。切换会清空旧变量，运行中不能切换。确认切换后先验证新内核，验证失败时保留原内核。取消或 Esc 可停止准备。准备失败时检查磁盘、权限、网络和预编译包兼容性，或手动指定已准备好的本地 Python。
 
-**macOS**
+插件优先读取已有的 `~/.codex-jupyter-viewer/python-paths`，随后检查旧版 `venv`、已就绪的专用环境、pyenv 全局选择、活动 venv 或 Conda、Conda 环境清单和 uv 管理的 CPython。无需修改路径文件。项目内解释器请主动指定。
 
-```sh
-python3 -m venv "$HOME/.codex-jupyter-viewer/venv"
-"$HOME/.codex-jupyter-viewer/venv/bin/python" -m pip install jupyter_client ipykernel
-```
-
-**Windows PowerShell**
-
-```powershell
-py -3 -m venv "$HOME\.codex-jupyter-viewer\venv"
-& "$HOME\.codex-jupyter-viewer\venv\Scripts\python.exe" -m pip install jupyter_client ipykernel
-```
-
-已有环境时，可在 `~/.codex-jupyter-viewer/python-paths` 中按行填写解释器绝对路径，文件使用 UTF-8 编码。插件优先读取该列表，随后检查专用环境、pyenv 全局选择、宿主传入的活动 venv 或 Conda 路径、Conda 环境清单及 uv 管理的 CPython 目录。插件不会在项目中搜索解释器。要使用可信的项目虚拟环境，请手动填写其 Python 绝对路径。发现阶段只检查可执行文件，启动失败时请检查所选环境中的依赖。
-
-点击工具栏的内核状态，选择当前标签页的解释器。改用另一个环境会关闭原内核并清空变量。「检查依赖」会启动所选 Python，查找两个内核依赖和代码里最多 128 个静态导入的顶层模块。它不执行单元格，也不安装包。动态导入、项目本地模块和版本兼容性仍需自行核对。缺少内核依赖时，请安装后重新检查。
+**移除专用环境**　关闭正在使用它的内核，在 `~/.codex-jupyter-viewer/environments/` 核对 `ready.json` 的 `id` 与安装时显示的目录名一致。仅移除匹配的 `ready.json` 和该目录。不要移动虚拟环境、删除整个父目录或清理归属不明的文件。原有解释器、旧版环境、配置和草稿应保留。
 
 单元格下方的耗时从向内核发出执行请求开始计算，不含内核启动时间，只在当前页面显示，不写入文件。
 

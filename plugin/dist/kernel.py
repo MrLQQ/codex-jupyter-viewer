@@ -9,6 +9,155 @@ import threading
 import time
 from pathlib import Path
 
+
+# Preparation runs on the trusted base interpreter, which may not have Jupyter.
+def prepare(target):
+    import contextlib
+    import shutil
+    import signal
+    import stat
+    import uuid
+
+    root = target.parent
+    stopped = threading.Event()
+    phase = "create"
+
+    def emit(**info):
+        print(json.dumps(info), flush=True)
+
+    def watch():
+        os.read(0, 1)
+        stopped.set()
+
+    def check_directory(path):
+        if not path.is_dir() or path.is_symlink() or path.resolve() != path:
+            raise ValueError("redirected directory")
+        info = path.stat()
+        return info.st_dev, info.st_ino
+
+    @contextlib.contextmanager
+    def exclusive():
+        # A kernel-managed lock is released even when the worker crashes.
+        path = root / ".prepare.lock"
+        if os.path.lexists(path) and (path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1):
+            raise ValueError("unsafe lock")
+        fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        with os.fdopen(fd, "r+b") as lock:
+            if not stat.S_ISREG(os.fstat(fd).st_mode) or not os.path.samestat(os.fstat(fd), path.lstat()):
+                raise ValueError("changed lock")
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise BlockingIOError() from exc
+            yield
+
+    def run(stage, command, limit):
+        nonlocal phase
+        phase = stage
+        if stopped.is_set() or check_directory(target) != owned or check_directory(root) != parent:
+            raise InterruptedError()
+        emit(phase=phase)
+        proc = subprocess.Popen(command, env=env, cwd=work, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                start_new_session=os.name != "nt")
+        deadline = time.monotonic() + limit
+        try:
+            while proc.poll() is None:
+                if stopped.wait(0.1):
+                    raise InterruptedError()
+                if time.monotonic() >= deadline:
+                    raise TimeoutError()
+            if proc.returncode:
+                raise RuntimeError(stage)
+        finally:
+            if proc.poll() is None:
+                if os.name == "nt":
+                    subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "taskkill.exe"),
+                                    "/PID", str(proc.pid), "/T", "/F"], check=False,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                else:
+                    with contextlib.suppress(ProcessLookupError):
+                        os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=5)
+
+    def verify_entry():
+        if check_directory(root) != parent or check_directory(target) != owned:
+            raise ValueError("changed directory")
+        if not executable.is_file() or executable.resolve() != executable:
+            raise ValueError("redirected executable")
+        cfg = target / "pyvenv.cfg"
+        if not cfg.is_file() or cfg.resolve() != cfg:
+            raise ValueError("invalid environment")
+        return executable.stat()
+
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        if (not target.is_absolute() or str(uuid.UUID(target.name)) != target.name or
+                root != Path.home() / ".codex-jupyter-viewer" / "environments"):
+            raise ValueError("unexpected destination")
+        for directory in (root.parent, root):
+            directory.mkdir(mode=0o700, exist_ok=True)
+            check_directory(directory)
+        parent = check_directory(root)
+        with exclusive():
+            ready = root / "ready.json"
+            if os.path.lexists(ready):
+                raise FileExistsError()
+            if stopped.is_set():
+                raise InterruptedError()
+            target.mkdir(mode=0o700)
+            owned = check_directory(target)
+            try:
+                executable = target / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+                with tempfile.TemporaryDirectory(prefix="viewer-prepare-") as work:
+                    env = {k: os.environ[k] for k in ("SystemRoot", "PATH", "LANG") if k in os.environ}
+                    env.update({k: work for k in ("TMPDIR", "TMP", "TEMP", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA")})
+                    env.update(PIP_CONFIG_FILE=os.devnull, NETRC=os.devnull)
+                    flags = ["-I", "-B", "-X", "utf8"]
+                    run("create", [sys.executable, *flags, "-m", "venv", "--copies", str(target)], 60)
+                    binary = verify_entry()
+                    run("install", [str(executable), *flags, "-m", "pip", "--isolated", "--disable-pip-version-check",
+                                    "--require-virtualenv", "--no-input", "--no-cache-dir", "--retries", "0", "--timeout", "20", "install",
+                                    "--index-url", "https://pypi.org/simple", "--only-binary=:all:",
+                                    "jupyter_client", "ipykernel"], 240)
+                    if not os.path.samestat(verify_entry(), binary):
+                        raise ValueError("changed executable")
+                    run("verify", [str(executable), *flags, str(Path(__file__).resolve()), "--verify"], 45)
+                if stopped.is_set() or not os.path.samestat(verify_entry(), binary):
+                    raise InterruptedError()
+                # Link a completed record without overwriting anything that appeared meanwhile.
+                record = target / ".viewer-ready"
+                with record.open("x", encoding="utf8") as out:
+                    json.dump({"id": target.name}, out)
+                os.link(record, ready)
+            except Exception:
+                # Never follow a replaced directory, or discard unexpected user files.
+                allowed = {"bin", "Scripts", "lib", "lib64", "Lib", "include", "Include",
+                           "pyvenv.cfg", ".gitignore", ".viewer-ready", "share", "etc"}
+                if (check_directory(root) == parent and check_directory(target) == owned and
+                        not os.path.lexists(ready) and all(p.name in allowed for p in target.iterdir())):
+                    shutil.rmtree(target)
+                raise
+        emit(done=True)
+    except BlockingIOError:
+        emit(error="busy")
+    except FileExistsError:
+        emit(error="occupied")
+    except TimeoutError:
+        emit(error="timeout")
+    except Exception:
+        emit(error="cancel" if stopped.is_set() else phase)
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--create"]:
+    prepare(Path(sys.argv[2]))
+    sys.exit(0)
+
 from jupyter_client import AsyncKernelManager
 from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
 
@@ -17,7 +166,7 @@ class LocalPython(KernelSpecManager):
     def get_kernel_spec(self, kernel_name):
         # Ignore notebook metadata, shell PATH and third-party kernelspec commands.
         return KernelSpec(language="python", display_name="Python",
-                          argv=[sys.executable, "-I", "-X", "utf8", "-m", "ipykernel_launcher",
+                          argv=[sys.executable, "-I", "-B", "-X", "utf8", "-m", "ipykernel_launcher",
                                 "-f", "{connection_file}"])
 
 
@@ -88,6 +237,21 @@ async def serve(root):
                       JUPYTER_CONFIG_DIR=str(root / "config"), JUPYTER_NO_CONFIG="1")
     manager = AsyncKernelManager(kernel_spec_manager=LocalPython(),
                                  connection_file=str(root / "kernel.json"))
+    if sys.argv[1] == "--verify":
+        # No command reader and no execute request in this path.
+        import ipykernel
+        client = None
+        try:
+            await manager.start_kernel(cwd=str(root), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            client = manager.client()
+            client.start_channels()
+            await client.wait_for_ready(timeout=20)
+        finally:
+            if client:
+                client.stop_channels()
+            if manager.has_kernel:
+                await manager.shutdown_kernel(now=True)
+        return
     reader = asyncio.StreamReader(limit=4 * 1024 * 1024)
     loop = asyncio.get_running_loop()
 

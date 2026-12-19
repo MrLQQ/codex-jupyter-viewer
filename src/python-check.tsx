@@ -6,7 +6,9 @@ import { copyPreview } from './ask';
 
 export type Candidate={id:string;source:string;path:string;target:string};
 export type Setup={session:string;choices:Candidate[];unavailable:boolean;cwd:string};
-export type Report={version:string;executable:string;venv:boolean;checked:string[];missing:string[]};
+type Plan={token:string;base:string;target:string;source:string;packages:string[]};
+type Progress={phase:'create'|'install'|'verify';done:boolean;entry?:Candidate;error?:string};
+export type Report={version:string;executable:string;venv:boolean;checked:string[];missing:string[];plan?:Plan};
 export type Selection={entry:Candidate;report:Report;limited:boolean};
 
 // Only module names are sent to the probe, never source text or import expressions.
@@ -62,9 +64,19 @@ type Props={
   cells:Cell[];setup:Setup;initial?:Selection;active:string;
   inspect:(path:string)=>Promise<{candidate:Candidate}>;
   check:(candidate:string,modules:string[])=>Promise<Report>;
+  create:(plan:Plan)=>Promise<unknown>;status:(token:string)=>Promise<Progress>;
   onReady:(selection?:Selection)=>void;refresh:()=>void;
 };
-export function PythonCheck({cells,setup,initial,active,inspect,check,onReady,refresh}:Props) {
+const phases={create:'正在创建专用环境…',install:'正在下载和安装内核依赖…',verify:'正在验证并关闭临时内核…'};
+const failures:Record<string,string>={
+  busy:'另一个窗口正在准备环境，完成后请重新检查。',
+  occupied:'目标已被占用，未覆盖已有文件。请重新检查或手动指定 Python。',
+  create:'创建失败，请检查目录权限、磁盘空间和 Python 的 venv 支持。',
+  install:'安装失败，请检查网络、磁盘空间及预编译包兼容性，或手动指定已有环境。',
+  verify:'临时内核验证失败，未切换环境。',
+  timeout:'准备超时，未启用新环境。请重新检查或手动指定 Python。'
+};
+export function PythonCheck({cells,setup,initial,active,inspect,check,create,status,onReady,refresh}:Props) {
   const t=useT();
   const [choices,setChoices]=useState(setup.choices);
   const [entry,choose]=useState<Candidate|undefined>(initial?.entry??choices.find(p=>p.path===active)??choices[0]);
@@ -73,10 +85,12 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,onReady,re
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [limited,setLimited]=useState(initial?.limited??false);
+  const [reviewing,setReviewing]=useState(false);
+  const [phase,setPhase]=useState<Progress['phase']>();
   const live=useRef(true);
   useLayoutEffect(()=>{live.current=true;return ()=>{live.current=false;};},[]);
   function select(next?:Candidate) {
-    choose(next);setReport(undefined);setError('');onReady();
+    choose(next);setReviewing(false);setReport(undefined);setError('');onReady();
   }
   async function review() {
     if (!path || busy) return;
@@ -88,23 +102,50 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,onReady,re
       if (live.current) setError(e instanceof Error?e.message:'无法核对解释器路径。');
     } finally {if (live.current) setBusy(false);}
   }
-  async function probe() {
-    if (!entry || busy) return;
+  async function probe(candidate:Candidate) {
+    setReviewing(false);
     setBusy(true);setReport(undefined);setError('');onReady();
     try {
       const names=imports(cells);
       setLimited(names.length>128);
-      const data=await check(entry.id,names.slice(0,128));
+      const data=await check(candidate.id,names.slice(0,128));
       if (!live.current) return;
       if (path!==undefined) {
-        setChoices([...choices.filter(c=>c.path!==entry.path),entry]);
+        setChoices([...choices.filter(c=>c.path!==candidate.path),candidate]);
         setPath(undefined);
       }
       setReport(data);
-      if (!data.missing.some(core)) onReady({entry,report:data,limited:names.length>128});
+      if (!data.missing.some(core)) onReady({entry:candidate,report:data,limited:names.length>128});
     } catch (e) {
       if (live.current) setError(e instanceof Error?e.message:'环境检查失败，请核对解释器路径或重新选择环境。');
     } finally {if (live.current) setBusy(false);}
+  }
+  async function prepare(plan:Plan) {
+    if (busy || !reviewing) return;
+    setBusy(true);setReviewing(false);setReport(undefined);setPhase('create');
+    try {
+      await create(plan);
+      while (live.current) {
+        const info=await status(plan.token);
+        if (!live.current) return;
+        setPhase(info.phase);
+        if (info.done) {
+          if (!info.entry) {
+            const message=failures[info.error??info.phase]??failures[info.phase];
+            throw Error(info.error==='timeout'?t(phases[info.phase])+' '+t(message):message);
+          }
+          setChoices([...choices,info.entry]);
+          select(info.entry);
+          await probe(info.entry);
+          return;
+        }
+        await new Promise(resolve=>setTimeout(resolve,300));
+      }
+    } catch (e) {
+      if (live.current) setError(e instanceof Error?e.message:'无法准备 Python 环境。');
+    } finally {
+      if (live.current) {setBusy(false);setPhase(undefined);}
+    }
   }
   const core=(name:string)=>name==='ipykernel'||name==='jupyter_client';
   const missing=report?.missing.filter(core)??[];
@@ -133,7 +174,9 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,onReady,re
       <p>{t(entry.source)}<br/><code>{entry.path}</code></p>
       {entry.target!==entry.path && <p>{t('链接目标')}<br/><code>{entry.target}</code></p>}
       <small>{t('检查会启动所选 Python，不运行单元格。请只信任已核对的解释器。')}</small>
-      <button disabled={busy} onClick={probe}>{t(busy?'检查中…':report?'检查依赖':'信任并检查')}</button>
+      {active && active!==entry.path && <small>{t('确认切换时会先启动并关闭临时内核，验证成功后才关闭原内核。')}</small>}
+      {phase?<p role="status">{t(phases[phase])}</p>:
+        <button disabled={busy} onClick={()=>void probe(entry)}>{t(busy?'检查中…':report?'检查依赖':'信任并检查')}</button>}
     </>}
     {error && <p role="alert">{t(error)}</p>}
     {report && <div role="status">
@@ -147,6 +190,16 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,onReady,re
       <small>{t('仅静态检查导入，不能保证所有代码都能运行。')}</small>
       {limited && <small>{t('仅检查前 128 个导入模块。')}</small>}
     </div>}
+    {report?.plan && (reviewing?<div className="python-plan">
+      <strong>{t('确认创建专用环境')}</strong>
+      <p>{t('基础解释器')}<br/><code>{report.plan.base}</code></p>
+      <p>{t('安装位置')}<br/><code>{report.plan.target}</code></p>
+      <p>{t('下载来源')} · <code>{report.plan.source}</code></p>
+      <p><code>{report.plan.packages.join(', ')}</code> {t('及必要依赖，仅使用预编译包。')}</p>
+      <p>{t('仅隔离软件包。将验证临时内核并检查依赖，不运行单元格。代码仍有本机用户权限。')}</p>
+      <p>{t('移除前关闭相关内核，核对后仅删除上述目录和同级匹配的 ready.json。')}</p>
+      <button onClick={()=>void prepare(report.plan!)}>{t('同意创建并下载')}</button>
+    </div>:<button onClick={()=>setReviewing(true)}>{t('创建专用环境')}</button>)}
     {!choices.length && path===undefined && <CheckRequest/>}
   </div>;
 }

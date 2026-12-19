@@ -147,7 +147,7 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
           const ticket=version.current;
           setSwitching(true);
           try {
-            const report=await call<Report>(app,'check_python',{session:setup.session,candidate:entry.id,modules:[]});
+            const report=await call<Report>(app,'check_python',{session:setup.session,candidate:entry.id,modules:[],verifySwitch:true});
             if (ticket!==version.current) return;
             if (report.missing.length) throw Error('请换用已具备内核依赖的 Python。');
           } catch (e) {
@@ -270,6 +270,8 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
           <PythonCheck key={pending.setup.session} cells={book.cells} setup={pending.setup} initial={pending.initial} active={interpreter}
             inspect={path=>call(app,'inspect_python',{session:pending.setup!.session,path})}
             check={(candidate,modules)=>call(app,'check_python',{session:pending.setup!.session,candidate,modules})}
+            create={plan=>call(app,'create_python',{session:pending.setup!.session,plan,approved:true})}
+            status={token=>call(app,'environment_status',{session:pending.setup!.session,token})}
             onReady={setReady} refresh={()=>{cancel();void start(pending);}}/>
         </fieldset>
         {switchRequested && <p>{t('切换环境会关闭当前内核并清空变量。')}</p>}
@@ -278,7 +280,8 @@ export function useKernel(app:App,book:ReturnType<typeof useNotebook>) {
       </>}
       {pending.all && <p>{t('使用当前页面的代码，包括未保存的修改。遇到错误即停止。')}</p>}
       <button autoFocus onClick={cancel}>{t('取消')}</button>
-      <button disabled={!!pending.setup&&!ready||switching} onClick={()=>void execute(pending)}>{t(switching?'检查中…':switchRequested?'确认切换':pending.select?'使用此环境':pending.restart?'确认重启':'确认运行')}</button>
+      {(!pending.select||!!pending.setup?.choices.length||ready) &&
+        <button className="confirm-python" disabled={!!pending.setup&&!ready||switching} onClick={()=>void execute(pending)}>{t(switching?'检查中…':switchRequested?'确认切换':pending.select?'使用此环境':pending.restart?'确认重启':'确认运行')}</button>}
     </dialog>}
   </>;
   function range(kind:'above'|'below'|'from') {
