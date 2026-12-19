@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
 import {join} from 'node:path';
 import {tmpdir,homedir} from 'node:os';
 import {mkdtemp,mkdir,readFile,writeFile,copyFile,realpath,rm,symlink,readdir} from 'node:fs/promises';
@@ -41,6 +42,19 @@ const fixture=async t=>{
   const helper=await readFile('plugin/dist/kernel.py','utf8');
   await copyFile('plugin/dist/server.mjs',join(home,'server.mjs'));
   await copyFile('plugin/dist/viewer.html',join(home,'viewer.html'));
+  // A venv launcher can have a different PID from the Python it starts.
+  await writeFile(join(home,'blocked.py'),`import json,os,subprocess,sys,time
+from pathlib import Path
+marker=Path(sys.argv[1])
+if len(sys.argv)==2:
+    subprocess.run([sys.executable,'-I',__file__,str(marker),str(os.getpid()),str(os.getppid())],check=True)
+else:
+    roles=dict(stage=int(sys.argv[2]),stageParent=int(sys.argv[3]),leaf=os.getpid(),leafParent=os.getppid())
+    temp=marker.with_suffix('.tmp')
+    temp.write_text(json.dumps(roles))
+    temp.replace(marker)
+    time.sleep(90)
+`);
   const hook=`import subprocess,os,sys,json
 from pathlib import Path
 fixture=Path(__file__).parent
@@ -59,10 +73,21 @@ def captured(args,*a,**kw):
             start=real()
             time.monotonic=lambda:real()+(500 if real()-start>0.7 else 0)
             args=[sys.executable,'-I','-c','import time;time.sleep(90)']
-        elif mode=='block-'+phase:
-            args=[sys.executable,'-I','-c','import time;time.sleep(90)']
+        elif mode in ('block-'+phase,'crash-'+phase,'early-'+phase):
+            marker=fixture/Path(sys.argv[-1]).name
+            early=mode=='early-'+phase
+            args=([sys._base_executable,'-I','-c','import time;time.sleep(90)'] if early else
+                  [args[0],'-I',str(fixture/'blocked.py'),str(marker)])
             proc=original(args,*a,**kw)
-            (fixture/Path(sys.argv[-1]).name).write_text(json.dumps([os.getpid(),proc.pid]))
+            temp=marker.with_suffix('.writing')
+            temp.write_text(json.dumps(dict(worker=os.getpid(),parent=os.getppid(),entry=proc.pid,early=early)))
+            temp.replace(marker.with_suffix('.started'))
+            if mode=='crash-'+phase:
+                import time
+                deadline=time.monotonic()+30
+                while not marker.with_suffix('.crash').exists() and time.monotonic()<deadline:
+                    time.sleep(0.01)
+                os._exit(73)
             return proc
         elif mode=='fail-'+phase:
             if phase=='install':
@@ -78,6 +103,14 @@ if '--create' in sys.argv:
     # On Windows asyncio defines a subclass of the real subprocess.Popen.
     import asyncio
     subprocess.Popen=captured
+    if (fixture/'mode').read_text()=='deny-job':
+        import ctypes
+        library=ctypes.WinDLL
+        def deny_job(*args,**kwargs):
+            dll=library(*args,**kwargs)
+            dll.AssignProcessToJobObject=lambda *_:0
+            return dll
+        ctypes.WinDLL=deny_job
     if (fixture/'mode').read_text()=='readonly':
         def denied(*args,**kwargs):
             raise PermissionError('synthetic read-only directory')
@@ -85,13 +118,31 @@ if '--create' in sys.argv:
 `;
   await writeFile(join(home,'kernel.py'),hook+helper);
   const mode=value=>writeFile(join(home,'mode'),value);
-  const worker=async auth=>{
+  const worker=async (auth,client,label)=>{
+    const marker=join(home,auth.plan.token);
     for(let i=0;i<200;i++){
-      const data=await readFile(join(home,auth.plan.token),'utf8').catch(()=>'');
-      if(data)return JSON.parse(data);
+      const data=await readFile(marker+'.started','utf8').catch(()=>'');
+      if(data){
+        const {worker,parent,entry,early}=JSON.parse(data);
+        const ready=early?'':await readFile(marker,'utf8').catch(()=>'');
+        if(early||ready){
+          const roles={worker};
+          if(parent!==client.transport.pid)roles.workerLauncher=parent;
+          if(early)roles.stage=entry;
+          else {
+            const {stage,stageParent,leaf,leafParent}=JSON.parse(ready);
+            assert.equal(stageParent,stage===entry?worker:entry,label);
+            if(stage!==entry)roles.stageLauncher=entry;
+            roles.stage=stage;
+            if(leafParent!==stage)roles.leafLauncher=leafParent;
+            roles.leaf=leaf;
+          }
+          return observe(t,python,roles,label);
+        }
+      }
       await wait(50);
     }
-    assert.fail('Preparation did not reach the blocked subprocess');
+    assert.fail(label+' did not reach the blocked subprocess');
   };
   const events=async()=> (await readFile(join(home,'events'),'utf8').catch(()=>'')).trim().split('\n').filter(Boolean).map(x=>JSON.parse(x));
   await mode('ok');
@@ -131,15 +182,47 @@ if '--create' in sys.argv:
   return {home,root,config,notebook,paths,connect,mode,events,worker};
 };
 
-async function assertStopped(pids) {
-  for (const pid of pids) {
-    for(let i=0;i<200;i++){
-      try {process.kill(pid,0);}
-      catch(e) {assert.equal(e.code,'ESRCH');break;}
-      if(i===199)assert.fail('Preparation process still running');
-      await wait(50);
-    }
-  }
+// Pin live Windows process objects before interrupting. PID reuse cannot change the result.
+async function observe(t,python,roles,label) {
+  const observer=spawn(python,['-I','-B','-c',`import json,os,sys,time
+pids=json.loads(sys.argv[1])
+if os.name=='nt':
+    import _winapi as win
+    handles={role:win.OpenProcess(0x100000,False,pid) for role,pid in pids.items()} # SYNCHRONIZE only
+    def running(role):
+        result=win.WaitForSingleObject(handles[role],0)
+        assert result in (0,258)
+        return result==258
+else:
+    def running(role):
+        try:
+            os.kill(pids[role],0)
+            return True
+        except ProcessLookupError:
+            return False
+print(json.dumps([role for role in pids if running(role)]),flush=True)
+if sys.stdin.readline():
+    for i in range(200):
+        live=[role for role in pids if running(role)]
+        if not live or i==199:
+            break
+        time.sleep(0.05)
+    print(json.dumps(live),flush=True)
+`,JSON.stringify(roles)],{windowsHide:true,stdio:['pipe','pipe','inherit']});
+  t.after(()=>observer.stdin.end());
+  const lines=createInterface({input:observer.stdout})[Symbol.asyncIterator]();
+  const read=async()=>{
+    const line=await lines.next();
+    assert.ok(!line.done,label+' lost process observer');
+    return JSON.parse(line.value);
+  };
+  assert.deepEqual(await read(),Object.keys(roles),label+' before interruption');
+  return async()=>{
+    observer.stdin.end('check\n');
+    const live=await read();
+    t.diagnostic(label+' observed='+Object.keys(roles).join(',')+' still running='+(live.join(',')||'none'));
+    assert.deepEqual(live,[],label+' preparation process still running');
+  };
 }
 
 test('creation consent binds every field, cancellation and duplicate actions never install',
@@ -160,19 +243,47 @@ test('creation consent binds every field, cancellation and duplicate actions nev
     await assert.rejects(readdir(root),{code:'ENOENT'});
     assert.deepEqual(await events(),[]);
     await mkdir(root);
+    if(process.platform==='win32'){
+      await mode('deny-job');
+      const unsafe=await a.plan();
+      await a.start(unsafe);
+      assert.equal((await a.finished(unsafe)).error,'protection');
+      assert.deepEqual(await events(),[]);
+      assert.deepEqual(await readdir(root),[]);
+      const manual=await a.request('inspect_python',{session:unsafe.session,path:unsafe.plan.base});
+      assert.equal(manual.candidate.path,unsafe.plan.base);
+      await a.cancel(unsafe);
+    }
     const b=await connect();
     await mode('block-create');
     const first=await a.plan(),second=await b.plan();
     await a.start(first);
     assert.equal((await a.call('create_python',{...first,approved:true})).isError,true);
-    const pids=await worker(first);
+    const stopped=await worker(first,a,'create / cancel with competing request');
     await b.start(second);
     assert.equal((await b.finished(second)).error,'busy');
     assert.equal((await events()).length,1);
     await a.cancel(first);
     await b.cancel(second);
-    await assertStopped(pids);
+    await stopped();
     assert.deepEqual(await readdir(root),['.prepare.lock']);
+  });
+
+test('service disconnect immediately after spawn stops preparation before installation',
+  {skip:!enabled,timeout:60000},async t=>{
+    const {root,connect,mode,worker,events}=await fixture(t);
+    await mode('early-create');
+    for(const action of ['stdin EOF','service exit']){
+      const client=await connect();
+      const auth=await client.plan();
+      await client.start(auth);
+      const stopped=await worker(auth,client,'create / immediately after spawn / '+action);
+      if(action==='stdin EOF')client.transport._process.stdin.end();
+      else assert.ok(client.transport._process.kill('SIGKILL'));
+      await stopped();
+      assert.ok(!(await readdir(root)).includes('ready.json'),action);
+    }
+    assert.deepEqual((await events()).map(e=>e[0]),['create','create']);
   });
 
 async function runCell(client,selected,code) {
@@ -272,15 +383,15 @@ test('failure, cancellation, server exit and retry isolate unfinished directorie
       const b=await connect();
       const auth=await b.plan();
       await b.start(auth);
-      const pids=await worker(auth);
+      const stopped=await worker(auth,b,phase+(phase==='install'?' / service exit':' / cancel'));
       assert.equal((await events()).at(-1)[0],phase);
       const other=await a.request('prepare_kernel');
       assert.equal(other.choices.length,2);
       assert.equal((await a.call('inspect_python',{session:other.session,path:join(auth.plan.target,entry)})).isError,true);
       await a.cancel(other);
-      if(phase==='install')process.kill(b.transport.pid,'SIGKILL');
+      if(phase==='install')assert.ok(b.transport._process.kill('SIGKILL'));
       else await b.cancel(auth);
-      await assertStopped(pids);
+      await stopped();
       assert.equal((await readdir(root)).includes(auth.plan.token),phase!=='create');
       assert.ok(!(await readdir(root)).includes('ready.json'));
       if(phase!=='create'){
@@ -317,14 +428,18 @@ test('interrupted preparation preserves unrelated contents at every depth and re
     const outside=join(home,'unrelated');
     await mkdir(outside);
     await writeFile(join(outside,'keep'),'external');
-    for(const [action,dir] of [['cancel',''],['cancel',bin],['cancel',join(bin,'独立文件夹')],
-                             ['exit',join(bin,'独立文件夹')]]){
+    const nested=join(bin,'独立文件夹');
+    const rounds=[['cancel',''],['cancel',bin],['cancel',nested],['exit',nested]];
+    if(process.platform==='win32')rounds.push(['crash',nested]);
+    for(const [index,[action,dir]] of rounds.entries()){
       const b=action==='exit'?await connect():a;
-      await mode(action==='cancel'?'block-create':'block-install');
+      const phase=action==='cancel'?'create':'install';
+      const label='round '+(index+1)+' / '+phase+' / '+action;
+      await mode((action==='crash'?'crash-':'block-')+phase);
       const auth=await b.plan();
       const {target}=auth.plan;
       await b.start(auth);
-      const pids=await worker(auth);
+      const stopped=await worker(auth,b,label);
       const folder=join(target,dir);
       await mkdir(folder,{recursive:true});
       const file=join(folder,'备注.txt');
@@ -332,15 +447,28 @@ test('interrupted preparation preserves unrelated contents at every depth and re
       saved.push(file);
       if(action==='exit'){
         await symlink(outside,join(folder,'linked'),'junction');
-        process.kill(b.transport.pid,'SIGKILL');
+        assert.ok(b.transport._process.kill('SIGKILL'));
+      } else if(action==='crash'){
+        await writeFile(join(home,auth.plan.token+'.crash'),'');
       } else await b.cancel(auth);
-      await assertStopped(pids);
+      await stopped();
+      if(action==='crash'){
+        assert.equal((await b.finished(auth)).error,'install',label);
+        await b.cancel(auth);
+      }
       assert.equal(await readFile(file,'utf8'),'unrelated');
       if(action==='exit')assert.equal(await realpath(join(folder,'linked')),outside);
       assert.deepEqual(await readdir(outside),['keep']);
       assert.equal(await readFile(join(outside,'keep'),'utf8'),'external');
       assert.ok(!(await readdir(root)).includes('ready.json'));
       assert.ok(!(await readdir(target)).includes('.viewer-ready'));
+      if(phase==='install'){
+        const other=await a.request('prepare_kernel');
+        assert.equal(other.choices.length,2,label);
+        assert.equal((await a.call('inspect_python',{session:other.session,path:join(target,entry)})).isError,true,label);
+        await a.cancel(other);
+      }
+      t.diagnostic(label+' unrelated files preserved, no ready record');
     }
     await mode('ok');
     const retry=await a.plan(initial.session);

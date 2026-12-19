@@ -48,7 +48,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
   const events=[];
   const diagnostics=[];
   let progress=0;
-  let installFails=false;
+  let setupFailure;
   await page.exposeFunction('serverTool',({name,arguments:args},file)=>{
     if(name!=='list_project_files' && file==='missing.ipynb'){
       diagnostics.push(name);
@@ -66,7 +66,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
         return ok({started:true});
       }
       if(name==='environment_status'){
-        if(installFails)return ok({phase:'install',done:true,error:'install'});
+        if(setupFailure)return ok({phase:setupFailure==='install'?'install':'create',done:true,error:setupFailure});
         if(progress<3)return ok({phase:['create','install','verify'][progress++],done:false});
         return ok({phase:'verify',done:true,entry:{id:'/demo/env/python',path:'/demo/env/python',target:'/demo/env/python',source:'专用环境'}});
       }
@@ -874,7 +874,7 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await en.getByText('Trust and check').press('Enter');
     await en.getByText('Create dedicated environment',{exact:true}).press('Enter');
     await en.getByText(/Incomplete directories may use disk space/).waitFor();
-    installFails=true;
+    setupFailure='install';
     await en.getByText('Approve creation and download').press('Enter');
     await en.getByRole('alert').filter({hasText:/Installation failed/}).waitFor();
     await en.getByText('/demo/env',{exact:true}).waitFor();
@@ -884,7 +884,24 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     assert.ok(!diagnostics.includes('run_cell'));
     await page.keyboard.press('Escape');
     await en.waitFor({state:'hidden'});
-    installFails=false;
+    setupFailure='protection';
+    await view.getByRole('button',{name:'Python environment'}).press('Enter');
+    await en.getByText('Specify Python manually').press('Enter');
+    await input.fill('/base/python');
+    await en.getByText('Review path').press('Enter');
+    await en.getByText('Trust and check').press('Enter');
+    await en.getByText('Create dedicated environment',{exact:true}).press('Enter');
+    await en.getByText('Approve creation and download').press('Enter');
+    await en.getByRole('alert').filter({hasText:/Windows could not protect/}).waitFor();
+    assert.equal(await en.getByText('/demo/env',{exact:true}).count(),0);
+    assert.equal(await en.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    await en.getByText('Specify Python manually').press('Enter');
+    assert.equal(await input.isEditable(),true);
+    assert.equal(diagnostics.filter(n=>n==='create_python').length,3);
+    assert.ok(!diagnostics.includes('run_cell'));
+    await page.keyboard.press('Escape');
+    await en.waitFor({state:'hidden'});
+    setupFailure=undefined;
     await page.setViewportSize({width:1050,height:820});
     await view.getByLabel('切换到中文').click();
   });

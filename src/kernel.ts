@@ -347,7 +347,7 @@ export function registerKernels(server:McpServer) {
         try {
           const info=JSON.parse(line);
           if (['create','install','verify'].includes(info.phase)) task.phase=info.phase;
-          if (['busy','occupied','timeout','create','install','verify','cancel'].includes(info.error)) task.error=info.error;
+          if (['busy','occupied','protection','timeout','create','install','verify','cancel'].includes(info.error)) task.error=info.error;
           if (info.done===true) success=true;
         } catch { /* Ignore interpreter diagnostics. */ }
       });

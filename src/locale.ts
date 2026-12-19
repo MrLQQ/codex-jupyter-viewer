@@ -59,6 +59,7 @@ const en:Record<string,string>={
   '正在验证并关闭临时内核…':'Checking and shutting down a temporary kernel…',
   '另一个窗口正在准备环境，完成后请重新检查。':'Another window is preparing an environment. Scan again when it finishes.',
   '目标已被占用，未覆盖已有文件。请重新检查或手动指定 Python。':'The destination is occupied. Existing files were preserved. Scan again or specify Python manually.',
+  'Windows 无法启用准备进程保护，已停止创建。请手动指定已有 Python 环境。':'Setup stopped because Windows could not protect the setup processes. Specify an existing Python environment manually.',
   '创建失败，请检查目录权限、磁盘空间和 Python 的 venv 支持。':'Creation failed. Check directory permissions, disk space and Python venv support.',
   '安装失败，请检查网络、磁盘空间及预编译包兼容性，或手动指定已有环境。':'Installation failed. Check connectivity, disk space and wheel compatibility, or select an existing Python manually.',
   '临时内核验证失败，未切换环境。':'Temporary kernel validation failed. The environment was not switched.',

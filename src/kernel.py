@@ -10,6 +10,35 @@ import time
 from pathlib import Path
 
 
+def protect_windows_preparation():
+    import ctypes as ct
+
+    # JOBOBJECT_EXTENDED_LIMIT_INFORMATION, including pointer-sized fields.
+    class Limits(ct.Structure):
+        _fields_ = [("time_limits", ct.c_int64 * 2), ("flags", ct.c_uint32),
+                    ("working_set", ct.c_size_t * 2), ("active_process_limit", ct.c_uint32),
+                    ("affinity", ct.c_size_t), ("priority_and_scheduling", ct.c_uint32 * 2),
+                    ("io_counters", ct.c_uint64 * 6), ("memory_limits_and_peaks", ct.c_size_t * 4)]
+
+    win = ct.WinDLL("kernel32", use_last_error=True)
+    win.CreateJobObjectW.restype = win.GetCurrentProcess.restype = ct.c_void_p
+    limits = Limits()
+    limits.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, no breakaway
+    job = ct.c_void_p(win.CreateJobObjectW(None, None))
+    if not job:
+        raise ct.WinError(ct.get_last_error())
+    try:
+        if not win.SetInformationJobObject(job, 9, ct.byref(limits), ct.sizeof(limits)):
+            raise ct.WinError(ct.get_last_error())
+        if not win.AssignProcessToJobObject(job, ct.c_void_p(win.GetCurrentProcess())):
+            raise ct.WinError(ct.get_last_error())
+    except Exception:
+        win.CloseHandle(job)
+        raise
+    # Only this single-use --create worker owns the non-inheritable handle.
+    # Keep it open until process exit (including a crash). Every child starts in the job.
+
+
 # Preparation runs on the trusted base interpreter, which may not have Jupyter.
 def prepare(target):
     import contextlib
@@ -25,7 +54,8 @@ def prepare(target):
         print(json.dumps(info), flush=True)
 
     def watch():
-        os.read(0, 1)
+        with contextlib.suppress(OSError):
+            os.read(0, 1)
         stopped.set()
 
     def check_directory(path):
@@ -76,9 +106,7 @@ def prepare(target):
         finally:
             if proc.poll() is None:
                 if os.name == "nt":
-                    subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "taskkill.exe"),
-                                    "/PID", str(proc.pid), "/T", "/F"], check=False,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    proc.terminate()  # Popen uses its original process handle.
                 else:
                     with contextlib.suppress(ProcessLookupError):
                         os.killpg(proc.pid, signal.SIGKILL)
@@ -99,6 +127,12 @@ def prepare(target):
         if (not target.is_absolute() or str(uuid.UUID(target.name)) != target.name or
                 root != Path.home() / ".codex-jupyter-viewer" / "environments"):
             raise ValueError("unexpected destination")
+        if os.name == "nt":
+            try:
+                protect_windows_preparation()
+            except Exception:
+                emit(error="protection")
+                return
         for directory in (root.parent, root):
             directory.mkdir(mode=0o700, exist_ok=True)
             check_directory(directory)

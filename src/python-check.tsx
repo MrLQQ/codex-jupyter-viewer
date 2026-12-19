@@ -71,6 +71,7 @@ const phases={create:'正在创建专用环境…',install:'正在下载和安�
 const failures:Record<string,string>={
   busy:'另一个窗口正在准备环境，完成后请重新检查。',
   occupied:'目标已被占用，未覆盖已有文件。请重新检查或手动指定 Python。',
+  protection:'Windows 无法启用准备进程保护，已停止创建。请手动指定已有 Python 环境。',
   create:'创建失败，请检查目录权限、磁盘空间和 Python 的 venv 支持。',
   install:'安装失败，请检查网络、磁盘空间及预编译包兼容性，或手动指定已有环境。',
   verify:'临时内核验证失败，未切换环境。',
@@ -134,7 +135,7 @@ export function PythonCheck({cells,setup,initial,active,inspect,check,create,sta
         setPhase(info.phase);
         if (info.done) {
           if (!info.entry) {
-            if (info.error==='busy'||info.error==='occupied') setDestination(undefined);
+            if (info.error==='busy'||info.error==='occupied'||info.error==='protection') setDestination(undefined);
             const message=failures[info.error??info.phase]??failures[info.phase];
             throw Error(info.error==='timeout'?t(phases[info.phase])+' '+t(message):message);
           }
