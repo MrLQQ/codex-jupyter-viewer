@@ -1,8 +1,8 @@
 # Codex 的 Jupyter 查看器
 
-[English](README.md) · **简体中文** · [下载示例](examples/weekly-orders.ipynb) · [开发路线](ROADMAP.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · **简体中文** · [查看示例](examples/weekly-orders.ipynb) · [开发路线](ROADMAP.md) · [更新日志](CHANGELOG.md)
 
-在 Codex 桌面端的对话旁边直接打开、编辑和保存 Jupyter Notebook（`.ipynb`）。读长篇教程时，可以沿着左侧目录跳转，查看已保存的图表和公式，也可以在本机运行可信的 Python 代码。这款独立社区插件不会修改 Codex 应用本体。
+在 **Codex 桌面端**的本地对话旁打开、编辑和保存 Jupyter Notebook（`.ipynb`）。这款独立社区插件可以直接显示已保存的图表、公式和输出。**阅读和编辑无需 Python**，保存需要宿主授予写入权限。
 
 **一句话安装最新公开稳定版** · 在 Codex 桌面端新建本地对话，复制并发送下面这句话。
 
@@ -10,21 +10,30 @@
 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
 ```
 
-下载、写入或打开文件时，Codex 可能请你确认。阅读和编辑无需 Python，保存需要写入权限。
+预览需要支持文件查看器的 Codex 桌面端和 Node.js 22+。首次安装可按提示确认下载或写入。Windows 仍为实验性支持。[平台与环境](#需要安装什么) · [手动安装](#安装-v100) · [安装验证](#一句话安装) · [排查问题](#排查问题)
 
-[审阅修改](#按单元格审阅修改) · [查看变量](#查看变量) · [向 Codex 提问](#向-codex-提问) · [安装与验证](#一句话安装) · [Agent 安装指南](docs/install.md) · [手动安装 v0.9.1](#安装-v091) · [初次打开](#初次打开) · [配置 Python 运行环境](#在本机运行-python)
+**安装后打开哪一份？** 请在 Codex 中打开安装器本次返回的「每周订单」副本（`example`）。恢复草稿时请重开同一路径。内核未启动时就能看到柱状图、周六占比公式和 `Saturday: 22.6%`。如果出现文件授权提示，请自行决定是否允许。若显示内置预览，再从「打开」中选择 **Jupyter Viewer**。仅收到排队回执时，请检查实际打开的标签。
 
-![浅色模式下的每周订单示例，包含内嵌图表、公式和已保存的 Python 输出](docs/preview.png)
+**运行是另一步。** 只运行可信代码。核对 Python、工作目录及未保存的源码后再确认。代码能以你的权限访问文件和网络，即使文件只读。[运行与停止](#在本机运行-python) · [草稿恢复](#草稿恢复和自动保存) · [审阅修改](#按单元格审阅修改) · [隐私与清理](PRIVACY.md#中文)
 
-图中是[每周订单](examples/weekly-orders.ipynb)示例。点击图表可以放大。演示图由测试程序在模拟宿主中加载真实插件生成，使用的是合成数据。
+![每周订单的七日柱状图、周六占比公式和已保存的 22.6% 结果，内核未启动](docs/preview.zh-CN.png)
+
+截图使用模拟宿主和合成数据。实际操作时，点击图表可放大查看。
 
 <details>
-<summary>观看 15 秒操作演示 · 搜索标题、编辑、运行和保存（旧版目录布局）</summary>
+<summary>观看 15 秒演示 · 查找、编辑、撤销、运行和查看变量</summary>
 
-![在目录中搜索 Saturday，编辑 Python 显示精度后运行并保存 22.58% 的结果](docs/walkthrough.gif)
+**预览不会执行代码。** 为隐藏本机路径，演示剪去了本机 Python 的「信任并检查」和单独的「确认运行」步骤。
 
-演示使用模拟宿主中的真实插件和本机 Python 内核。为便于观看，已压缩等待时间，并略去含本机路径的解释器确认画面。实际运行前请核对解释器和工作目录。
+**Preview runs no code.** To hide local paths, we cut the Python trust check and the separate **Confirm run** step from the recording.
+
+![在每周订单里查找 Saturday，修改百分比精度再撤销，运行原代码后查看 share 小数值](docs/walkthrough.gif)
+
+演示使用隔离浏览器、模拟宿主、合成订单和真实本地 Python 内核。等待时间已缩短。桌面安装和文件授权未在演示中展示。[分步图解、审阅和恢复](docs/walkthrough.md#中文)
+
 </details>
+
+[分步图解](docs/walkthrough.md#中文) · [查看变量](#查看变量) · [向 Codex 提问](#向-codex-提问) · [升级、回退与卸载](#升级回退和卸载) · [安装指南](docs/install.md)
 
 ## 需要安装什么
 
@@ -36,9 +45,11 @@
 
 日常使用无需浏览器扩展，无需手动启动 Jupyter 服务或执行 npm 安装。插件默认跟随宿主语言。点击工具栏中的 EN 或「中文」即可切换，未保存内容会保留。若宿主禁止存储，语言选择只在本次会话有效。
 
-| 平台 | 自动化检查 | 桌面验证 |
+请在 [v1.0.0 发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0)中查看本版的桌面实测范围、系统与架构、宿主版本和需要手动确认的步骤。自动化检查与历史记录不能证明本版的桌面表现。
+
+| 平台 | 自动化检查范围 | 桌面使用与限制 |
 | --- | --- | --- |
-| macOS | 内核、草稿、本地安装包、浏览器交互 | 已在 Apple 芯片 Mac 上实测 0.7 系列预览版的查找、替换、Python 自动提示和左侧目录。v0.9.1 桌面流程和 Intel Mac 未验证。 |
+| macOS | 内核、草稿、本地安装包、浏览器交互 | 已在 Apple 芯片 Mac 上实测 0.7 系列预览版的查找、替换、Python 自动提示和左侧目录。Intel Mac 不在正式支持范围内。 |
 | Windows | 内核、草稿、本地安装和独占文件测试。升级用例使用 Windows 原生文件锁和模拟 CLI | 实验性支持。原生桌面安装、授权、保存与回退尚未实测。请用下方 PowerShell 步骤。 |
 | Linux（Ubuntu） | 内核、草稿、本地安装包 | 桌面集成尚未验证。 |
 
@@ -50,7 +61,7 @@
 
 1. 点击摘要定位待处理冲突。仅在本地改过的格默认保留。磁盘上的新增、移动、删除等改动由你决定是否采用。两边改了同一格且结果不同时，须选择「保留我的版本」或「使用磁盘版本」。每次选择保留整格，包括该格的输出和附件。
 2. 在合并摘要中核对两侧将失去的内容。文件级字段有变化时，需另行确认保留磁盘上的最新字段。点击「应用到编辑器」会再次核对两侧版本，只更新当前标签页，不执行单元格。
-3. 核对结果后手动保存。撤销一次可以恢复应用前的编辑，同时保留最新磁盘版本作为保存基准。保存时会再次校验该版本。若文件又有变动，请重新审阅，点击「重新核对」后再做选择。
+3. 核对结果后手动保存。撤销一次可以恢复应用前的编辑，同时保留最新磁盘版本作为保存基准。撤销后先重新审阅，以免保存时覆盖希望保留的外部改动。保存时会再次校验该版本。若文件又有变动，请重新审阅，点击「重新核对」后再做选择。
 
 审阅时无法核对文件，请先复制要保留的编辑，再重新审阅。「放弃并重新加载」仅在成功核验并重载同一文件后才会放弃修改。失败时已有草稿保持不变，即使没开草稿，最新编辑也会留在本页。请展开「复制完整 Notebook 内容」，先复制需要的内容，再重试或关闭标签页。若权限或版本异常导致无法重试，请复制后重新打开文件。
 
@@ -71,7 +82,9 @@
 
 使用 v0.8.1 时，即使只编辑了其他单元格，保存文件或草稿也可能导致数字舍入。升级无法找回已丢失的精度。请与可信备份或历史版本核对，在单独的副本中恢复原值。
 
-恢复时重新打开同一文件，进入「保存选项」，选择草稿并查看 JSON。点击「恢复到编辑器」后，自动保存会关闭。请核对修改，再手动保存。如果加载的文件版本或内容与草稿基准不符，只能查看或复制，不能直接恢复。有未保存的编辑时，请先处理这些修改。
+重新打开同一路径，进入「保存选项」。有草稿时，在「选择草稿以预览」中按时间和编号选中一份。在可写页面，点入预览文本框，全选并复制 JSON 原文，无需先恢复。点击「恢复到编辑器」后，自动保存会关闭。请核对修改，再手动保存。如果加载的文件版本或内容与草稿基准不符，只能查看或复制，不能直接恢复。有未保存的编辑时，请先处理这些修改。
+
+恢复后，当前标签页会管理所选草稿。继续编辑并生成新稿、保存、成功放弃修改或撤销回原始内容时，都可能清理这份草稿。需要长期保留时，请在恢复前另存并核对副本。
 
 ![使用合成数据在真实插件中展示草稿恢复选项](docs/saving.png)
 
@@ -79,7 +92,7 @@
 
 如需删除，先预览草稿，再选择「删除草稿」。焦点默认停在「取消」。核对时间和编号后，选择「确认删除草稿」。此操作只永久删除选中的这一份草稿，单元格、未保存的编辑和原文件均保持不变。
 
-**仍在使用 v0.8.2？** 请先将重要草稿的原文分别复制到独立文件并核对备份。该版本中，在「删除草稿」上长按 Enter 或双击可能直接误删草稿。英文草稿面板中的「Delete cell」实际会删除草稿。只想预览时，查看后按 Esc 退出。撤销单元格操作无法找回已删除的草稿。
+**仍在使用 v0.8.2？** 请先将重要草稿的原文分别复制到独立文件并核对备份。该版本中，在「删除草稿」上长按 Enter 或双击可能直接误删草稿。只想预览时，查看后按 Esc 退出。撤销单元格操作无法找回已删除的草稿。
 
 ## 目录和单元格操作
 
@@ -120,7 +133,7 @@
 
 ![英文提问窗口中显示周末订单占比问题、可编辑的两行源码和最终复制预览](docs/ask-codex.png)
 
-[独立验收](docs/plans/v0.8.0.md#交接记录)在真实 Chrome 中使用模拟宿主和替身剪贴板，覆盖 11 个场景、29 次预览核对。此功能尚未在 Codex 桌面端、系统剪贴板及真实输入法下验证。
+[独立验收](docs/plans/v0.8.0.md#交接记录)在真实 Chrome 中使用模拟宿主和替身剪贴板，覆盖 11 个场景、29 次预览核对。该次检查未覆盖 Codex 桌面端、系统剪贴板及真实输入法。
 
 ## 全文查找、替换与 Python 补全
 
@@ -144,27 +157,29 @@ Agent 按最新公开稳定版对应的[安装指南](docs/install.md)核对桌�
 
 安装后分别报告发行包、当前安装、MCP 服务和桌面显示。保持内核关闭，检查每周订单副本的图表和已保存的 **Saturday: 22.6%**。遇到文件授权提示或需要选择查看器时，参见[初次打开](#初次打开)。同源同版已启用时只验证。下载失败或摘要不符时保留原安装。升级前需确认并保留旧目录，恢复未完成时按报告核对残留项。
 
-[Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。v0.7.2 公开包已在隔离配置中通过首次安装和同版复验。全新桌面对话中仅凭一句话完成安装并打开示例的流程仍待验证。
+**市场查询较慢时**，自动或手动预检中的每条全目录查询 `codex plugin list --available --json` 最多等待 240 秒（4 分钟）。市场列表及插件、市场变更仍为每条 60 秒。安装、复验和恢复可能多次独立查询，全程可能超过 4 分钟。请等待当前操作结束，勿重复启动。超时或清单不完整时不能判定插件未安装。只有按[全部来源预检](docs/install.md#2-只读预检)独立核实的无关市场才可省略 `marketplaceSource`，目标和可能冲突的条目必须提供完整来源。
 
-## 安装 v0.9.1
+[Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。v0.7.2 公开包已在隔离配置中通过首次安装和同版复验。该次验证未覆盖全新桌面对话中的一句话安装和示例打开流程。
+
+## 安装 v1.0.0
 
 安装包、校验文件与指南须来自同一个公开发行标签。
 
 **手动安装前**，按[只读预检](docs/install.md#2-只读预检)核对所有来源。使用桌面端对应的 CLI 和配置，在原工作区和无项目配置的目录各执行一次 `codex plugin marketplace list --json` 和 `codex plugin list --available --json`。若有冲突、超时、警告、结果不完整或不一致，停止操作，保留现有安装，排查后重新预检。下方命令仅用于无冲突的首次安装。已有安装请先看[升级、回退和卸载](#升级回退和卸载)。
 
-上一稳定版 [v0.9.0 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.0/README.zh-CN.md#安装-v090)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.0)仍可查阅。
+上一稳定版 [v0.9.1 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.1/README.zh-CN.md#安装-v091)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.1)仍可查阅。
 
 需要旧版时可查阅 [v0.7.2 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.zh-CN.md#安装-v072)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)，或 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。两个版本都须先通过预检。v0.7.1 仅支持手动安装。
 
 - **Mac 已安装 Git**，通过预检后可执行下方三条命令，无需下载 ZIP。
-- **Windows 或未安装 Git 的 Mac**，请从 [v0.9.1 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.1) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Windows 或未安装 Git 的 Mac**，请从 [v1.0.0 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.9.1
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v1.0.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -180,7 +195,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.9.1"
+$market = Join-Path $HOME "codex-notebooks-1.0.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -204,7 +219,7 @@ Windows 升级时遇到文件被占用，请先备份未保存的编辑，关闭
 
 ### 初次打开
 
-在 Codex 中打开[每周订单](examples/weekly-orders.ipynb)的本地副本。保持内核关闭，检查是否能看到 **Jupyter Viewer** 的标题目录和查找按钮，以及图表和已保存的结果 **22.6%**。
+使用安装器时，在 Codex 打开本次返回的 `example` 路径。若之前的副本已修改，新副本会放在另一个目录。手动安装时，请另存一份[每周订单](examples/weekly-orders.ipynb)再打开。保持内核关闭，检查是否能看到 **Jupyter Viewer** 的标题目录和查找按钮，以及图表和已保存的结果 **22.6%**。
 
 **文件打开授权。** Codex 可能询问是否允许 `codex-jupyter-viewer` 打开 `.ipynb` 文件。只想试用可选「允许一次」。若希望持续授权，可选「始终允许」。选择「在 ChatGPT 查看器中打开」会使用内置查看器。
 
@@ -233,15 +248,25 @@ Windows 升级时遇到文件被占用，请先备份未保存的编辑，关闭
 
 **准备中断后**　取消、失败或中断后，未完成的非空目录会原地保留并占用空间，不能选用。重新授权后会在新目录重试。按上次显示的「安装位置」找到 `~/.codex-jupyter-viewer/environments/<id>/`。确认准备进程已停止、父目录的 `ready.json` 没有指向该编号后，仅清理能确认属于本次的文件。归属不明时保留原样，切勿清空父目录。
 
-**移除专用环境**　关闭正在使用它的内核，在 `~/.codex-jupyter-viewer/environments/` 核对 `ready.json` 的 `id` 与安装时显示的目录名一致。仅移除匹配的 `ready.json` 和该目录。不要移动虚拟环境、删除整个父目录或清理归属不明的文件。原有解释器、旧版环境、配置和草稿应保留。
+**移除专用环境**　关闭正在使用它的内核，在 `~/.codex-jupyter-viewer/environments/` 核对 `ready.json` 的 `id` 与安装时显示的目录名一致。遇到符号链接、目录联接、记录缺失或不符、未知内容时，请停止清理。仅凭目录名无法确认归属。核实后仅移除匹配的 `ready.json` 和该目录。不要移动虚拟环境、删除整个父目录或清理归属不明的文件。原有解释器、旧版环境、配置和草稿应保留。
 
 单元格下方的耗时从向内核发出执行请求开始计算，不含内核启动时间，只在当前页面显示，不写入文件。
 
-打开[运行示例](tests/运行验收.ipynb)，点击「全部运行」，核对解释器和工作目录并确认。应能看到两条进度信息、数字 **42** 和结果表格。
+在[每周订单](examples/weekly-orders.ipynb)副本中确认运行最后一格。内核空闲后，打开「变量」，选择 `share`，即可核对四舍五入前的值。[查看操作图解](docs/walkthrough.md#中文)
 
-![深色模式下的项目文件树和真实 Python 内核运行结果，包含数字 42 和表格](docs/run.png)
+![真实 Python 内核运行每周订单最后一格后显示周六占比 22.6%，工具栏显示内核空闲、尚未保存](docs/run.png)
+
+要试多格运行，可另打开[运行示例](tests/运行验收.ipynb)，点击「全部运行」，核对解释器和工作目录并确认。应能看到两条进度信息、数字 **42** 和结果表格。
 
 点击 ▶ 运行单格，或按 Shift+Enter 运行并前进。后续单格会复用当前会话。「全部运行」每次都会确认，遇错停止。方形按钮中断执行，圆箭头重启内核，电源按钮关闭内核。默认需要手动保存运行输出。
+
+## 排查问题
+
+- **安装停在预检。** 核对[全部来源](docs/install.md#2-只读预检)。遇到警告、超时或不完整结果，保留现有安装，查明原因再重试。
+- **只见源码或旧版。** 在[初次打开](#初次打开)中分别检查授权与查看器选择。升级后先保存工作，再重启应用并打开新的示例副本。
+- **保存受阻。** 保持标签页打开，先复制未保存修改，再检查权限或[审阅磁盘版本](#按单元格审阅修改)。[备份与清理](PRIVACY.md#中文)说明如何保留草稿和核对专用环境。遇到链接、记录不符或未知文件，请停止清理。
+
+[普通问题与贡献](CONTRIBUTING.md#中文)仅使用脱敏的合成示例。项目目前没有私密漏洞报告渠道。请勿公开漏洞细节、密钥、个人文件或对话。见[安全反馈](SECURITY.md#中文)。
 
 ## 限制与开发
 
@@ -254,9 +279,10 @@ npm ci --ignore-scripts
 npm test
 # macOS 完整集成测试。请确认候选列表中第一项 Python 可信且依赖齐全
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
-# 重新生成 README 截图
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png ASK_EXAMPLE_SCREENSHOT=docs/ask-codex.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
-SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
+# 在独立副本中生成测试截图，供本地核对
+mkdir -p test-results
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=test-results/preview.png ASK_EXAMPLE_SCREENSHOT=test-results/ask-codex.png OUTLINE_SCREENSHOT=test-results/outline.png KERNEL_SCREENSHOT=test-results/run.png ACTIONS_SCREENSHOT=test-results/actions.png node --test tests/viewer.test.mjs
+SAVING_SCREENSHOT=test-results/saving.png node --test tests/saving.test.mjs
 # 对 500 个合成单元格和 249 张图表做三轮测量
 node scripts/profile.mjs
 ```

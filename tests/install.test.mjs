@@ -25,7 +25,15 @@ function bundle(home,target=version) {
     for(const file of ['package.json','package-lock.json','plugin/.codex-plugin/plugin.json',
       'plugin/dist/server.mjs','plugin/dist/viewer.html']) {
       const path=join(root,file);
-      writeFileSync(path,read(path).replaceAll(version,target));
+      if(file.endsWith('.json')) {
+        const manifest=JSON.parse(read(path));
+        manifest.version=target;
+        // 1.0.0 also occurs in unrelated dependency versions and tarball names.
+        if(file==='package-lock.json')manifest.packages[''].version=target;
+        writeFileSync(path,JSON.stringify(manifest,null,2)+'\n');
+      } else {
+        writeFileSync(path,read(path).replace('version:"'+version+'"','version:"'+target+'"'));
+      }
     }
   }
   const archive=root+'.zip';
@@ -49,8 +57,9 @@ function setup(t,executable=process.execPath) {
   for(const file of keep) writeFileSync(file,'# keep\n');
   const current=bundle(home);
   const env={...process.env,HOME:home,USERPROFILE:home,CODEX_HOME:config,TMPDIR:temp,TEMP:temp,TMP:temp,PATH:''};
-  function run(status,release=current,extra=[]) {
-    const result=spawnSync(process.execPath,[join(release.root,'scripts/install.mjs'),'--archive',release.archive,
+  function run(status,release=current,extra=[],preload) {
+    const args=preload?['--require',preload]:[];
+    const result=spawnSync(process.execPath,[...args,join(release.root,'scripts/install.mjs'),'--archive',release.archive,
       '--tag',release.tag,'--cli',executable,'--codex-home',config,...extra],
       {cwd:home,env,encoding:'utf8',timeout:60000});
     assert.equal(result.status,status,result.stdout+result.stderr+(result.error || ''));
@@ -81,8 +90,11 @@ const entry={name,marketplaceName:market,pluginId,version,installed,enabled:inst
   source:{source:'local',path:root && join(root,'plugin')},marketplaceSource};
 function reply(value) { console.log(JSON.stringify(value)); }
 if(op==='marketplace' && arg==='list') {
-  reply({marketplaces:[{name:'other'},...root?[{name:market,root,marketplaceSource}]:[]]});
+  const target={name:market,root,marketplaceSource};
+  if(state.omit==='market') delete target.marketplaceSource;
+  reply({marketplaces:[{name:'other',root:join(process.cwd(),'other')},...root?[target]:[]]});
 } else if(op==='list') {
+  if(state.omit==='plugin') delete entry.marketplaceSource;
   if(state.partial) console.error('remote catalog failed');
   reply({installed:installed?[entry]:[],available:state.conflict?[state.conflict]:root&&!installed?[entry]:[]});
 } else if(op==='marketplace' && arg==='add') {
@@ -135,6 +147,115 @@ test('a partial catalog or same-name plugin or market blocks all writes',t=>{
   }
 });
 
+test('an unrelated market may omit its source, the target and its plugin must both supply it',t=>{
+  const {home,run}=setup(t);
+  const {state,save}=simulate(home);
+  const first=run(2);
+  const original=state();
+  assert.equal(first.installed,'passed');
+  for(const omit of ['market','plugin']) {
+    const missing={...original,omit};
+    save(missing);
+    const result=run(1);
+    assert.match(result.error,/Inconsistent plugin source/);
+    assert.equal(result.transaction,undefined);
+    assert.deepEqual(state(),missing);
+  }
+  save({...original,conflict:{name,pluginId:name+'@other',marketplaceName:'other'}});
+  const conflict=run(1);
+  assert.match(conflict.error,/Conflicting.*@other/);
+  assert.equal(conflict.transaction,undefined);
+  save(original);
+  assert.equal(run(2).action,'verify');
+});
+
+// Observe the actual spawn options and inject receipts only in the isolated installer process.
+// Keep the outer 60 s test guard. CI need not block a worker for four minutes.
+function catalogProbe(home,run) {
+  const preload=join(home,'catalog.cjs'),log=join(home,'calls.json');
+  writeFileSync(preload,`
+const cp=require('node:child_process'),spawn=cp.spawnSync,fs=require('node:fs');
+const faults=JSON.parse(fs.readFileSync(require('node:path').join(__dirname,'faults.json'),'utf8'));
+let index=0;
+cp.spawnSync=(file,args,options)=>{
+  if(args[0]!=='plugin') return spawn(file,args,options);
+  const command=args.join(' ');
+  const call={command,timeout:options.timeout,buffer:options.maxBuffer};
+  fs.appendFileSync(${JSON.stringify(log)},JSON.stringify(call)+'\\n');
+  const fault=command==='plugin list --available --json' && faults[++index];
+  if(!fault) return spawn(file,args,options);
+  return {status:0,stdout:'{"installed":[],"available":[]}',stderr:'',...fault};
+};
+require('node:module').syncBuiltinESMExports();
+`);
+  return (faults,extra=[])=>{
+    writeFileSync(log,'');
+    writeFileSync(join(home,'faults.json'),JSON.stringify(faults));
+    const result=run(1,undefined,extra,preload);
+    const calls=read(log).trim().split('\n').map(line=>JSON.parse(line));
+    const full='plugin list --available --json';
+    for(const {command,timeout,buffer} of calls) {
+      assert.equal(timeout,command===full?240000:60000,command);
+      assert.equal(buffer,16*1024*1024);
+    }
+    assert.doesNotMatch(JSON.stringify(result),/PRIVATE_FIXTURE/);
+    return {result,commands:calls.map(c=>c.command),queries:calls.filter(c=>c.command===full).length};
+  };
+}
+
+test('only full catalogs get four minutes, incomplete or failed reads stop without retry',t=>{
+  const {home,run}=setup(t);
+  const {state}=simulate(home);
+  const probe=catalogProbe(home,run);
+  for(const [fault,message] of [
+    [{status:null,error:{code:'ETIMEDOUT'},stdout:'{"PRIVATE_FIXTURE":'},/timed out.*240/],
+    [{status:null,error:{code:'ENOBUFS'}},/Incomplete.*limit/],
+    [{status:1,stderr:'PRIVATE_FIXTURE'},/CLI failed/],
+    [{stderr:'PRIVATE_FIXTURE'},/warning/],
+    [{stdout:'{"PRIVATE_FIXTURE":'},/incomplete|invalid/i],
+    [{stdout:'{"installed":[]}'},/Incomplete/],
+    [{stdout:'{"installed":[],"available":null}'},/Incomplete/],
+    [{stdout:'{"installed":[],"available":[{"pluginId":"codex-jupyter-viewer@other","name":"codex-jupyter-viewer","marketplaceName":"other"}]}',stderr:'PRIVATE_FIXTURE'},/Conflicting.*@other/],
+  ]) {
+    const {result,commands}=probe({1:fault});
+    assert.match(result.error,message);
+    assert.deepEqual(commands,['plugin marketplace list --json','plugin list --available --json']);
+    assert.equal(result.transaction,undefined);
+    assert.equal(result.example,undefined);
+    assert.deepEqual(state(),{other:'keep'});
+  }
+});
+
+test('a catalog timeout after upgrade requires fresh recovery evidence',t=>{
+  const {home,run,config}=setup(t);
+  const {state}=simulate(home);
+  const old=bundle(home,'0.9.1'),previous=run(2,old);
+  const approved=['--upgrade-from',old.archive];
+  const probe=catalogProbe(home,run);
+  const timeout={status:null,error:{code:'ETIMEDOUT'}};
+  const early=probe({2:timeout},approved);
+  assert.equal(early.queries,2);
+  assert.deepEqual(early.result.transaction.changes,[]);
+  assert.equal(state().root,previous.market);
+  const recovered=probe({3:timeout},approved);
+  assert.match(recovered.result.error,/timed out.*240/);
+  assert.equal(recovered.queries,7);
+  assert.match(recovered.result.transaction.recovery,/restored/);
+  assert.equal(state().root,previous.market);
+  assert.equal(run(2,old).action,'verify');
+  const blocked=probe({3:{stderr:'PRIVATE_FIXTURE'},4:timeout},approved);
+  assert.match(blocked.result.error,/warning/);
+  assert.match(blocked.result.transaction.recovery.error,/timed out.*240/);
+  assert.equal(blocked.queries,4);
+  assert.equal(blocked.result.transaction.recovery.previous,previous.market);
+  assert.equal(blocked.result.transaction.recovery.inspect,state().root);
+  assert.equal(blocked.commands.at(-1),'plugin list --available --json');
+  assert.equal(blocked.result.example,undefined);
+  assert.ok(existsSync(join(config,'plugins/cache',market,name,version,'dist/viewer.html')));
+  assert.ok(existsSync(previous.market));
+  assert.equal(state().other,'keep');
+});
+
 test('installs without Git or Python, repeats, preserves edits, respects disabled state and resumes',t=>{
   const {home,run,config}=setup(t);
   const {state,save}=simulate(home);
@@ -172,9 +293,12 @@ test('installs without Git or Python, repeats, preserves edits, respects disable
 test('upgrades only with approval, restores an old install on failure and reports failed restoration',async t=>{
   const {home,config,run}=setup(t);
   const {save,state}=simulate(home);
-  const old=bundle(home,'0.9.0');
+  const old=bundle(home,'0.9.1');
   const previous=run(2,old);
-  assert.equal(previous.version,'0.9.0');
+  assert.equal(previous.version,'0.9.1');
+  const lock=JSON.parse(read('package-lock.json'));
+  lock.version=lock.packages[''].version=previous.version;
+  assert.deepEqual(JSON.parse(read(join(old.root,'package-lock.json'))),lock);
   assert.match(run(1).error,/approval/);
   const approved=['--upgrade-from',old.archive];
   const cache=join(config,'plugins/cache',market,name);
@@ -238,6 +362,8 @@ finally:
   assert.equal(upgraded.action,'upgrade');
   assert.equal(upgraded.version,version);
   assert.notEqual(upgraded.market,previous.market);
+  assert.match(run(1,old).error,/Refusing to downgrade/);
+  assert.equal(state().root,upgraded.market);
   assert.ok(existsSync(previous.market));
   assert.ok(readFileSync(join(previous.market,'plugin/dist/viewer.html')).equals(before));
   assert.equal(state().other,'keep');
@@ -247,7 +373,7 @@ finally:
 test('a confirmed service failure rolls back upgrades, an unavailable query leaves the new install intact',t=>{
   const {home,run,config}=setup(t);
   const {state}=simulate(home);
-  const old=bundle(home,'0.9.0');
+  const old=bundle(home,'0.9.1');
   const previous=run(2,old);
   const approved=['--upgrade-from',old.archive];
   const server=join(home,'app-server');

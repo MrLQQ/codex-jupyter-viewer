@@ -25,24 +25,37 @@ function requireState(ok,message) {
   if(!ok) throw Error(message);
 }
 function plugin(cwd,...command) {
+  const catalog=command.length===2 && command[0]==='list' && command[1]==='--available';
+  const timeout=catalog?240000:60000;
+  const label='Codex plugin '+command.slice(0,2).join(' ');
   const result=spawnSync(cli,['plugin',...command,'--json'],{cwd,env:{...process.env,CODEX_HOME:config},
-    encoding:'utf8',timeout:60000,maxBuffer:16*1024*1024});
-  const failure='Codex '+command.slice(0,2).join(' ')+' failed or warned. Check CLI, network, sign-in and permissions.';
-  requireState(result.status===0,failure);
-  const value=JSON.parse(result.stdout);
-  // A partial catalog may prove a conflict, but never the absence of one.
-  if(result.stderr?.trim() && command[0]==='list') {
-    const conflict=[...value.installed,...value.available].find(p=>
-      (p.name===name || p.marketplaceName===market) && p.pluginId!==id);
-    if(conflict) throw Error('Conflicting plugin or marketplace: '+conflict.pluginId);
+    encoding:'utf8',timeout,maxBuffer:16*1024*1024});
+  requireState(result.error?.code!=='ETIMEDOUT',label+' timed out after '+timeout/1000+' seconds.');
+  requireState(result.error?.code!=='ENOBUFS','Incomplete response from '+label+'. Output limit exceeded.');
+  requireState(!result.error && result.status===0,'CLI failed during '+label+'. Check CLI, network, sign-in and permissions.');
+  // Do not include raw diagnostics or fragments of a private inventory in the report.
+  let value;
+  try { value=JSON.parse(result.stdout); }
+  catch { throw Error('Incomplete or invalid JSON from '+label+'.'); }
+  const warning=result.stderr?.trim();
+  if(catalog) {
+    const lists=[value?.installed,value?.available];
+    const complete=lists.every(Array.isArray);
+    // A partial catalog may prove a conflict, but never the absence of one.
+    if(warning || !complete) {
+      const conflict=lists.filter(Array.isArray).flat().find(p=>
+        (p?.name===name || p?.marketplaceName===market) && p.pluginId && p.pluginId!==id);
+      if(conflict) throw Error('Conflicting plugin or marketplace: '+conflict.pluginId);
+    }
+    requireState(complete,'Incomplete plugin inventory');
   }
-  requireState(!result.stderr?.trim(),failure);
+  requireState(!warning,label+' returned a warning. Do not use results from commands that failed or warned.');
   return value;
 }
 function query(cwd=home) {
-  const {marketplaces}=plugin(cwd,'marketplace','list');
+  const marketplaces=plugin(cwd,'marketplace','list')?.marketplaces;
+  requireState(Array.isArray(marketplaces),'Incomplete marketplace inventory');
   const {installed,available}=plugin(cwd,'list','--available');
-  requireState([marketplaces,installed,available].every(Array.isArray),'Incomplete plugin inventory');
   const markets=marketplaces.filter(m=>m.name===market);
   const candidates=[...installed,...available].filter(p=>p.name===name || p.pluginId?.startsWith(name+'@') || p.marketplaceName===market);
   requireState(markets.length<=1 && candidates.length<=1 && candidates.every(p=>p.pluginId===id && p.name===name && p.marketplaceName===market),

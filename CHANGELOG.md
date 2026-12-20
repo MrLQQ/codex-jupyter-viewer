@@ -1,5 +1,15 @@
 # Changelog · 更新日志
 
+## v1.0.0
+
+- Each full read-only plugin catalog query can take up to four minutes. Installation and recovery may query it several times. The [preflight guide](docs/install.md#2-只读预检) explains how to verify an unrelated host-managed market when its source field is absent.
+- 完整只读插件目录查询每次最多等待 4 分钟，安装和恢复可能多次查询。[预检指南](docs/install.md#2-只读预检)补充了无关的宿主受管市场省略来源字段时的核实方法。
+- Follow the [installation guide](docs/install.md) and [Weekly orders walkthrough](docs/walkthrough.md#english) to verify a local copy, run trusted code and recover edits.
+- 按[安装指南](docs/install.md)和[每周订单图解](docs/walkthrough.md#中文)核对本地副本、运行可信代码并恢复编辑。
+- The ZIP includes bilingual [privacy and cleanup instructions](PRIVACY.md#english), [security guidance](SECURITY.md#english), [contribution instructions](CONTRIBUTING.md#english) and [third-party notices](plugin/dist/THIRD_PARTY_NOTICES.txt).
+- 发行包提供双语[隐私与清理说明](PRIVACY.md#中文)、[安全反馈指南](SECURITY.md#中文)、[贡献说明](CONTRIBUTING.md#中文)及[第三方声明](plugin/dist/THIRD_PARTY_NOTICES.txt)。
+- Windows support remains experimental. See the [release notes](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) for desktop verification. / Windows 仍为实验性支持。桌面实测范围见[发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0)。
+
 ## v0.9.1
 
 - Typing in long notebooks reuses syntax highlighting and static outputs for unchanged cells. See the [500-cell measurements](docs/plans/v0.9.1.md).

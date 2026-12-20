@@ -1,8 +1,8 @@
 # Jupyter Viewer for Codex
 
-**English** · [简体中文](README.zh-CN.md) · [Try a notebook](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
+**English** · [简体中文](README.zh-CN.md) · [View the sample](examples/weekly-orders.ipynb) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
-Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the Codex desktop app. Follow the outline through a long notebook, inspect saved charts and equations, or run trusted Python cells locally. This independent community plugin leaves the desktop app unchanged.
+Open, edit and save Jupyter notebooks (`.ipynb`) beside a local chat in the **Codex desktop app**. This independent community plugin displays saved charts, equations and outputs. **Reading and editing need no Python.** Saving requires write access from the host.
 
 **Install the latest public stable release with one prompt** · Start a new local chat in the Codex desktop app and send this prompt.
 
@@ -10,21 +10,30 @@ Open, edit and save Jupyter notebooks (`.ipynb`) beside your conversation in the
 Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
 ```
 
-Codex may ask for permission to download, write or open files. Reading and editing need no Python. Saving requires write access.
+Preview requires a Codex desktop build with file viewers and Node.js 22+. Installation may ask you to approve downloads or writes. Windows support is experimental. [Requirements](#what-you-need) · [Manual installation](#install-v100) · [Verify installation](#one-prompt-installation) · [Troubleshooting](#troubleshooting)
 
-[Review changes](#review-changes-by-cell) · [Inspect variables](#inspect-variables) · [Ask Codex](#ask-codex) · [Installation checks](#one-prompt-installation) · [Agent installation guide](docs/install.md) · [Install v0.9.1 manually](#install-v091) · [Open your first notebook](#open-a-notebook) · [Set up Python for execution](#run-python-locally)
+**Which copy should I open?** In Codex, open the Weekly orders copy returned by this installation (`example`). Reopen that same path to recover drafts. Look for the bar chart, Saturday’s share formula and `Saturday: 22.6%` with the kernel off. Decide whether to grant file access if prompted. If the built-in preview appears, choose **Jupyter Viewer** from **Open**. If the request is queued, check the actual tab.
 
-![Light theme showing an embedded weekly orders chart, an equation and a saved Python result](docs/preview.png)
+**Running code is a separate step.** Only run trusted code. Check the Python interpreter, working directory and unsaved source before confirming. Code can access files and the network with your permissions even in a read-only notebook. [Run and stop](#run-python-locally) · [Recover drafts](#drafts-and-autosave) · [Review changes](#review-changes-by-cell) · [Privacy and cleanup](PRIVACY.md#english)
 
-The screenshot shows [Weekly orders](examples/weekly-orders.ipynb). Click the chart in the viewer to enlarge it. The screenshots show the built viewer inside a simulated host using synthetic data.
+![Weekly orders with a seven-day bar chart, Saturday’s share formula and the saved 22.6% result while the kernel is off](docs/preview.png)
+
+Screenshots use a simulated host and synthetic data. Click the chart in the viewer to enlarge it.
 
 <details>
-<summary>Watch the 15-second walkthrough · Find a heading, edit, run and save (earlier outline layout)</summary>
+<summary>Watch the 15-second walkthrough · Find, edit, undo, run and inspect a variable</summary>
 
-![Filter the outline for Saturday, edit the Python format and save the updated 22.58% result](docs/walkthrough.gif)
+**Preview runs no code.** To hide local paths, we cut the Python trust check and the separate **Confirm run** step from the recording.
 
-The built plugin runs in a simulated host with a real local Python kernel. This time-compressed demo skips the interpreter confirmation screen to keep local paths private. Confirm the interpreter and working directory before running your own code.
+**预览不会执行代码。** 为隐藏本机路径，演示剪去了本机 Python 的「信任并检查」和单独的「确认运行」步骤。
+
+![Find Saturday, change the percentage precision, undo the edit, run the original code and inspect the fraction in share](docs/walkthrough.gif)
+
+Recorded with synthetic orders in an isolated browser, a simulated host and a real local Python kernel. Waits are shortened. Desktop installation and file permissions are outside the recording. [Illustrated steps, review and recovery](docs/walkthrough.md#english)
+
 </details>
+
+[Illustrated steps](docs/walkthrough.md#english) · [Inspect variables](#inspect-variables) · [Ask Codex](#ask-codex) · [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall) · [Installation guide](docs/install.md)
 
 ## What you need
 
@@ -36,9 +45,11 @@ The built plugin runs in a simulated host with a real local Python kernel. This 
 
 No browser extension, separate Jupyter server or npm install is required for normal use. The viewer follows the host language. Use **EN** or **中文** in the toolbar to switch without losing edits. If the host blocks storage, the choice lasts for this session.
 
-| Platform | Automated checks | Desktop verification |
+See the [v1.0.0 release notes](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) for the desktop checks, operating systems, architectures, host versions and manual steps for this version. Automated tests and earlier desktop checks cover different environments.
+
+| Platform | Automated test coverage | Desktop use and limits |
 | --- | --- | --- |
-| macOS | Kernel, drafts, local package and browser tests | Tested on Apple Silicon with the 0.7 previews, including find, replace, Python suggestions and the outline sidebar. The v0.9.1 desktop flow and Intel Macs are unverified. |
+| macOS | Kernel, drafts, local package and browser tests | Tested on Apple Silicon with the 0.7 previews, including find, replace, Python suggestions and the outline sidebar. Intel Macs are outside the supported scope. |
 | Windows | Kernel, drafts, local installation and an upgrade test with a native file lock and simulated CLI | Experimental. Desktop installation, permissions, saving and rollback remain unverified. Use the PowerShell steps below. |
 | Linux (Ubuntu) | Kernel, drafts and local package | Desktop integration unverified. |
 
@@ -50,7 +61,7 @@ Choose **Review changes** beside Save, or **Review disk changes** after a confli
 
 1. Use the summary to jump to conflicts. Local-only edits are kept by default. Decide which external changes to accept, including insertions, moves and deletions. When both sides changed a cell differently, choose **Keep my version** or **Use disk version**. Each choice includes the entire cell, including its outputs and attachments.
 2. Check what each side will lose in the merge summary. Confirm file-level changes separately to keep the latest fields from disk. **Apply to editor** rechecks both versions and updates only the open tab. It runs no cells.
-3. Check the result and save manually. One Undo restores your previous edits and retains the latest disk version for the next save. Saving checks that version again. If the file changes again, choose **Check again** and review your choices before saving.
+3. Check the result and save manually. One Undo restores your previous edits and retains the latest disk version for the next save. After Undo, review again before saving so you do not overwrite external changes you meant to keep. Saving checks the version again. If the file changes again, choose **Check again** and review your choices before saving.
 
 If review cannot verify the file, copy your edits before checking again. **Discard and reload** replaces your edits only after the same file reloads successfully. If it fails, existing drafts stay intact and your latest edits remain in this tab, even with drafts off. Expand **Copy the full notebook text** and copy what you need before retrying or closing the tab. If permission or version checks block retry, reopen the file after copying.
 
@@ -71,7 +82,9 @@ When number precision is the only reason a file is read-only, choose **View loca
 
 v0.8.1 could round numbers even when you edited an unrelated cell. An upgrade cannot recover lost digits. Compare any affected file or draft with a trusted backup or earlier revision and restore the original values in a separate copy.
 
-To recover, reopen the same file, choose **Save options**, select a draft and review the JSON. **Restore to editor** leaves the original untouched and switches off autosave. Check your edits, then save manually. If the loaded version or content differs from the draft’s base, you can view or copy the draft but cannot apply it. Resolve any unsaved edits first.
+Reopen the same path and choose **Save options**. If drafts exist, use **Select a draft to preview** to pick one by time and ID. In a writable tab, click inside the preview text box, select all and copy the raw JSON. You can do this before restoring. **Restore to editor** leaves the original untouched and switches off autosave. Check your edits, then save manually. If the loaded version or content differs from the draft’s base, you can view or copy the draft but cannot apply it. Resolve any unsaved edits first.
+
+After recovery this tab manages the selected draft. Saving, successfully discarding edits, undoing back to the original contents or storing a newer draft can clear it. For a lasting copy, save and verify the draft text separately before restoring.
 
 ![Recovery controls in the actual viewer using synthetic data](docs/saving.png)
 
@@ -79,7 +92,7 @@ Drafts are **plaintext copies**, including code, attachments and outputs, under 
 
 To remove one draft, preview it and choose **Delete draft**. Focus starts on **Cancel**. Check the time and ID, then choose **Confirm draft deletion**. This permanently removes only the selected draft. Your cells, unsaved edits and original file stay intact.
 
-**Using v0.8.2?** Back up important drafts first by copying their text to separate files and checking the copies. In that version, holding Enter or double-clicking **Delete draft** can delete the draft immediately. The English confirmation in this panel says **Delete cell** but deletes the draft. Press Esc to exit after previewing. Cell undo cannot recover deleted drafts.
+**Using v0.8.2?** Back up important drafts first by copying their text to separate files and checking the copies. In that version, holding Enter or double-clicking **Delete draft** can delete the draft immediately. Press Esc to exit after previewing. Cell undo cannot recover deleted drafts.
 
 ## Outline and cell actions
 
@@ -120,7 +133,7 @@ Preparing a question is local. It leaves your chat draft and notebook untouched,
 
 ![Ask Codex showing a weekend orders question, two editable lines of source and the exact copy preview](docs/ask-codex.png)
 
-[Independent checks](docs/plans/v0.8.0.md#交接记录) covered 11 scenarios and 29 preview comparisons in Chrome with a simulated host and clipboard. The Codex desktop app, system clipboard and input methods remain unverified for this feature.
+[Independent checks](docs/plans/v0.8.0.md#交接记录) covered 11 scenarios and 29 preview comparisons in Chrome with a simulated host and clipboard. Those checks did not cover the Codex desktop app, system clipboard or input methods.
 
 ## Find, replace and complete Python
 
@@ -144,27 +157,29 @@ The Agent follows the [installation guide](docs/install.md) for the latest publi
 
 Check the separate results for the archive, installation, MCP service and desktop view. With the kernel off, look for the chart and saved **Saturday: 22.6%** in the Weekly orders copy. For file permission and viewer selection, see [Open a notebook](#open-a-notebook). An enabled installation of the same version from the same source is verified in place. Failed downloads and checksum mismatches preserve the existing installation. Upgrades require confirmation and the previous directory. If recovery is incomplete, check the reported paths and registrations.
 
-In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Installing and opening the example with only the prompt in a fresh desktop chat still needs verification.
+**Slow marketplace checks.** During automatic or manual preflight, allow up to 240 seconds (4 minutes) for each full `codex plugin list --available --json` query. The marketplace list and plugin or marketplace changes still have a 60-second limit each. Installation, verification and recovery can require several separate checks. Let the current operation finish without starting another copy. A timeout or incomplete result cannot establish that a plugin is absent. A missing `marketplaceSource` is allowed only for an unrelated market that independently passes [all source checks](docs/install.md#2-只读预检). The target and any conflicting entries require complete source information.
 
-## Install v0.9.1
+In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Those checks did not cover installation and opening the example from a single prompt in a fresh desktop chat.
+
+## Install v1.0.0
 
 Use the ZIP, checksum and guide from the same public release tag.
 
 **Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
 
-For the previous stable release, see the [v0.9.0 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.0/README.md#install-v090) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.0).
+For the previous stable release, see the [v0.9.1 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.1/README.md#install-v091) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.1).
 
 For older versions, see the [v0.7.2 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.md#install-v072) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2), or the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. v0.7.1 supports manual installation only.
 
 - **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
-- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v0.9.1 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.1) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v1.0.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v0.9.1
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v1.0.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -180,7 +195,7 @@ If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite fre
 Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-0.9.1"
+$market = Join-Path $HOME "codex-notebooks-1.0.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
@@ -204,7 +219,7 @@ If Windows reports a locked file during upgrade, back up edits and close the rel
 
 ### Open a notebook
 
-Open a local copy of [Weekly orders](examples/weekly-orders.ipynb) in Codex. With the kernel off, check for the **Jupyter Viewer** outline and search controls, the chart and the saved result **22.6%**.
+Open the `example` path returned by the installer in Codex. If you edited an earlier copy, the new one will be in a different folder. For a manual installation, save and open your own copy of [Weekly orders](examples/weekly-orders.ipynb). With the kernel off, check for the **Jupyter Viewer** outline and search controls, the chart and the saved result **22.6%**.
 
 **File permission.** Codex may ask whether to let `codex-jupyter-viewer` open `.ipynb` files. Choose **Allow once** to try the plugin or **Always allow** to request ongoing access. You can also open the file in the built-in ChatGPT viewer.
 
@@ -233,15 +248,25 @@ Discovery checks existing `~/.codex-jupyter-viewer/python-paths` entries first, 
 
 **Interrupted setup** · Cancellation, failure or interruption can leave a non-empty directory that uses disk space. The viewer keeps it in place and blocks selection. Approving a retry uses a new directory. Find the previous **Install location** under `~/.codex-jupyter-viewer/environments/<id>/`. After setup has stopped, check that no `ready.json` in the parent refers to that ID. Remove only files you know came from that attempt. If unsure, leave them in place. Never clear the parent folder.
 
-**Removal** · Close kernels using the dedicated environment. Under `~/.codex-jupyter-viewer/environments/`, verify that the `id` in `ready.json` matches the directory shown during setup. Remove only the matching record and directory. Do not move the environment, delete its parent or remove unfamiliar files. Keep existing interpreters, legacy environments, settings and drafts.
+**Removal** · Close kernels using the dedicated environment. Under `~/.codex-jupyter-viewer/environments/`, verify that the `id` in `ready.json` matches the directory shown during setup. Stop if you see a symlink, junction, missing or inconsistent record, or unfamiliar content. A directory name alone cannot establish ownership. Once verified, remove only the matching record and directory. Do not move the environment, delete its parent or remove unfamiliar files. Keep existing interpreters, legacy environments, settings and drafts.
 
 Cell timings start when the execution request is sent to the kernel and exclude startup. They remain in the current page and are never written to the notebook.
 
-Open [the execution demo](tests/运行验收.ipynb) and click **全部运行** (Run All). Verify the interpreter and folder, then confirm. Expect two progress lines, **42** and a table.
+Confirm a run of the last cell in a copy of [Weekly orders](examples/weekly-orders.ipynb). When the kernel is idle, open **Variables** and select `share` to see the value before rounding. [Follow the illustrated steps](docs/walkthrough.md#english).
 
-![Dark theme showing the project tree and a real Python kernel returning 42 and a table](docs/run.png)
+![Weekly orders after a real Python run, with Saturday at 22.6%, the kernel idle and the result unsaved](docs/run.png)
+
+To try multiple cells, open [the separate execution example](tests/运行验收.ipynb) and click **Run All**. Verify the interpreter and folder, then confirm. Expect two progress lines, **42** and a table.
 
 Use ▶ for one cell or Shift+Enter to advance. Subsequent single cells reuse the session. Run All asks each time and stops on error. The square interrupts, the circular arrow restarts and the power button closes the kernel. Save to persist outputs.
+
+## Troubleshooting
+
+- **Installation stopped at preflight.** [Check all sources](docs/install.md#2-只读预检). Keep the existing installation if a check warns, times out or returns incomplete results. Resolve the cause before retrying.
+- **Source text or an old viewer appeared.** Check [file access and viewer selection](#open-a-notebook) separately. After an upgrade, save your work, restart the app and try a fresh copy.
+- **Saving is blocked.** Keep the tab open and copy your edits before checking permissions or [reviewing disk changes](#review-changes-by-cell). See [backup and cleanup](PRIVACY.md#english) for drafts and dedicated environments. Stop cleanup if you find links, inconsistent records or unfamiliar files.
+
+Use only sanitized examples for [ordinary issues and contributions](CONTRIBUTING.md#english). There is currently no private vulnerability reporting channel. Keep vulnerability details, secrets, private files and chats out of public reports. See [security and feedback](SECURITY.md#english).
 
 ## Limits and development
 
@@ -254,9 +279,10 @@ npm ci --ignore-scripts
 npm test
 # Optional full macOS integration suite with a trusted first Python candidate
 VIEWER_KERNEL_TESTS=1 VIEWER_TIMEOUT_TEST=1 node --test tests/*.test.mjs
-# Regenerate the README images
-VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=docs/preview.png ASK_EXAMPLE_SCREENSHOT=docs/ask-codex.png OUTLINE_SCREENSHOT=docs/outline.png KERNEL_SCREENSHOT=docs/run.png ACTIONS_SCREENSHOT=docs/actions.png node --test tests/viewer.test.mjs
-SAVING_SCREENSHOT=docs/saving.png node --test tests/saving.test.mjs
+# Capture test screenshots for local inspection in a separate checkout
+mkdir -p test-results
+VIEWER_KERNEL_TESTS=1 PREVIEW_SCREENSHOT=test-results/preview.png ASK_EXAMPLE_SCREENSHOT=test-results/ask-codex.png OUTLINE_SCREENSHOT=test-results/outline.png KERNEL_SCREENSHOT=test-results/run.png ACTIONS_SCREENSHOT=test-results/actions.png node --test tests/viewer.test.mjs
+SAVING_SCREENSHOT=test-results/saving.png node --test tests/saving.test.mjs
 # Three runs with 500 synthetic cells and 249 charts
 node scripts/profile.mjs
 ```

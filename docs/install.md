@@ -1,6 +1,8 @@
 # Install Jupyter Viewer · Agent 安装指南
 
-**v0.9.1** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v091)或[英文](../README.md#install-v091)。上一版请参阅 [v0.9.0 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.0/docs/install.md)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
+**v1.0.0** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v100)或[英文](../README.md#install-v100)。上一版请参阅 [v0.9.1 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.1/docs/install.md)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
+
+[v1.0.0 发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0)列出本版桌面实测范围。参阅[示例操作图解](walkthrough.md#中文)和[隐私与清理](../PRIVACY.md#中文)。
 
 用户只需在本地新对话中说一句话。
 
@@ -26,9 +28,19 @@ codex plugin marketplace list --json
 codex plugin list --available --json
 ```
 
-逐项检查标准错误、退出码和 JSON，单次查询限时 60 秒。先查所有市场的 `name`、`root`、`marketplaceSource`，以及 `installed` 和 `available` 中所有名为 `codex-jupyter-viewer` 的条目。区别可用和已安装。不要只筛选 `mrlqq-notebooks`，不要以显示名称认定来源。
+**等待与进度**　手动预检和 Agent 都按单条命令计时。仅完整的 `codex plugin list --available --json` 最多等待 240 秒（4 分钟）。`codex plugin marketplace list --json` 及安装器的插件、市场变更命令仍为每条 60 秒。预检、变更前后核实及恢复可能各自重新查询，全程可能超过 4 分钟。每次都要取得新的完整回执，不复用旧清单，不自动重试。
 
-已查到跨来源冲突时优先报告冲突并停止。否则，出现超时、警告、远程清单不完整、字段缺失或两个视图不一致，即使退出码为零也停止。预检期间可提示“暂时无法确认已有插件的安装状态。本次安装已暂停，没有修改现有插件。请检查网络连接和 Codex 登录状态后重试。”写入后的异常必须按实际恢复结果报告。
+若能观察到同一条全目录查询持续 60 秒，提示一次“仍在核对所有插件来源，本次查询最多等待 4 分钟，请勿重复启动。”只有明确处于写入前，才可说明尚未改动安装。安装器同步运行，结束时只输出一份 JSON。若只知道安装程序仍在运行，说明正在等待安装或恢复结果，不猜测具体阶段。外层工具应继续等待同一进程，为多次查询、升级和恢复留足时间，不要按单条命令的限时终止整个流程。
+
+**逐项核对**　两个目录都要检查退出码、标准错误和完整 JSON。核对 `marketplaces`、`installed`、`available` 三个数组，包括未安装项。按市场名、规范根目录、来源及插件 ID 比对两次结果，核对版本、安装和启用状态。查找所有名为 `codex-jupyter-viewer`、ID 属于该插件或使用目标市场的条目。不要只筛选 `mrlqq-notebooks`，不要以显示名称认定来源。
+
+市场记录必须有 `name` 和规范的绝对 `root`。默认核对 `marketplaceSource` 的来源类型和实际来源。目标市场、同名插件和任何可能冲突的记录都必须有完整且一致的来源信息。**只有无关市场记录省略了整个 `marketplaceSource` 键**时，Agent 才可按以下步骤只读核实。缺键本身不能证明市场由宿主管理或值得信任。
+
+1. 确认两处全量查询均成功、无警告、清单完整一致。核实该市场与目标不同，解析 `root` 的真实路径，确认与目标市场和插件路径不相同、互不包含，也不通过链接指向同一位置。
+2. 在本机只读核对宿主受管目录及原始 `<root>/.agents/plugins/marketplace.json`。根目录须与宿主记录相符，清单必须可读，市场名称须一致。根据宿主提供的管理信息和当前生效的注册信息，独立确认该目录由宿主管理，且该市场没有显式注册。仅凭目录名或缺键推断均无效。
+3. 交叉检查原清单和两处 `installed`、`available`，确认该市场没有同名插件或其他冲突。只核对必要信息，不输出其他市场内容、个人路径或凭据。仅当上述条件全部满足，才允许这一处省略。显式的 `null`、空值、格式异常、其他必需字段缺失或任一项无法核实，均停止写入。
+
+**失败处理**　已能确定跨来源冲突时优先报告冲突。否则分别说明查询超时、CLI 执行失败、警告或清单不完整。即使退出码为零，警告、残缺结果或两个视图不一致也必须停止。不要把超时认定为登录失效或插件未安装。若已开始变更，按第 4 节核对 `transaction.changes` 和 `transaction.recovery`。恢复检查也必须重新获取完整清单，无法确认时保留现场并报告恢复未核实，不再自行更改注册。
 
 [v0.7.2 桌面实测](plans/v0.7.2.md)曾遇到远程市场全量查询在 60 秒后超时，原因未定。预检失败时不得缩小查询范围、改用手动安装或切换版本来绕过检查。排查后从本节开头重新核对所有来源。
 
@@ -127,7 +139,7 @@ if ($LASTEXITCODE) { throw "Node runtime failed" }
 
 ### 旧版升级与恢复
 
-先展示两版 CHANGELOG、缓存切换影响和恢复路径。仅在用户明确确认升级后，才取同一官方仓库中原版本的 ZIP 和配套摘要。
+先展示两版 CHANGELOG、缓存切换影响和恢复路径。仅在用户明确确认升级后，才取同一项目仓库中原版本的 ZIP 和配套摘要。
 
 - **新版安装包**须满足第 4 节全部检查。只运行新版安装程序。
 - **旧版恢复包**只按第 4 节第 1、2 项核对旧版标签、提交、文件名和 SHA-256。保留原 ZIP，给新版安装命令追加 `--upgrade-from "<旧版 ZIP 绝对路径>"`。安装器读取包内旧市场清单、插件清单、运行文件及适用的启动配置，核对现有市场和缓存。v0.7.1 不含新版指南和安装器，旧包无需这些文件，也不执行旧包的程序。
@@ -143,7 +155,7 @@ if ($LASTEXITCODE) { throw "Node runtime failed" }
 - `release` 验证 ZIP、配套摘要、版本、清单与实际文件。
 - `installed` 验证当前配置下市场来源、插件 ID、版本、启用状态和缓存。保留原市场路径和本次结果用于恢复。
 - `service` 用同一 CLI 和配置启动临时查询进程。核对 MCP 服务属于目标插件、工具加载无误、open_notebook 提供 .ipynb 文件入口、资源与包内 viewer.html 完全一致。宿主不支持查询、首次需授权或查询超时，标为未验证，说明如何在桌面核对。
-- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v0.9.1 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/0.9.1/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
+- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v1.0.0 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/1.0.0/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
 
 示例中的[变量查看练习](../README.zh-CN.md#查看变量)供用户日后自行选择。安装验证保持内核关闭，不执行示例，不为预览安装或导入 pandas。
 

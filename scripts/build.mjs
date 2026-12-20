@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -33,13 +34,28 @@ for (const result of [server,viewer]) {
   }
 }
 const notices = [];
+const sources = JSON.parse(await readFile('docs/third-party/sources.json','utf8'));
+const lock = JSON.parse(await readFile('package-lock.json','utf8')).packages;
 for (const dir of [...dirs].sort()) {
   const pkg = JSON.parse(await readFile(join(dir,'package.json'),'utf8'));
   let license;
   for (const name of ['LICENSE','LICENSE.md','LICENSE.txt','LICENSE-MIT','license','license.md','COPYING']) {
     try { license=await readFile(join(dir,name),'utf8'); break; } catch (err) { if (err.code!=='ENOENT') throw err; }
   }
-  notices.push([pkg.name+' '+pkg.version,license ?? pkg.license].join('\n'));
+  // Some npm archives omit the repository license. Only use a reviewed, exact match.
+  if (!license?.trim()) {
+    const source = sources[pkg.name];
+    const entry = lock[dir];
+    if (!source || !entry || source.version!==pkg.version || entry.version!==pkg.version ||
+        source.spdx!==pkg.license || source.spdx!==entry.license ||
+        source.archive!==entry.resolved || source.integrity!==entry.integrity)
+      throw Error('Review missing license for '+pkg.name+' '+pkg.version);
+    const bytes = await readFile(join('docs/third-party',source.supplement));
+    if (createHash('sha256').update(bytes).digest('hex')!==source.license_sha256)
+      throw Error('License checksum mismatch for '+pkg.name);
+    license = bytes.toString('utf8');
+  }
+  notices.push([pkg.name+' '+pkg.version,license].join('\n'));
 }
 await writeFile(out+'/THIRD_PARTY_NOTICES.txt',notices.join('\n\n'));
 console.log('Viewer HTML:', Buffer.byteLength(page),'bytes');

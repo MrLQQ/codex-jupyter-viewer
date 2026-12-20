@@ -9,11 +9,12 @@ import zipfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+guides = ["PRIVACY.md", "SECURITY.md", "CONTRIBUTING.md", ".github/ISSUE_TEMPLATE/feedback.md"]
 paths = [
     ".agents/plugins/marketplace.json", ".gitattributes", "plugin", "src", "scripts", "docs",
     "examples/weekly-orders.ipynb", "tests/运行验收.ipynb", "tests/*.test.mjs",
     "package.json", "package-lock.json", "tsconfig.json", "LICENSE", "NOTICE.md",
-    "README.md", "README.zh-CN.md", "ROADMAP.md", "CHANGELOG.md", ".github/workflows/check.yml",
+    "README.md", "README.zh-CN.md", "ROADMAP.md", "CHANGELOG.md", ".github/workflows/check.yml", *guides,
 ]
 
 
@@ -45,13 +46,25 @@ with zipfile.ZipFile(io.BytesIO(data)) as archive:
             raise SystemExit("Rebuild and commit " + path)
     if read("plugin/dist/kernel.py") != read("src/kernel.py"):
         raise SystemExit("Rebuild and commit the Python helper")
-    for path in [".agents/plugins/marketplace.json", "plugin/.mcp.json", "plugin/bin/launch.sh",
+    for path in [*guides, "LICENSE", "NOTICE.md", "README.md", "README.zh-CN.md",
+                 ".agents/plugins/marketplace.json", "plugin/.mcp.json", "plugin/bin/launch.sh",
                  "plugin/dist/THIRD_PARTY_NOTICES.txt", "scripts/prepare-local.mjs",
                  "docs/install.md", "scripts/install.mjs", "scripts/check-release.mjs",
                  "scripts/verify-install.mjs", "tests/install.test.mjs",
                  "tests/运行验收.ipynb", "examples/weekly-orders.ipynb", "CHANGELOG.md"]:
         if not read(path):
             raise SystemExit("Empty file in release: " + path)
+    notices = read("plugin/dist/THIRD_PARTY_NOTICES.txt")
+    locked = json.loads(read("package-lock.json"))["packages"]
+    for package, source in json.loads(read("docs/third-party/sources.json")).items():
+        entry = locked.get("node_modules/" + package, {})
+        if (entry.get("version") != source["version"] or entry.get("license") != source["spdx"]
+                or entry.get("resolved") != source["archive"] or entry.get("integrity") != source["integrity"]):
+            raise SystemExit("Check the license source for " + package)
+        text = read("docs/third-party/" + source["supplement"])
+        header = (package + " " + source["version"] + "\n").encode()
+        if not text or hashlib.sha256(text).hexdigest() != source["license_sha256"] or header + text not in notices:
+            raise SystemExit("Check the bundled license for " + package)
 
 target = root / "release" / (name + ".zip")
 target.parent.mkdir(exist_ok=True)
