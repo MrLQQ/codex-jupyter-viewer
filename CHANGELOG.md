@@ -2,6 +2,8 @@
 
 ## v1.0.0
 
+- Each full read-only plugin catalog query can take up to four minutes. Installation and recovery may query it several times. The [preflight guide](docs/install.md#2-只读预检) explains how to verify an unrelated host-managed market when its source field is absent.
+- 完整只读插件目录查询每次最多等待 4 分钟，安装和恢复可能多次查询。[预检指南](docs/install.md#2-只读预检)补充了无关的宿主受管市场省略来源字段时的核实方法。
 - Follow the [installation guide](docs/install.md) and [Weekly orders walkthrough](docs/walkthrough.md#english) to verify a local copy, run trusted code and recover edits.
 - 按[安装指南](docs/install.md)和[每周订单图解](docs/walkthrough.md#中文)核对本地副本、运行可信代码并恢复编辑。
 - The ZIP includes bilingual [privacy and cleanup instructions](PRIVACY.md#english), [security guidance](SECURITY.md#english), [contribution instructions](CONTRIBUTING.md#english) and [third-party notices](plugin/dist/THIRD_PARTY_NOTICES.txt).
