@@ -10,7 +10,7 @@ Open, edit and save Jupyter notebooks (`.ipynb`) beside a local chat in the **Co
 Follow the installation guide at https://github.com/MrLQQ/codex-jupyter-viewer to install and verify the latest Jupyter Viewer on this computer and open the example.
 ```
 
-Preview requires a Codex desktop build with file viewers and Node.js 22+. Installation may ask you to approve downloads or writes. Windows support is experimental. [Requirements](#what-you-need) · [Manual installation](#install-v100) · [Verify installation](#one-prompt-installation) · [Troubleshooting](#troubleshooting)
+Preview requires a Codex desktop build with file viewers and Node.js 22+. Installation may ask you to approve downloads or writes. Windows support is experimental. [Requirements](#what-you-need) · [Manual installation](#install-v110) · [Verify installation](#one-prompt-installation) · [Troubleshooting](#troubleshooting)
 
 **Which copy should I open?** In Codex, open the Weekly orders copy returned by this installation (`example`). Reopen that same path to recover drafts. Look for the bar chart, Saturday’s share formula and `Saturday: 22.6%` with the kernel off. Decide whether to grant file access if prompted. If the built-in preview appears, choose **Jupyter Viewer** from **Open**. If the request is queued, check the actual tab.
 
@@ -45,7 +45,7 @@ Recorded with synthetic orders in an isolated browser, a simulated host and a re
 
 No browser extension, separate Jupyter server or npm install is required for normal use. The viewer follows the host language. Use **EN** or **中文** in the toolbar to switch without losing edits. If the host blocks storage, the choice lasts for this session.
 
-See the [v1.0.0 release notes](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) for the desktop checks, operating systems, architectures, host versions and manual steps for this version. Automated tests and earlier desktop checks cover different environments.
+See the [v1.1.0 release notes](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.1.0) for the desktop checks, operating systems, architectures, host versions and manual steps for this version. Automated tests and earlier desktop checks cover different environments.
 
 | Platform | Automated test coverage | Desktop use and limits |
 | --- | --- | --- |
@@ -131,10 +131,10 @@ Read-only files also support quotes. Check for unsaved changes, sensitive output
 
 ### Edit a selection with Codex
 
-1. Select text in saved code or in the source editor and choose **Edit**. Short selections stay highlighted. Expand **Review selected text** to check the full quote. Verify the file, cell, line and range (zero-based UTF-16, start inclusive and end exclusive), then enter your instructions.
-2. **↑ sends a separate request to the current Codex chat immediately.** Codex uses the chat’s permissions and approvals. It may change content outside your selection. This implementation requires **Send this file’s full path this time only** for each request. Review the path first. Your username and folder names may enter the chat. Press Esc to cancel before sending. Direct editing pauses if the viewer cannot verify the local chat on this machine, the file, a unique cell ID, write access or the version. Save or [review disk changes](#review-changes-by-cell) first and select again. In writable notebooks you can also **Edit source manually**. Locate the source yourself for rendered Markdown and outputs.
-3. **Request sent** indicates host acknowledgement only. Check the chat if delivery is unknown to avoid sending twice. Sending turns off autosave. The viewer does not write the edit or run cells. It reads the file again on a resource update notification. Without a notification, choose **Check changes**. **Updated automatically** or **Checked and updated** appears only after the scope check and a safe update in the same tab. Saved outputs may be stale.
-4. The viewer compares only this notebook’s before and after versions. It cannot verify intent or monitor other files. For out-of-selection changes, an inconclusive check or an outdated panel, preserve your local work and check again or open review. The viewer never rolls back automatically. Save manually after applying a review. Version conflicts block overwriting.
+1. Select text in saved code or in the source editor and choose **Edit**. Short selections stay highlighted. Check the filename, cell and line. Expand **Review selected text** to see the quote and exact range. If the quote is already visible in full, expand **Show exact range**. The offsets count UTF-16 units from zero within the cell and exclude the end position. Enter your instructions.
+2. **↑ sends a separate request to the current Codex chat immediately.** Codex uses the chat’s permissions and approvals. It may change content outside your selection. Review the target path and check **Send this file’s full path this time only**. It starts unchecked for every request. Your username and folder names may enter the chat. Press Esc to cancel before sending. Direct editing pauses if the viewer cannot verify the local chat on this machine, the file, a unique cell ID, write access or the version. Save or [review disk changes](#review-changes-by-cell) first and select again. In writable notebooks you can also **Edit source manually**. Locate the source yourself for rendered Markdown and outputs.
+3. **Request sent** indicates host acknowledgement only. Check the chat if delivery is unknown to avoid sending twice. Sending turns off autosave. The viewer does not write the edit or run cells. It reads the file again on a resource update notification. Without a notification, choose **Check changes**. After a safe update in this tab, **Notebook updated automatically** indicates a notification and **Notebook checked and updated** indicates a manual check. Saved outputs may be stale.
+4. The viewer compares only this notebook’s before and after versions. It cannot verify intent or monitor other files. Changes outside the selection and an outdated panel can both be flagged. Keep your local work and choose **Review changes** to compare versions. If verification fails, check again or open review. The viewer never rolls back automatically. Save manually after applying a review. Version conflicts block overwriting.
 
 Independent delivery, preservation of draft text and attachments, in-place updates and host undo still need desktop verification on ordinary notebook panels. Read [Privacy](PRIVACY.md#english) before sharing sensitive content.
 
@@ -164,25 +164,25 @@ Check the separate results for the archive, installation, MCP service and deskto
 
 In an [Apple Silicon desktop check](docs/plans/v0.7.2.md), the full remote marketplace query timed out after 60 seconds. The cause is unknown. Automatic installation stopped. Resolve any incomplete checks and repeat them before proceeding. After manual installation, the user opened the example manually and granted file access on reopen. Preview and interaction checks passed. The public v0.7.2 package passed first installation and repeat verification in an isolated profile. Those checks did not cover installation and opening the example from a single prompt in a fresh desktop chat.
 
-## Install v1.0.0
+## Install v1.1.0
 
 Use the ZIP, checksum and guide from the same public release tag.
 
 **Before manual installation**, [check all sources](docs/install.md#2-只读预检). Use the desktop CLI and profile to run `codex plugin marketplace list --json` and `codex plugin list --available --json` both in the original workspace and in a folder without project configuration. Check every marketplace for the plugin and verify the source of any existing registration. On a conflict, timeout, warning, incomplete results or inconsistent views, stop and preserve the current installation. Resolve the issue and repeat the checks. The commands below are for a clean first install. For existing installations, see [Upgrade, roll back or uninstall](#upgrade-roll-back-or-uninstall).
 
-For the previous stable release, see the [v0.9.1 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.1/README.md#install-v091) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.1).
+For the previous stable release, see the [v1.0.0 guide](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v1.0.0/README.md#install-v100) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0).
 
 For older versions, see the [v0.7.2 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.md#install-v072) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2), or the [v0.7.1 manual instructions](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.md#install-v071) and [release files](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1). The same source checks apply. v0.7.1 supports manual installation only.
 
 - **On macOS with Git**, use the three commands below after the checks pass. No ZIP download is required.
-- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v1.0.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
+- **On Windows or macOS without Git**, download the release ZIP and its matching SHA-256 file from [the v1.1.0 release](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.1.0) into an empty folder. Run `shasum -a 256 -c *.zip.sha256` on macOS. On Windows compare `Get-FileHash *.zip -Algorithm SHA256` with `Get-Content *.zip.sha256`. Verify before extracting. GitHub source archives have different hashes.
 
 ### macOS
 
 With a compatible Codex CLI on your PATH, run the following in Terminal.
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v1.0.0
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v1.1.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -198,7 +198,7 @@ If macOS `unzip` reports a write error on `tests/运行验收.ipynb` despite fre
 Install Node.js 22+ and a compatible Codex CLI. Extract the verified release ZIP, including hidden files. Open PowerShell in the directory containing `package.json`. This creates a local marketplace tied to the current Node executable, without a shell launcher.
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-1.0.0"
+$market = Join-Path $HOME "codex-notebooks-1.1.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks

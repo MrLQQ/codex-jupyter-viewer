@@ -8,7 +8,7 @@ import { getResourcePath } from '@openai/mcp-extensions/server';
 import { listProject } from './tree';
 import { z } from 'zod';
 
-const server = new McpServer({ name: 'codex-jupyter-viewer', version: '1.0.0' }, {
+const server = new McpServer({ name: 'codex-jupyter-viewer', version: '1.1.0' }, {
   capabilities:{experimental:{'codex/sandbox-state':{}}}
 });
 const uri = 'ui://codex-jupyter-viewer/notebook.html';

@@ -2003,6 +2003,12 @@ test('selection actions inside a simulated attachment host',async t=>{
     assert.ok(await dialog.isVisible());
     await escape();
     assert.ok(await editor.evaluate(e=>document.activeElement===e));
+    // Restoring editor focus can deliver selectionchange after the popover closes.
+    await view.evaluate(async()=>{
+      document.dispatchEvent(new Event('selectionchange'));
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+    });
+    assert.equal(await view.locator('.quotation').count(),0);
     await editor.press('ControlOrMeta+z');
     await view.getByText('已保存',{exact:true}).waitFor();
     await view.getByLabel('完成编辑',{exact:true}).click();
@@ -2119,7 +2125,54 @@ test('selection actions inside a simulated attachment host',async t=>{
     await view.getByText('已保存',{exact:true}).waitFor();
     await fresh(false);
   });
+  await t.test('clear after timeout beats a delayed attachment receipt, even on the next add',async()=>{
+    await fresh();
+    await mode('delay');
+    await selectText(pre,b,b+2);await add.click();await question.fill('expired item');
+    await confirm.click();
+    await dialog.getByText('添加结果未知，检查当前草稿').waitFor();
+    const before=(await updated()).length;
+    await page.evaluate(()=>window.change(null));
+    await dialog.waitFor({state:'detached'});
+    await page.evaluate(()=>window.finish());
+    await mode('normal');
+    await selectText(view.locator('h1'),0,4);await add.click();await confirm.click();await added();
+    const all=await updated();
+    assert.equal(all.length,before+1);
+    assert.equal(all.at(-1).content.length,1);
+    assert.equal(all.at(-1).content[0].text,'orders.ipynb · 单元格 2 · Markdown · 渲染文本\n\n每周订单');
+    assert.deepEqual(await page.evaluate(()=>window.draft),draft);
+    await escape();
+  });
+  await t.test('code, Markdown and text output each take two activations, no clipboard or chat turn',async()=>{
+    await fresh();
+    await view.evaluate(()=>{
+      window.actions=[];
+      // Capture before the action unmounts the menu button.
+      document.addEventListener('click',e=>{
+        const button=e.target.closest('.quotation button');
+        if (button) window.actions.push(button.ariaLabel||button.textContent);
+      },true);
+      Object.defineProperty(navigator,'clipboard',{value:{
+        readText:()=>window.actions.push('read'),writeText:()=>window.actions.push('write')
+      }});
+    });
+    for (const [element,from,to,expected] of [[pre,b,b+2,'42'],[view.locator('h1'),0,4,'每周订单'],
+      [view.locator('.output pre').first(),12,17,'22.6%']]) {
+      const before=await updated();
+      await selectText(element,from,to);await add.click();await confirm.click();await added();
+      assert.deepEqual(await view.evaluate(()=>window.actions.splice(0)),['添加到对话','确认添加到对话']);
+      const all=await updated();
+      assert.equal(all.length,before.length+1);
+      assert.deepEqual(all.at(-1).content.slice(0,-1),before.at(-1).content);
+      assert.equal(all.at(-1).content.at(-1).text.split('\n\n').at(-1),expected);
+      assert.deepEqual(await page.evaluate(()=>window.draft),draft);
+      await escape();
+    }
+  });
   await t.test('a timeout blocks resubmission and never triggers fallback or a late success',async()=>{
+    const before=(await updated()).length;
+    assert.equal(before,10);
     await mode('late');
     await selectText(pre,normalized.indexOf('你好'),normalized.indexOf('🌳')+2);
     await add.click();await confirm.click();
@@ -2140,7 +2193,7 @@ test('selection actions inside a simulated attachment host',async t=>{
     await fresh(false);
     await page.evaluate(()=>{window.change(null);window.finish();});
     assert.equal(await view.locator('.quotation').count(),0);
-    assert.equal((await updated()).length,7);
+    assert.equal((await updated()).length,before+2);
   });
   assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
   assert.deepEqual(errors,[]);
@@ -2280,6 +2333,8 @@ test('selection edits use independent messages and check the bound notebook in p
     assert.doesNotMatch(JSON.stringify(message),/PRIVATE|opaque|host-resource|image.png|a = 42|b = 42/);
     assert.deepEqual(await page.evaluate(()=>[window.draft,window.context]),[draft,context]);
     await check.click();await result.filter({hasText:'尚未观察到文件变化'}).waitFor();
+    assert.match(await result.textContent(),/请求已发起/);
+    if (process.env.EDIT_UNCHANGED) await page.screenshot({path:process.env.EDIT_UNCHANGED});
     const old=await pre.elementHandle();
     await change({text:after,etag:'v2'});
     await check.click();
@@ -2290,6 +2345,8 @@ test('selection edits use independent messages and check the bound notebook in p
     assert.ok(await view.getByLabel('保存',{exact:true}).isDisabled());
     if (process.env.EDIT_RESULT) await page.screenshot({path:process.env.EDIT_RESULT});
     assert.equal(await count(),1);
+    assert.match(await result.textContent(),/^已核对并更新正文。/);
+    assert.doesNotMatch(await result.textContent(),/请求已发起/);
   });
   await t.test('a same-resource notification triggers readback, other notifications do not',async()=>{
     await fresh();await start();await change({text:after,etag:'v2'});
@@ -2299,6 +2356,9 @@ test('selection edits use independent messages and check the bound notebook in p
     await page.evaluate(()=>window.notify());
     await result.filter({hasText:'已自动同步'}).waitFor();
     assert.equal(await pre.textContent(),'a = 42\nb = 43');
+    assert.match(await result.textContent(),/^已自动同步正文。/);
+    assert.doesNotMatch(await result.textContent(),/请求已发起/);
+    if (process.env.EDIT_AUTO) await page.screenshot({path:process.env.EDIT_AUTO});
   });
   await t.test('a newer notification supersedes a delayed read without resurrecting its result',async()=>{
     await fresh();await start();
@@ -2322,6 +2382,15 @@ test('selection edits use independent messages and check the bound notebook in p
       assert.ok(await result.getByRole('button',{name:'审阅修改'}).isVisible());
     }
     if (process.env.EDIT_CONFLICT) await page.screenshot({path:process.env.EDIT_CONFLICT});
+    assert.equal(await view.locator('.feedback').getByRole('button',{name:/审阅/}).count(),1);
+    assert.match(await result.textContent(),/目标单元格|其他单元格/);
+    assert.doesNotMatch(await result.textContent(),/请求已发起/);
+    await result.getByRole('button',{name:'审阅修改'}).click();
+    await view.getByRole('dialog',{name:'审阅修改'}).waitFor();
+    await page.keyboard.press('Escape');
+    await result.getByLabel('关闭').click();
+    await view.getByRole('button',{name:'审阅磁盘修改'}).waitFor();
+    assert.ok(await view.getByLabel('保存',{exact:true}).isDisabled());
   });
   await t.test('invalid proofs before sending block messages, including delayed selection and page changes',async()=>{
     const before=await count();
@@ -2426,6 +2495,58 @@ test('selection edits use independent messages and check the bound notebook in p
     assert.equal(await count(),before);
     assert.equal(await allow.count(),0);
   });
+  await t.test('a newer revocation prevents a late valid read from updating the original tab',async()=>{
+    const before=await count(),writes=await page.evaluate(()=>window.writes.length);
+    await fresh();await start();await change({text:after,etag:'v2',delay:true});
+    await page.evaluate(()=>{delete window.readDone;});await check.click();
+    await page.waitForFunction(()=>!!window.readDone);
+    await change({delay:false,writable:false});
+    await page.evaluate(()=>window.notify());
+    await result.filter({hasText:'无法核对改动'}).waitFor();
+    await view.locator('header').getByText('只读',{exact:true}).waitFor();
+    await page.evaluate(()=>{window.readDone();delete window.readDone;});
+    await view.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(await pre.textContent(),'a = 42\nb = 42');
+    assert.match(await result.textContent(),/无法核对改动/);
+    assert.equal(await count(),before+1);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+  });
+  await t.test('a valid update after send timeout preserves unknown delivery and does not resend',async()=>{
+    const before=await count(),writes=await page.evaluate(()=>window.writes.length);
+    await fresh({late:true});await prepare();await submit.click();
+    await result.filter({hasText:'发送结果未知'}).waitFor();
+    await change({text:after,etag:'v2'});
+    await page.evaluate(()=>window.notify());
+    await result.filter({hasText:'已自动同步'}).waitFor();
+    await page.evaluate(()=>window.replyDone());
+    await view.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(await pre.textContent(),'a = 42\nb = 43');
+    assert.match(await result.textContent(),/发送结果未知/);
+    assert.doesNotMatch(await result.textContent(),/请求已发起/);
+    assert.equal(await count(),before+1);
+    assert.equal(await page.evaluate(()=>window.writes.length),writes);
+  });
+  await t.test('exact UTF-16 range is only in keyboard-accessible details in both languages',async()=>{
+    const before=await count();
+    await fresh();
+    for (const english of [false,true]) {
+      if (english) await view.getByLabel('Switch to English').click();
+      await select();await allow.waitFor();
+      const heading=dialog.locator('.quote-heading strong');
+      assert.equal(await heading.textContent(),english?'orders.ipynb · Cell 1 · Code · Line 2':'orders.ipynb · 单元格 1 · 代码 · 第 2 行');
+      assert.equal(await allow.isChecked(),false);
+      assert.ok(await submit.isDisabled());
+      const range=dialog.getByText('UTF-16 [12, 14)',{exact:true});
+      assert.equal(await range.isVisible(),false);
+      await dialog.locator('summary').press('Enter');
+      assert.equal(await range.isVisible(),true);
+      assert.equal(await dialog.locator('pre').textContent(),'42');
+      if (!english && process.env.EDIT_DETAILS) await page.screenshot({path:process.env.EDIT_DETAILS});
+      await page.keyboard.press('Escape');
+    }
+    await view.getByLabel('切换到中文').click();
+    assert.equal(await count(),before);
+  });
   await t.test('new local input survives an in-flight read, blocks another send and remains reviewable',async()=>{
     await fresh();await start();await change({text:after,etag:'v2',delay:true});
     await page.evaluate(()=>{delete window.readDone;});await check.click();
@@ -2437,6 +2558,9 @@ test('selection edits use independent messages and check the bound notebook in p
     await page.evaluate(()=>window.readDone());
     await result.filter({hasText:'正文尚未同步'}).waitFor();
     assert.match(await editor.textContent(),/LOCAL/);
+    if (process.env.EDIT_PENDING) await page.screenshot({path:process.env.EDIT_PENDING});
+    assert.doesNotMatch(await result.textContent(),/发现选区外改动/);
+    assert.equal(await view.locator('.feedback').getByRole('button',{name:/审阅/}).count(),1);
     assert.ok(await view.getByLabel('保存',{exact:true}).isDisabled());
     await result.getByLabel('关闭').click();
     await editor.press('ControlOrMeta+End');await editor.press('Shift+ArrowLeft');

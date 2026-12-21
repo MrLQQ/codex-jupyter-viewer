@@ -166,9 +166,9 @@ export function useDirectEdit(app:App,extensions:OpenAIExtensions,context:Attach
     const cell=book.cells[update.index];
     if (cell.cell_type==='code' && section.querySelector('.input pre')?.textContent!==lines(cell.source).replace(/\r\n?/g,'\n')) return;
     reader.scrollTop+=section.getBoundingClientRect().top-update.top;
-    setResult(s=>s && {...s,pending:false,notice:update.automatic?'已自动同步。':'已核对并更新。'});
+    setResult(s=>s && {...s,pending:false,notice:update.automatic?'已自动同步正文。':'已核对并更新正文。'});
   },[book.base]);
-  const synced=result?.notice==='已自动同步。' || result?.notice==='已核对并更新。';
+  const synced=result?.notice==='已自动同步正文。' || result?.notice==='已核对并更新正文。';
   const watching=!!result && result.receipt!=='发送失败。' && !result.pending && !synced;
   useLayoutEffect(()=>{
     const resources=extensions.resources,job=active.current,uri=job?.before.uri;
@@ -183,15 +183,18 @@ export function useDirectEdit(app:App,extensions:OpenAIExtensions,context:Attach
     };
   },[watching]);
   const sending=result?.receipt==='正在发送…';
-  const banner=result && <div className="feedback edit-result" role={result.pending||result.notice===unknown?'alert':'status'}>
-    <span>{t(result.receipt)} {active.current?.auto && t('自动保存已关闭。如需使用请手动开启。')}
+  const reviewVisible=!!result?.pending || result?.notice===unknown;
+  const banner=result && <div className="feedback edit-result" role={reviewVisible?'alert':'status'}>
+    <span>{result.notice && t(result.notice)}
       {result.outside && <b>{t('发现选区外改动。')}{t(result.outside)}</b>}
-      {synced && t('已核对本 Notebook 的改动范围。')}
-      {result.notice && t(result.notice)} {result.pending && t('文件已变更，正文尚未同步。')}
-      {result.stale && t('旧输出可能与新源码不符。')}</span>
+      {result.pending && ' '+t('文件已变更，正文尚未同步。')}
+      {synced && ' '+t('已核对本 Notebook 的改动范围。')}
+      {result.stale && ' '+t('旧输出可能与新源码不符。')}
+      {(!synced && !result.pending || result.receipt!=='请求已发起。') && ' '+t(result.receipt)}
+      {active.current?.auto && ' '+t('自动保存已关闭。如需使用请手动开启。')}</span>
     {watching && <button disabled={sending||result.checking} onClick={()=>void check(false)}>{t('核对改动')}</button>}
-    {(result.pending||result.notice===unknown) && <button onClick={e=>book.review(e.currentTarget)}>{t('审阅修改')}</button>}
+    {reviewVisible && <button onClick={e=>book.review(e.currentTarget)}>{t('审阅修改')}</button>}
     <button aria-label={t('关闭')} disabled={sending||result.checking} onClick={()=>{active.current=undefined;setResult(undefined);}}><X/></button>
   </div>;
-  return {preview,send,banner,waiting:!!result};
+  return {preview,send,banner,reviewVisible,waiting:!!result};
 }

@@ -41,6 +41,7 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
   const [obscured,setObscured]=useState(false);
   const panel=useRef<HTMLDivElement>(null);
   const composing=useRef(false);
+  const restored=useRef<Pick<Quote,'index'|'from'|'to'>|undefined>(undefined);
   const sequence=useRef(0);
   const revision=useSyncExternalStore(attachments.subscribe,attachments.revision);
   useLayoutEffect(()=>show(undefined),[revision]);
@@ -56,23 +57,32 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
   });
   function dismiss() {
     show(undefined);
+    if (target?.origin.closest('.cm-content') && target.quote.from!==undefined) {
+      const {index,from,to}=target.quote;
+      restored.current={index,from,to};
+    }
     if (target?.origin===document.body) (document.activeElement as HTMLElement)?.blur();
     else target?.origin.focus({preventScroll:true});
   }
   useLayoutEffect(()=>{
     function outside(e:Event) {
+      restored.current=undefined;
       if (!panel.current?.contains(e.target as Node)) show(undefined);
     }
     function select() {
       if (composing.current || !current() || document.querySelector('dialog[open]') ||
           panel.current?.contains(document.activeElement)) return;
       const next=readSelection(book.cells);
+      // Refocusing CodeMirror restores its selection asynchronously. Esc must keep the menu closed.
+      const old=restored.current;
+      if (old && next?.quote.index===old.index && next.quote.from===old.from && next.quote.to===old.to) return;
       if (next) open(next,'menu');
       else show(undefined);
     }
     function start(e:Event) {composing.current=true;outside(e);}
     function end() {composing.current=false;}
     function key(e:KeyboardEvent) {
+      restored.current=undefined;
       if (!target || e.isComposing || composing.current) return;
       if (e.key==='Escape') {
         e.preventDefault();e.stopPropagation();dismiss();
@@ -164,11 +174,13 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
   </div>;
 }
 
-function Original({quote,obscured}:{quote:Quote;obscured:boolean}) {
+function Original({quote,obscured,editing}:{quote:Quote;obscured:boolean;editing?:boolean}) {
   const t=useT();
   const text=<pre>{quote.text}</pre>;
-  return obscured || quote.text.length>160 || quote.text.split(/\r\n?|\n/).length>3?text:
-    <details><summary>{t('核对选区原文')}</summary>{text}</details>;
+  const range=editing && quote.from!==undefined && <small>UTF-16 [{quote.from}, {quote.to})</small>;
+  if (obscured || quote.text.length>160 || quote.text.split(/\r\n?|\n/).length>3)
+    return <>{text}{range && <details><summary>{t('查看精确范围')}</summary>{range}</details>}</>;
+  return <details><summary>{t('核对选区原文')}</summary>{text}{range}</details>;
 }
 
 function Edit({book,edit,quote,source,manual,dismiss,valid,obscured}:{
@@ -218,9 +230,9 @@ function Edit({book,edit,quote,source,manual,dismiss,valid,obscured}:{
     }
   }
   return <dialog open aria-label={t('编辑')}>
-    <div className="quote-heading"><strong>{source}{quote.from!==undefined && ' · UTF-16 ['+quote.from+', '+quote.to+')'}</strong>
+    <div className="quote-heading"><strong>{source}</strong>
       <button aria-label={t('取消')} onClick={dismiss}><X/></button></div>
-    <Original {...{quote,obscured}}/>
+    <Original {...{quote,obscured}} editing/>
     {reason?<p role="status">{t(reason)}</p>:<>
       <div className="question">
         <input autoFocus aria-label={t('修改要求')} placeholder={t('希望怎样修改？')} value={instruction}
@@ -228,7 +240,7 @@ function Edit({book,edit,quote,source,manual,dismiss,valid,obscured}:{
         <button className="primary" aria-label={t('立即发送编辑请求')} onClick={submit}
           disabled={!allowed||!path||!instruction.trim()||checking}><ArrowUp/></button>
       </div>
-      <p>{t('点 ↑ 立即将选区和指令发给当前 Codex 会话。沿用会话权限，可能修改选区外内容。查看器只能核对这本 Notebook。')}</p>
+      <p>{t('点 ↑ 立即向当前 Codex 会话单独发送选区和指令。沿用会话权限和审批，可能修改选区外内容。查看器只能核对这本 Notebook。')}</p>
       {path?<div className="path-consent">
         <bdi dir="ltr" tabIndex={0}>{path}</bdi>
         <label><input type="checkbox" checked={allowed} disabled={checking} onChange={e=>allow(e.target.checked)}/>
@@ -291,7 +303,7 @@ function Confirmation({quote,source,attachments,dismiss,valid,obscured}:{
       status==='manual'?'无法访问剪贴板，请手动复制预览文本。':
       status==='timeout'?'复制超时，结果未知。请检查剪贴板，或手动复制预览文本。':
       status==='copied'?'已复制，请粘贴到 Codex 对话中。':status==='pending'?'正在复制…':
-      copy?'无法安全添加附件，请核对后复制。':'确认后仅添加到当前对话草稿，请先核对敏感内容。')}</p>
+      copy?'无法安全添加附件，请核对后复制。':'请先核对敏感内容。✓ 只添加到草稿，由你在 Codex 中发送。')}</p>
     {copy && <footer>{manual?<button onClick={()=>preview.current?.select()}>{t('选中全文')}</button>:
       <button className="primary" disabled={locked} onClick={confirm}><Copy/>{t('复制引用与问题')}</button>}</footer>}
   </dialog>;

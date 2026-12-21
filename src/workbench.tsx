@@ -399,7 +399,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
     {!writable && dirty && ' · '+t('未保存')}
   </span>;
-  const banner=<>
+  const banner=(reviewVisible:boolean)=><>
     {options.panel}
     {(protection||message||conflict||dirty||revoked||unchecked) && <div className="feedback" role="alert">
       <span>{t(revoked?unverifiable:protection?protection:
@@ -408,7 +408,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       {precisionBlocked && (revoked || protection!==precisionWarning) && <span>{t(precisionWarning)}</span>}
       {precisionBlocked && !granted && <span>{t('宿主未提供写入权限或文件版本标识')}</span>}
       {draftOnly && options.toggle}
-      {(conflict||unchecked) && <button onClick={e=>review(e.currentTarget)}>{t('审阅磁盘修改')}</button>}
+      {(conflict||unchecked) && !reviewVisible && <button onClick={e=>review(e.currentTarget)}>{t('审阅磁盘修改')}</button>}
       {!protection && !revoked && (dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}
       {message && !blocked && <button onClick={()=>notify('')}>{t('知道了')}</button>}
     </div>}

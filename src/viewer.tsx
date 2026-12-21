@@ -25,7 +25,7 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'1.0.0'});
+const app = new App({name:'Jupyter Viewer', version:'1.1.0'});
 const extensions = new OpenAIExtensions(app);
 const context=attachments(app,extensions);
 
@@ -191,7 +191,7 @@ function Workspace({book,language,switchLanguage,current}:LanguageProps & {book:
       toggle={()=>{outline.dismiss();setVisited(true);setVisible(!visible);}}/>
     <SelectionTools ref={tools} book={book} current={current} name={filename} attachments={context} edit={edit}/>
     {edit.banner}
-    {find.panel}{book.banner}{book.reviewPanel(kernel.busy)}{kernel.prompt}
+    {find.panel}{book.banner(edit.reviewVisible)}{book.reviewPanel(kernel.busy)}{kernel.prompt}
     <div className="workspace">
       <div className="notebook" ref={outline.container}>
         {outline.panel}
