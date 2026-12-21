@@ -1,3 +1,4 @@
+import { registerEditTarget } from './edit-target';
 import { registerDrafts } from './drafts';
 import { registerKernels } from './kernel';
 import { readFile } from 'node:fs/promises';
@@ -7,7 +8,9 @@ import { getResourcePath } from '@openai/mcp-extensions/server';
 import { listProject } from './tree';
 import { z } from 'zod';
 
-const server = new McpServer({ name: 'codex-jupyter-viewer', version: '1.0.0' });
+const server = new McpServer({ name: 'codex-jupyter-viewer', version: '1.0.0' }, {
+  capabilities:{experimental:{'codex/sandbox-state':{}}}
+});
 const uri = 'ui://codex-jupyter-viewer/notebook.html';
 const mimeType = 'text/html;profile=mcp-app';
 const html = await readFile(new URL('viewer.html', import.meta.url), 'utf8');
@@ -52,4 +55,5 @@ server.registerTool('list_project_files', {
 
 registerKernels(server);
 registerDrafts(server);
+registerEditTarget(server);
 await server.connect(new StdioServerTransport());

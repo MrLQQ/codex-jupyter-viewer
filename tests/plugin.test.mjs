@@ -16,7 +16,7 @@ test('packaged plugin starts in a minimal GUI PATH and restricts Python tools to
   const config=manifest.mcpServers['codex-jupyter-viewer'];
   await client.connect(new StdioClientTransport({...config,cwd:join('plugin',config.cwd),env:{PATH:process.env.CI?process.env.PATH:'/usr/bin:/bin'}}));
   const {tools}=await client.listTools();
-  assert.deepEqual(tools.map(tool=>tool.name),['open_notebook','list_project_files','prepare_kernel','inspect_python','check_python','create_python','environment_status','run_cell','kernel_result','list_variables','preview_variable','close_variables','interrupt_kernel','restart_kernel','close_kernel','list_drafts','read_draft','store_draft','delete_draft']);
+  assert.deepEqual(tools.map(tool=>tool.name),['open_notebook','list_project_files','prepare_kernel','inspect_python','check_python','create_python','environment_status','run_cell','kernel_result','list_variables','preview_variable','close_variables','interrupt_kernel','restart_kernel','close_kernel','list_drafts','read_draft','store_draft','delete_draft','selection_target']);
   for(const tool of tools.slice(2)) {
     assert.deepEqual(tool._meta.ui.visibility,['app']);
     assert.equal(tool._meta['openai/ui'],undefined);

@@ -1,3 +1,4 @@
+import { useDirectEdit } from './direct-edit';
 import { Navigation } from './navigation';
 import { SelectionTools, briefError, type OpenQuote } from './ask';
 import { attachments } from './attachments';
@@ -182,12 +183,14 @@ function Workspace({book,language,switchLanguage,current}:LanguageProps & {book:
   const [visible,setVisible]=useState(()=>window.innerWidth>=690);
   const [visited,setVisited]=useState(visible);
   const kernel=useKernel(app,book);
+  const edit=useDirectEdit(app,extensions,context,book,kernel.busy,filename);
   const find=useFind(book,kernel.busy);
   const outline=useOutline(book,visible,()=>setVisible(false));
   return <div className="viewer">
     <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{find.button}{outline.button}<Navigation book={book} kernel={kernel} quote={quote}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
       toggle={()=>{outline.dismiss();setVisited(true);setVisible(!visible);}}/>
-    <SelectionTools ref={tools} book={book} current={current} name={filename} attachments={context}/>
+    <SelectionTools ref={tools} book={book} current={current} name={filename} attachments={context} edit={edit}/>
+    {edit.banner}
     {find.panel}{book.banner}{book.reviewPanel(kernel.busy)}{kernel.prompt}
     <div className="workspace">
       <div className="notebook" ref={outline.container}>

@@ -13,7 +13,10 @@
 - **Project files** can open automatically on wide screens. The local service lists names, including hidden ones, under the nearest Git project or the notebook folder. Filtering can search subfolders. The tree can reveal paths even if you never open another file. The viewer may remember language and outline preferences in host storage.
 - Cell copy and cut in command mode stay in the current page. **Copy code**, **Copy quote and question**, **Copy check request** and **Copy draft** use the system clipboard. Closing the tab does not clear clipboard history or synced copies.
 - **Add to chat** lets you check a selection and optional question locally. Esc cancels before confirmation. **✓** shares the quote, question, filename, cell number and type, and source location with the host as a draft attachment. Check the composer before sending. The viewer uses the host’s current attachment group to retain earlier items. If an update is uncertain, check the draft before continuing.
-- Check unsaved text, paths and secrets in the selection. Rendered Markdown uses visible text. Output quotes include the selected text only. The error shortcut uses the error type and first message line. **Quote current cell** explicitly includes the full current source. The viewer adds no absolute path, surrounding cells, other outputs or traceback by default. **Edit** offers manual source editing when writable. The **↑** action for a separate AI edit is unavailable.
+- Check unsaved text, paths and secrets in the selection. Rendered Markdown uses visible text. Output quotes include the selected text only. The error shortcut uses the error type and first message line. **Quote current cell** explicitly includes the full current source. The viewer adds no absolute path, surrounding cells, other outputs or traceback by default.
+- **Edit** checks the file locally. The service uses host-supplied thread and local launcher metadata to bind the panel and compares the file digest with the resource. It does not run the launcher or inspect the sandbox policy. When it cannot verify the local target, use **Edit source manually** if writable.
+- **↑ sends immediately.** Review and opt in to the full target path each time. It may include your username and folders. Sending shares that one path, cell ID, number, type, range, exact selection and instructions with the active Codex chat. The viewer does not add the resource URI, original composer text or attachments. It does not save the path choice to preferences, notebook drafts or logs. The chat can retain the request. Cancel before sending to keep it out of chat.
+- Codex may edit outside the selection under the current chat’s permissions. The viewer checks only the target notebook. On a notification or **Check changes**, it reads the file again. If the scope or update is uncertain, preserve your work and [review disk changes](README.md#review-changes-by-cell).
 - Copying does not send a message or fill a chat draft. Paste and send separately if you choose. If clipboard access fails, select the preview and copy manually. A timeout leaves the result unknown. Check what you are pasting, including after a late copy. Clear sensitive entries using your clipboard manager’s controls.
 
 ### Saving, recovering and deleting
@@ -74,7 +77,10 @@ If a save fails, keep the tab open. Copy your edits to a safe location and check
 - 宽屏下「项目文件」可能自动展开。本地服务列出最近的 Git 项目或 Notebook 所在目录中的名称，可能包含隐藏文件。筛选会搜索子目录。即使没打开其他文件，文件树也可能露出路径。宿主允许时，查看器会在本地存储中记住语言和目录偏好。
 - 命令模式下复制、剪切整格只在当前页面内有效。「复制代码」「复制引用与问题」「复制检查请求」「复制草稿」使用系统剪贴板。关闭标签页不会清除剪贴板历史或同步副本。
 - 在「添加到对话」中先本地核对选区和可选问题，确认前按 Esc 可取消。点 **✓** 后，查看器将引用、问题、文件名、单元格序号和类型、来源位置交给宿主，作为对话草稿附件。查看器按宿主当前的附件分组保留已有条目。结果未知时先检查草稿。由你在 Codex 中决定是否发送。
-- 核对选区中的未保存修改、路径与密钥。渲染后的 Markdown 引用可见文字，输出只取所选文字，报错快捷入口只取类型和消息首行。主动点「引用当前单元格」才会默认带上整格当前源码。查看器不额外附加绝对路径、相邻单元格、其他输出或堆栈。「编辑」在可写时提供手动编辑源码，当前未开放用 **↑** 单独发起 AI 修改。
+- 核对选区中的未保存修改、路径与密钥。渲染后的 Markdown 引用可见文字，输出只取所选文字，报错快捷入口只取类型和消息首行。主动点「引用当前单元格」才会默认带上整格当前源码。查看器不额外附加绝对路径、相邻单元格、其他输出或堆栈。
+- 点「编辑」后在本机核对文件。服务使用宿主传入的会话标识与本地启动器信息绑定面板，比较文件和资源的内容摘要。不会运行该启动器或解析沙箱策略。无法验证本地目标时，可写文件仍可选「手动编辑源码」。
+- **↑ 会立即发送请求。** 每次都要预览并勾选完整目标路径，路径可能包含用户名和目录名。发送时，这一个路径、单元格 ID、序号、类型、范围、选区原文和指令会进入当前 Codex 对话。查看器不会附上资源 URI、原输入框文字或附件，不把路径选择记入偏好、Notebook 草稿或日志。会话可保留请求记录。要避免发送，请提前取消。
+- Codex 可在会话权限内修改选区外内容。查看器只核对目标 Notebook，收到通知或点「核对改动」后重新读回。若无法确认改动范围或正文更新，请保留本地内容并[审阅磁盘修改](README.zh-CN.md#按单元格审阅修改)。
 - 复制不会填入对话草稿或发送消息。是否粘贴、发送由你决定。剪贴板不可用时，选中预览手动复制。超时表示结果未知，复制仍可能稍后完成，粘贴时请核对内容。需要清理历史时，使用剪贴板管理器的清理功能。
 
 ### 保存、恢复和删除

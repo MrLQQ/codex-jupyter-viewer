@@ -1,5 +1,6 @@
+import type { useDirectEdit } from './direct-edit';
 import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type Ref } from 'react';
-import { Check, Copy, Pencil, Plus, X } from 'lucide-react';
+import { ArrowUp, Check, Copy, Pencil, Plus, X } from 'lucide-react';
 import { useT } from './locale';
 import { lines, type Cell } from './notebook';
 import type { Attachments } from './attachments';
@@ -30,13 +31,14 @@ export async function copyPreview(value:string) {
 type Book=ReturnType<typeof useNotebook>;
 type Target={quote:Quote;origin:HTMLElement;anchor:HTMLElement;range?:Range};
 export type OpenQuote=(index:number,origin:HTMLElement,error?:number)=>void;
-type Props={book:Book;name:string;attachments:Attachments;ref:Ref<OpenQuote>;current:()=>boolean};
+type Props={book:Book;edit:ReturnType<typeof useDirectEdit>;name:string;attachments:Attachments;ref:Ref<OpenQuote>;current:()=>boolean};
 type Action='menu'|'add'|'edit';
 
-export function SelectionTools({book,name,attachments,ref,current}:Props) {
+export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
   const t=useT();
   const [target,show]=useState<Target>();
   const [action,setAction]=useState<Action>('menu');
+  const [obscured,setObscured]=useState(false);
   const panel=useRef<HTMLDivElement>(null);
   const composing=useRef(false);
   const sequence=useRef(0);
@@ -107,10 +109,18 @@ export function SelectionTools({book,name,attachments,ref,current}:Props) {
         show(undefined);return;
       }
       const box=el.getBoundingClientRect();
+      const clip=anchor.closest('pre,.cm-scroller')?.getBoundingClientRect()??area;
+      if (range && clip && (rect.right<=clip.left || rect.left>=clip.right || rect.bottom<=clip.top || rect.top>=clip.bottom)) {
+        show(undefined);return;
+      }
       const above=rect.top-8-box.height;
       const y=above>=top || rect.top-top>bottom-rect.bottom ? above : rect.bottom+8;
       el.style.left=Math.max(6,Math.min(innerWidth-box.width-6,rect.left+(rect.width-box.width)/2))+'px';
-      el.style.top=Math.max(6,Math.min(innerHeight-box.height-6,y))+'px';
+      const panelTop=Math.max(6,Math.min(innerHeight-box.height-6,y));
+      el.style.top=panelTop+'px';
+      setObscured(!range || !CSS.highlights || rect.top<top || rect.bottom>bottom ||
+        !!clip && (rect.left<clip.left || rect.right>clip.right || rect.top<clip.top || rect.bottom>clip.bottom) ||
+        panelTop<rect.bottom && panelTop+box.height>rect.top);
     };
     position();
     if (range && action!=='menu' && CSS.highlights) CSS.highlights.set('quotation',new Highlight(range));
@@ -131,7 +141,9 @@ export function SelectionTools({book,name,attachments,ref,current}:Props) {
   if (!target || !current()) return null;
   const {quote,anchor}=target;
   if (book.cells[quote.index]!==quote.cell) return null;
-  const valid=()=>current() && revision===attachments.revision() && anchor.isConnected && !!panel.current;
+  const ticket=sequence.current;
+  const valid=()=>current() && revision===attachments.revision() && anchor.isConnected &&
+    ticket===sequence.current && !!panel.current && (!target.range || !target.range.collapsed);
   function manual() {
     if (!valid() || !book.writable) return;
     show(undefined);
@@ -147,20 +159,90 @@ export function SelectionTools({book,name,attachments,ref,current}:Props) {
       onMouseDown={e=>e.preventDefault()}>
       <button onClick={()=>setAction('add')}><Plus/>{t('添加到对话')}</button>
       <button onClick={()=>setAction('edit')}><Pencil/>{t('编辑')}</button>
-    </div>:action==='edit'?<dialog open aria-label={t('编辑')}>
-      <strong>{source}</strong>
-      <p>{t(!book.writable?'文件为只读，无法编辑。':quote.kind==='output'?'输出为只读，请编辑源码。':
-        quote.kind==='rendered'?'无法准确定位渲染文字，请在源码中手动编辑。':'无法确保 AI 只修改选区，请手动编辑源码。')}</p>
-      <footer><button autoFocus onClick={dismiss}>{t('取消')}</button>
-        {book.writable && <button className="primary" onClick={manual}>{t('手动编辑源码')}</button>}
-      </footer>
-    </dialog>:<Confirmation {...{quote,source,attachments,dismiss,valid}}/>}
+    </div>:action==='edit'?<Edit {...{book,edit,quote,source,manual,dismiss,valid,obscured}}/>:
+      <Confirmation {...{quote,source,attachments,dismiss,valid,obscured}}/>}
   </div>;
 }
 
+function Original({quote,obscured}:{quote:Quote;obscured:boolean}) {
+  const t=useT();
+  const text=<pre>{quote.text}</pre>;
+  return obscured || quote.text.length>160 || quote.text.split(/\r\n?|\n/).length>3?text:
+    <details><summary>{t('核对选区原文')}</summary>{text}</details>;
+}
+
+function Edit({book,edit,quote,source,manual,dismiss,valid,obscured}:{
+  book:Book;edit:Props['edit'];quote:Quote;source:string;manual:()=>void;dismiss:()=>void;valid:()=>boolean;obscured:boolean
+}) {
+  const t=useT();
+  const [instruction,change]=useState('');
+  const [allowed,allow]=useState(false);
+  const [path,setPath]=useState('');
+  const [checking,check]=useState(false);
+  const [problem,report]=useState('');
+  const once=useRef(false);
+  const alive=useRef(false);
+  const reason=!book.writable?'文件为只读，无法编辑。':quote.kind==='output'?'输出为只读，请编辑源码。':
+    quote.kind==='rendered'?'无法准确定位渲染文字，请在源码中手动编辑。':
+    !book.cleanForEdit()?'请先完成保存或审阅磁盘修改，再重新选择。':
+    edit.waiting?'请先核对并关闭上一次请求的提示。':problem;
+  useLayoutEffect(()=>{
+    if (reason) {allow(false);setPath('');return;}
+    alive.current=true;
+    function invalidate() {
+      alive.current=false;
+      allow(false);setPath('');
+      report('面板已失去焦点，未发送。请重新选择。');
+    }
+    function visibility() {if (document.hidden) invalidate();}
+    window.addEventListener('blur',invalidate);
+    document.addEventListener('visibilitychange',visibility);
+    void edit.preview(quote).then(value=>{if (alive.current) setPath(value);},()=>{
+      if (alive.current) report('无法确认本机会话、文件或单元格。无法确保 AI 定位准确，请手动编辑源码。');
+    });
+    return ()=>{
+      alive.current=false;
+      window.removeEventListener('blur',invalidate);
+      document.removeEventListener('visibilitychange',visibility);
+    };
+  },[reason,quote]);
+  async function submit() {
+    if (once.current || !allowed || !path || !instruction.trim() || !valid()) return;
+    once.current=true;check(true);
+    try {
+      await edit.send(quote,path,instruction,()=>alive.current && valid());
+      if (alive.current) dismiss();
+    } catch {
+      allow(false);setPath('');check(false);
+      report('目标或版本无法核实，未发送。请先审阅，再重新选择。');
+    }
+  }
+  return <dialog open aria-label={t('编辑')}>
+    <div className="quote-heading"><strong>{source}{quote.from!==undefined && ' · UTF-16 ['+quote.from+', '+quote.to+')'}</strong>
+      <button aria-label={t('取消')} onClick={dismiss}><X/></button></div>
+    <Original {...{quote,obscured}}/>
+    {reason?<p role="status">{t(reason)}</p>:<>
+      <div className="question">
+        <input autoFocus aria-label={t('修改要求')} placeholder={t('希望怎样修改？')} value={instruction}
+          readOnly={checking} onChange={e=>change(e.target.value)}/>
+        <button className="primary" aria-label={t('立即发送编辑请求')} onClick={submit}
+          disabled={!allowed||!path||!instruction.trim()||checking}><ArrowUp/></button>
+      </div>
+      <p>{t('点 ↑ 立即将选区和指令发给当前 Codex 会话。沿用会话权限，可能修改选区外内容。查看器只能核对这本 Notebook。')}</p>
+      {path?<div className="path-consent">
+        <bdi dir="ltr" tabIndex={0}>{path}</bdi>
+        <label><input type="checkbox" checked={allowed} disabled={checking} onChange={e=>allow(e.target.checked)}/>
+          {t('仅本次发送此文件完整路径')}</label>
+        <small>{t('路径会进入对话，可能包含用户名和目录名。')}</small>
+      </div>:<p role="status">{t('正在核对本地文件…')}</p>}
+    </>}
+    {book.writable && <footer><button onClick={manual}>{t('手动编辑源码')}</button></footer>}
+  </dialog>;
+}
+
 type Status='idle'|'adding'|'added'|'unknown'|'rejected'|'pending'|'manual'|'timeout'|'copied';
-function Confirmation({quote,source,attachments,dismiss,valid}:{
-  quote:Quote;source:string;attachments:Attachments;dismiss:()=>void;valid:()=>boolean
+function Confirmation({quote,source,attachments,dismiss,valid,obscured}:{
+  quote:Quote;source:string;attachments:Attachments;dismiss:()=>void;valid:()=>boolean;obscured:boolean
 }) {
   const t=useT();
   const [question,setQuestion]=useState('');
@@ -196,7 +278,7 @@ function Confirmation({quote,source,attachments,dismiss,valid}:{
       <button aria-label={t(done?'完成':'取消')} onClick={dismiss}><X/></button>
     </div>
     {copy?<textarea rows={8} ref={preview} aria-label={t('复制预览')} readOnly value={text}/>:
-      <pre>{quote.text}</pre>}
+      <Original {...{quote,obscured}}/>}
     <div className="question">
       <input autoFocus aria-label={t('你的问题')} placeholder={t('补充问题（可选）')} value={question}
         readOnly={locked||pending||unknown} onChange={e=>setQuestion(e.target.value)}/>

@@ -82,5 +82,5 @@ export function attachments(app:App,extensions:OpenAIExtensions) {
           error.code!==ErrorCode.ConnectionClosed?'rejected':'unknown'));
     });
   }
-  return {mode,add,bind,revision:()=>revision,subscribe(fn:()=>void) {listeners.add(fn);return ()=>{listeners.delete(fn);};}};
+  return {mode,add,bind,bound:()=>bound,revision:()=>revision,subscribe(fn:()=>void) {listeners.add(fn);return ()=>{listeners.delete(fn);};}};
 }

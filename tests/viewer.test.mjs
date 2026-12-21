@@ -1951,6 +1951,11 @@ test('selection actions inside a simulated attachment host',async t=>{
     await bar.getByRole('button',{name:'Add to chat'}).click();
     const form=view.getByRole('dialog',{name:'Add to chat'});
     assert.equal(await form.locator('pre').textContent(),'42');
+    assert.equal(await form.locator('pre').isVisible(),false);
+    assert.equal(await view.evaluate(()=>CSS.highlights.has('quotation')),true);
+    await form.locator('summary').press('Enter');
+    assert.equal(await form.locator('pre').isVisible(),true);
+    await form.locator('summary').press('Enter');
     await form.getByLabel('Your question').fill('Which day?');
     await form.getByText('orders.ipynb · Cell 1 · Code · Line 3').waitFor();
     assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth));
@@ -2136,6 +2141,312 @@ test('selection actions inside a simulated attachment host',async t=>{
     await page.evaluate(()=>{window.change(null);window.finish();});
     assert.equal(await view.locator('.quotation').count(),0);
     assert.equal((await updated()).length,7);
+  });
+  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('selection edits use independent messages and check the bound notebook in place',async t=>{
+  const browser=await chromium.launch({executablePath:chrome,headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:640,height:760}});
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>route.request().url()==='https://fixture.invalid/'?
+    route.fulfill({contentType:'text/html',body:'<body></body>'}):route.abort());
+  await page.goto('https://fixture.invalid/');
+  const source='a = 42\r\nb = 42';
+  const raw=JSON.stringify({nbformat:4,nbformat_minor:5,metadata:{value:'precision'},cells:[
+    {id:'compute',cell_type:'code',metadata:{},source,outputs:[{output_type:'stream',text:'OUTPUT_PRIVATE'}]},
+    {id:'words',cell_type:'markdown',source:'OTHER_PRIVATE',attachments:{'image.png':{'image/png':'abc'}}}
+  ]}).replace('"precision"','1.0000000000000001');
+  const after=raw.replace('b = 42','b = 43');
+  const path='/demo/每周订单/orders.ipynb';
+  const draft={text:'UNSENT_PRIVATE',files:['ATTACHMENT_PRIVATE']};
+  const context={updateId:'keep',content:[{type:'text',text:'QUOTE_PRIVATE'}]};
+  const html=await readFile('plugin/dist/viewer.html','utf8');
+  await page.evaluate(({raw,html,draft,context,path})=>{
+    const panel=document.createElement('iframe');
+    panel.name='edits';panel.style='position:fixed;inset:0;width:100%;height:100%;border:none';
+    const send=data=>panel.contentWindow.postMessage({jsonrpc:'2.0',...data},'*');
+    const name='orders.ipynb',uri='host-resource://opaque/file';
+    window.messages=[];window.writes=[];window.unexpected=[];window.draft=draft;window.context=context;
+    window.openFile=(overrides={})=>{
+      window.state={text:raw,etag:'v1',writable:true,binding:'a'.repeat(64),uri,...overrides};
+      send({method:'ui/notifications/tool-input',params:{arguments:{file:{name,resourceUri:uri}}}});
+    };
+    window.notify=(file=uri)=>send({method:'notifications/resources/updated',params:{uri:file}});
+    window.addEventListener('message',async e=>{
+      if (e.source!==panel.contentWindow) return;
+      const {id,method,params}=e.data;
+      const reply=result=>send({id,result});
+      const s=window.state;
+      if (method==='ui/initialize') reply({protocolVersion:params.protocolVersion,hostInfo:{name:'Test',version:'1'},
+        hostCapabilities:{serverTools:{},serverResources:{},message:{text:{}},updateModelContext:{text:{}},
+          experimental:{'openai/resource':{},'openai/message':{},'openai/modelContext':{}}},
+        hostContext:{platform:'desktop',theme:'light',locale:'zh-CN','openai/modelContext':context}});
+      else if (method==='ui/notifications/initialized') window.openFile();
+      else if (method==='resources/read') {
+        const item={uri:s.uri,text:s.text,_meta:{'openai/resource':{etag:s.etag,writable:s.writable}}};
+        if (s.mixed) item.blob=btoa('{}');
+        const done=()=>reply({contents:[item]});
+        if (s.delay) window.readDone=done;else done();
+      } else if (method==='openai/resources/write' && s.holdSave) {
+        window.writes.push(params);
+        window.saved=()=>reply({outcome:'saved',etag:'saved'});
+      } else if (method==='tools/call' && params.name==='selection_target') {
+        const phase=params.arguments.phase;
+        const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s.text));
+        const digest=Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+        reply({content:[],structuredContent:{binding:s.binding,name,digest:s.wrong?'0'.repeat(64):digest,
+          ...(phase==='preview'?{path}:{})}});
+      } else if (method==='resources/subscribe'||method==='resources/unsubscribe') reply({});
+      else if (method==='ui/message') {
+        window.messages.push(params);
+        if (s.late) window.replyDone=()=>reply({});
+        else reply(s.fail?{isError:true}:{});
+      } else if (!['ui/notifications/size-changed','notifications/cancelled'].includes(method))
+        window.unexpected.push(method);
+    });
+    panel.srcdoc=html;document.body.append(panel);
+  },{raw,html,draft,context,path});
+  await page.waitForFunction(()=>!!window.state);
+  const view=page.frame({name:'edits'});
+  const pre=view.locator('.input pre').first();
+  const dialog=view.locator('.quotation dialog');
+  const allow=dialog.getByRole('checkbox');
+  const submit=dialog.locator('.question button');
+  const result=view.locator('.edit-result');
+  const check=result.getByRole('button',{name:'核对改动'});
+  const count=()=>page.evaluate(()=>window.messages.length);
+  const change=state=>page.evaluate(state=>Object.assign(window.state,state),state);
+  const fresh=async state=>{
+    const old=await view.locator('main').elementHandle();
+    await page.evaluate(state=>window.openFile(state),state);
+    await old.waitForElementState('hidden');await old.dispose();
+    await pre.waitFor();
+  };
+  const select=async()=>{
+    await selectText(pre,11,13);
+    await view.locator('.quote-menu button').last().click();
+    await dialog.waitFor();
+  };
+  const prepare=async()=>{
+    await select();
+    await allow.waitFor();
+    assert.equal(await allow.isChecked(),false);
+    assert.equal(await dialog.locator('bdi').textContent(),path);
+    await dialog.locator('.question input').fill('Change to 43');
+    assert.ok(await submit.isDisabled());
+    await allow.check();
+  };
+  const start=async()=>{
+    await prepare();await submit.click();
+    await result.filter({hasText:'请求已发起'}).waitFor();
+  };
+  await pre.waitFor();
+  await t.test('compact prompt, exact one-time consent, keyboard review and cancel',async()=>{
+    await page.setViewportSize({width:350,height:750});
+    await view.getByLabel('Switch to English').click();
+    await prepare();
+    assert.equal(await dialog.locator('pre').isVisible(),false);
+    await dialog.locator('summary').press('Enter');
+    assert.equal(await dialog.locator('pre').textContent(),'42');
+    await dialog.locator('summary').press('Enter');
+    await dialog.getByText(/Chat permissions apply/).waitFor();
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth===el.clientWidth && el.getBoundingClientRect().right<=innerWidth));
+    if (process.env.EDIT_NARROW) await page.screenshot({path:process.env.EDIT_NARROW});
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:960,height:760});
+    await view.getByLabel('切换到中文').click();
+    await prepare();
+    if (process.env.EDIT_WIDE) await page.screenshot({path:process.env.EDIT_WIDE});
+    await page.keyboard.press('Escape');
+    assert.equal(await count(),0);
+    await page.setViewportSize({width:640,height:760});
+    await fresh();
+  });
+  await t.test('explicit active/send once, no draft or neighboring data, manual sync keeps the second match',async()=>{
+    await prepare();
+    await submit.evaluate(b=>{b.click();b.click();});
+    await result.filter({hasText:'请求已发起'}).waitFor();
+    const [message]=await page.evaluate(()=>window.messages);
+    assert.equal(await count(),1);
+    assert.deepEqual(message._meta['openai/message'],{target:'active',send:true});
+    assert.equal(message.role,'user');assert.equal(message.content.length,1);
+    assert.deepEqual(JSON.parse(message.content[0].text.split('\n').at(-1)),
+      {path,cell:1,id:'compute',type:'code',from:12,to:14,selection:'42',instruction:'Change to 43'});
+    assert.doesNotMatch(JSON.stringify(message),/PRIVATE|opaque|host-resource|image.png|a = 42|b = 42/);
+    assert.deepEqual(await page.evaluate(()=>[window.draft,window.context]),[draft,context]);
+    await check.click();await result.filter({hasText:'尚未观察到文件变化'}).waitFor();
+    const old=await pre.elementHandle();
+    await change({text:after,etag:'v2'});
+    await check.click();
+    await result.filter({hasText:'已核对并更新'}).waitFor();
+    assert.match(await result.textContent(),/旧输出/);
+    assert.equal(await old.textContent(),'a = 42\nb = 43');
+    assert.equal(await view.locator('.output pre').textContent(),'OUTPUT_PRIVATE');
+    assert.ok(await view.getByLabel('保存',{exact:true}).isDisabled());
+    if (process.env.EDIT_RESULT) await page.screenshot({path:process.env.EDIT_RESULT});
+    assert.equal(await count(),1);
+  });
+  await t.test('a same-resource notification triggers readback, other notifications do not',async()=>{
+    await fresh();await start();await change({text:after,etag:'v2'});
+    await page.evaluate(()=>window.notify('host-resource://other/file'));
+    await view.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(await pre.textContent(),'a = 42\nb = 42');
+    await page.evaluate(()=>window.notify());
+    await result.filter({hasText:'已自动同步'}).waitFor();
+    assert.equal(await pre.textContent(),'a = 42\nb = 43');
+  });
+  await t.test('a newer notification supersedes a delayed read without resurrecting its result',async()=>{
+    await fresh();await start();
+    await change({text:after,etag:'v2',delay:true});
+    await check.click();await page.waitForFunction(()=>!!window.readDone);
+    await change({text:after.replace('b = 43','b = 44'),etag:'v3',delay:false});
+    await page.evaluate(()=>window.notify());
+    await result.filter({hasText:'已自动同步'}).waitFor();
+    await page.evaluate(()=>{window.readDone();delete window.readDone;});
+    await view.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(await pre.textContent(),'a = 42\nb = 44');
+    assert.match(await result.textContent(),/已自动同步/);
+  });
+  await t.test('outside changes and stale panel both warn without overwriting content',async()=>{
+    for (const text of [after.replace('a = 42','a = 41'),after.replace('1.0000000000000001','1'),
+      after.replace('OTHER_PRIVATE','other'),after.replace('OUTPUT_PRIVATE','other'),after.replace('abc','def')]) {
+      await fresh();await start();await change({text,etag:'v2'});await check.click();
+      await result.filter({hasText:'发现选区外改动'}).waitFor();
+      assert.match(await result.textContent(),/正文尚未同步/);
+      assert.equal(await pre.textContent(),'a = 42\nb = 42');
+      assert.ok(await result.getByRole('button',{name:'审阅修改'}).isVisible());
+    }
+    if (process.env.EDIT_CONFLICT) await page.screenshot({path:process.env.EDIT_CONFLICT});
+  });
+  await t.test('invalid proofs before sending block messages, including delayed selection and page changes',async()=>{
+    const before=await count();
+    for (const changeTo of [{writable:false},{text:after},{etag:'new'},{binding:'b'.repeat(64)},{uri:'other'},
+      {mixed:true},{wrong:true}]) {
+      await fresh();await prepare();await change(changeTo);await submit.click();
+      await dialog.getByText(/未发送|只读|审阅/).first().waitFor();
+      assert.equal(await allow.count(),0);
+      await page.keyboard.press('Escape');
+    }
+    await fresh();await prepare();await change({delay:true});await submit.click();
+    await page.waitForFunction(()=>!!window.readDone);
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>window.readDone());
+    await fresh();await prepare();await change({delay:true});
+    await page.evaluate(()=>{delete window.readDone;});await submit.click();
+    await page.waitForFunction(()=>!!window.readDone);
+    await fresh();await page.evaluate(()=>window.readDone());
+    await view.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(await count(),before);
+    await fresh({writable:false});await select();
+    await dialog.getByText(/只读/).waitFor();
+    assert.equal(await submit.count(),0);
+    await page.keyboard.press('Escape');
+    await fresh({text:raw.replace('"words"','"compute"')});await select();
+    await dialog.getByText(/无法确认/).waitFor();
+    assert.equal(await submit.count(),0);
+    assert.equal(await count(),before);
+  });
+  await t.test('unverifiable responses never count as synced',async()=>{
+    for (const override of [{uri:'other'},{mixed:true},{etag:'v1'},{writable:false},{wrong:true},
+      {text:after.replace('"compute"','"changed"')},{text:'{'},{binding:'c'.repeat(64)}]) {
+      await fresh();await start();await change({text:after,etag:'v2',...override});await check.click();
+      await result.filter({hasText:'无法核对改动'}).waitFor();
+      assert.doesNotMatch(await result.textContent(),/已核对并更新|已自动同步/);
+      assert.equal(await pre.textContent(),'a = 42\nb = 42');
+    }
+  });
+  await t.test('failure, timeout, late ack and page changes do not send a second request',async()=>{
+    const before=await count();
+    await fresh({fail:true});await prepare();await submit.click();
+    await result.filter({hasText:'发送失败'}).waitFor();
+    await fresh({late:true});await prepare();await submit.click();
+    await result.filter({hasText:'发送结果未知'}).waitFor();
+    await page.evaluate(()=>window.replyDone());
+    await view.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.match(await result.textContent(),/发送结果未知/);
+    await fresh({late:true});await prepare();await submit.click();
+    await result.filter({hasText:'正在发送'}).waitFor();
+    await fresh();await page.evaluate(()=>window.replyDone());
+    assert.equal(await result.count(),0);
+    assert.equal(await count(),before+3);
+  });
+  await t.test('an editor range uses original offsets and a single active request',async()=>{
+    await fresh();await pre.hover();await view.getByLabel('编辑单元格 1').click();
+    const editor=view.locator('.cm-content');
+    await editor.press('ControlOrMeta+End');
+    await editor.press('Shift+ArrowLeft');await editor.press('Shift+ArrowLeft');
+    await view.locator('.quote-menu button').last().click();
+    await allow.waitFor();await allow.check();await dialog.locator('.question input').fill('Change to 43');
+    await submit.click();
+    await result.filter({hasText:'请求已发起'}).waitFor();
+    const sent=await page.evaluate(()=>window.messages.at(-1).content[0].text);
+    const {from,to,selection}=JSON.parse(sent.split('\n').at(-1));
+    assert.deepEqual({from,to,selection},{from:12,to:14,selection:'42'});
+    await change({text:after,etag:'v2'});
+    await check.click();await result.filter({hasText:'已核对并更新'}).waitFor();
+    assert.equal(await pre.textContent(),'a = 42\nb = 43');
+    assert.deepEqual(await page.evaluate(()=>window.writes),[]);
+  });
+  await t.test('unsaved text and a pending explicit save disable sending',async()=>{
+    const before=await count();
+    await fresh({holdSave:true});await pre.hover();await view.getByLabel('编辑单元格 1').click();
+    const editor=view.locator('.cm-content');
+    await editor.press('ControlOrMeta+End');await page.keyboard.insertText(' LOCAL');
+    for (const saving of [false,true]) {
+      if (saving) {
+        await view.getByLabel('保存',{exact:true}).click();
+        await page.waitForFunction(()=>!!window.saved);
+      }
+      await editor.press('ControlOrMeta+End');await editor.press('Shift+ArrowLeft');
+      await view.locator('.quote-menu button').last().click();
+      await dialog.getByText(/请先完成保存/).waitFor();
+      assert.equal(await submit.count(),0);
+      await page.keyboard.press('Escape');
+    }
+    assert.equal(await count(),before);
+    assert.equal(await page.evaluate(()=>window.writes.length),1);
+    await page.evaluate(()=>window.saved());
+    await view.getByText('已保存',{exact:true}).waitFor();
+  });
+  await t.test('a panel that loses focus during preflight cannot send to another active chat',async()=>{
+    const before=await count();
+    await fresh();await prepare();await change({delay:true});
+    await page.evaluate(()=>{delete window.readDone;});await submit.click();
+    await page.waitForFunction(()=>!!window.readDone);
+    await page.evaluate(()=>{document.body.tabIndex=0;document.body.focus();});
+    await dialog.getByText(/失去焦点，未发送/).waitFor();
+    await view.evaluate(()=>window.focus());
+    await page.evaluate(()=>window.readDone());
+    await view.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
+    assert.equal(await count(),before);
+    assert.equal(await allow.count(),0);
+  });
+  await t.test('new local input survives an in-flight read, blocks another send and remains reviewable',async()=>{
+    await fresh();await start();await change({text:after,etag:'v2',delay:true});
+    await page.evaluate(()=>{delete window.readDone;});await check.click();
+    await page.waitForFunction(()=>!!window.readDone);
+    await pre.hover();
+    await view.getByLabel('编辑单元格 1').click();
+    const editor=view.locator('.cm-content');
+    await editor.press('ControlOrMeta+End');await page.keyboard.insertText(' LOCAL');
+    await page.evaluate(()=>window.readDone());
+    await result.filter({hasText:'正文尚未同步'}).waitFor();
+    assert.match(await editor.textContent(),/LOCAL/);
+    assert.ok(await view.getByLabel('保存',{exact:true}).isDisabled());
+    await result.getByLabel('关闭').click();
+    await editor.press('ControlOrMeta+End');await editor.press('Shift+ArrowLeft');
+    await view.locator('.quote-menu button').last().click();
+    assert.equal(await submit.count(),0);
+    await page.keyboard.press('Escape');await change({delay:false});
+    await view.getByRole('button',{name:'审阅磁盘修改'}).click();
+    await view.locator('dialog[open]').waitFor();
+    await page.keyboard.press('Escape');
+    assert.match(await editor.textContent(),/LOCAL/);
   });
   assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
   assert.deepEqual(errors,[]);

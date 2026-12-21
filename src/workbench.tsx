@@ -216,6 +216,24 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     if (disk.nb[precisionRisk]) protect(precisionWarning);
     return disk;
   }
+  async function readForEdit() {
+    if (!base || locked.current || !writable || reloadId.current) throw Error();
+    const disk=await latest(base.uri);
+    while (checking.current.size) await Promise.all(checking.current);
+    if (!disk.etag || locked.current || reloadId.current || !base.current()) throw Error();
+    return disk;
+  }
+  function cleanForEdit() {
+    return !!base?.current() && !blocked && !changed && !locked.current && !writing.current &&
+      !reloadId.current && !origin.current;
+  }
+  function syncEdit(disk:Document,index:number) {
+    if (!cleanForEdit()) return false;
+    options.preserve();
+    finish();undo.current=[];redo.current=[];
+    setBase(disk);setCells(disk.nb.cells);select(index);notify('');
+    return true;
+  }
   // A precision-only preview uses the same version history as review.
   // A later grant cannot elevate a tab opened without write access.
   async function checkDraft() {
@@ -428,7 +446,9 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   }
   const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} selection={activeEditor?.selection} finish={finish}
     onChange={text=>update(editing,text)}/>;
-  return {actions,status,banner,reviewPanel,controls,editor,writable,unsaved:(index:number)=>cells[index]!==base?.nb.cells[index],clip,replaceSources,canPaste:!!clipboard,
+  return {base,cleanForEdit,readForEdit,syncEdit,review,stopAuto:options.stop,auto:options.auto,
+    external:()=>{options.stop();setConflict(true);},
+    actions,status,banner,reviewPanel,controls,editor,writable,unsaved:(index:number)=>cells[index]!==base?.nb.cells[index],clip,replaceSources,canPaste:!!clipboard,
     recovery,protection:revoked?unverifiable:protection,
     hasOutput,clearOutputs,clearAll:()=>ask('clear'),timings:timings.current,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
 }
