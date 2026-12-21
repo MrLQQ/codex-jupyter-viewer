@@ -2,7 +2,7 @@ import type { App } from '@modelcontextprotocol/ext-apps';
 import { digest, useSaving } from './saving';
 import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, FileDiff, MessageCircleQuestionMark, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, FileDiff, Quote, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
 import { changeType, formatNumber, newCell, parseNotebook, precisionRisk, precisionWarning, serializeNotebook, withSource, withText, type Cell, type Notebook } from './notebook';
 import type { Result } from './use-kernel';
@@ -401,7 +401,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       <button onClick={accept}>{t(confirm==='clear'?'确认清除':confirm==='delete'?'确认删除':'放弃修改')}</button>
     </dialog>
   </>;
-  function controls(index:number,askSource:()=>void):ReactNode {
+  function controls(index:number,quote:(button:HTMLElement)=>void):ReactNode {
     const active=index===selected;
     return <div className="cell-tools" onClick={e=>e.stopPropagation()}>
       {writable && active && <>
@@ -413,7 +413,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
         <button title={t('下移')} aria-label={t('下移')} disabled={index===cells.length-1} onClick={()=>move(index,1)}><ArrowDown/></button>
         <button title={t('删除')} aria-label={t('删除')} onClick={()=>ask('delete')}><Trash2/></button>
       </>}
-      <button aria-label={t('向 Codex 提问')} title={t('向 Codex 提问')} onClick={askSource}><MessageCircleQuestionMark/></button>
+      <button aria-label={t('引用当前单元格')} title={t('引用当前单元格')} onClick={e=>quote(e.currentTarget)}><Quote/></button>
       {writable && (editing===index?<button aria-label={t('完成编辑')} title={t('完成编辑 (Esc)')} onClick={finish}><Check/>{t('完成')}</button>:
         <button aria-label={t('编辑单元格 ')+(index+1)} title={t('编辑')} onClick={()=>begin(index)}><Pencil/></button>)}
     </div>;
@@ -428,7 +428,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   }
   const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} selection={activeEditor?.selection} finish={finish}
     onChange={text=>update(editing,text)}/>;
-  return {actions,status,banner,reviewPanel,controls,editor,writable,clip,replaceSources,canPaste:!!clipboard,
+  return {actions,status,banner,reviewPanel,controls,editor,writable,unsaved:(index:number)=>cells[index]!==base?.nb.cells[index],clip,replaceSources,canPaste:!!clipboard,
     recovery,protection:revoked?unverifiable:protection,
     hasOutput,clearOutputs,clearAll:()=>ask('clear'),timings:timings.current,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
 }

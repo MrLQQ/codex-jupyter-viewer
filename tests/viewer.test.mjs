@@ -178,18 +178,17 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     if (process.env.ASK_EXAMPLE_SCREENSHOT) {
       await view.getByLabel('Switch to English').click();
       await view.locator('section.code .input pre').click();
-      await view.locator('section.code').getByRole('button',{name:'Ask Codex',exact:true}).click();
-      const dialog=view.getByRole('dialog',{name:'Ask Codex'});
-      const reference=dialog.getByLabel('Cell source reference');
-      const calculation=(await reference.inputValue()).split('\n').slice(0,2).join('\n');
+      const calculation=JSON.parse(demo).cells.find(c=>c.cell_type==='code').source.split('\n').slice(0,2).join('\n');
+      await selectText(view.locator('section.code .input pre'),0,calculation.length);
+      await view.getByRole('button',{name:'Add to chat',exact:true}).click();
+      const dialog=view.getByRole('dialog',{name:'Add to chat'});
       const question='How can I include Sunday in this share?';
-      await reference.fill(calculation);
       await dialog.getByLabel('Your question').fill(question);
-      assert.equal(await dialog.getByLabel('Copy preview').inputValue(),question+'\n\n'+calculation);
+      assert.ok((await dialog.getByLabel('Copy preview').inputValue()).endsWith(question+'\n\n'+calculation));
       await view.evaluate(()=>document.fonts.ready);
       await page.mouse.move(0,0);
       await dialog.screenshot({path:process.env.ASK_EXAMPLE_SCREENSHOT});
-      await dialog.getByText('Cancel',{exact:true}).click();
+      await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
       await view.getByLabel('切换到中文').click();
       assert.equal(events.length,before);
     }
@@ -831,8 +830,8 @@ test('bundled viewer inside a simulated MCP host',async t=>{
     await find.getByText('1 / 1').waitFor();
     await find.getByLabel('查找内容').press('Escape');
     await view.locator('section.code .input pre').click();
-    await view.getByRole('button',{name:'向 Codex 提问',exact:true}).click();
-    assert.equal(await view.getByLabel('复制预览').inputValue(),'x=1');
+    await view.getByRole('button',{name:'引用当前单元格',exact:true}).click();
+    assert.equal(await view.getByLabel('复制预览').inputValue(),'missing.ipynb · 单元格 1 · 代码 · 整格源码\n\nx=1');
     await page.keyboard.press('Escape');
     assert.deepEqual(diagnostics,[]);
     await view.getByRole('button',{name:'运行单元格',exact:true}).click();
@@ -1616,7 +1615,25 @@ while not Path("edit-ready").exists():
   assert.deepEqual(errors,[]);
 });
 
-test('Ask Codex previews one local reference and copies only on request',async t=>{
+async function selectText(locator,from,to) {
+  await locator.evaluate((root,[from,to])=>{
+    root.scrollIntoView({block:'nearest'});
+    const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+    function position(n) {
+      walker.currentNode=root;
+      while (walker.nextNode()) {
+        if (n<=walker.currentNode.length) return [walker.currentNode,n];
+        n-=walker.currentNode.length;
+      }
+      throw Error('offset outside text');
+    }
+    window.focus();
+    window.getSelection().removeAllRanges();
+    window.getSelection().setBaseAndExtent(...position(from),...position(to));
+  },[from,to]);
+}
+
+test('selection fallback previews one local reference and copies only on request',async t=>{
   const browser=await chromium.launch({executablePath:chrome,headless:true});
   t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:670,height:810}});
@@ -1674,21 +1691,23 @@ test('Ask Codex previews one local reference and copies only on request',async t
   const copies=()=>view.evaluate(()=>window.copies);
   const first=view.locator('section').first();
   const editor=first.locator('.cm-content');
-  const ask=first.getByRole('button',{name:'向 Codex 提问',exact:true});
-  const dialog=view.getByRole('dialog',{name:'向 Codex 提问'});
+  const ask=first.getByRole('button',{name:'引用当前单元格',exact:true});
+  const dialog=view.getByRole('dialog',{name:'添加到对话'});
   const preview=dialog.getByLabel('复制预览');
-  const copy=dialog.getByRole('button',{name:'复制提问'});
+  const copy=dialog.getByRole('button',{name:'复制引用与问题'});
   const question=dialog.getByLabel('你的问题');
-  const cancel=()=>dialog.getByText('取消',{exact:true}).click();
+  const cancel=()=>dialog.getByRole('button',{name:'取消',exact:true}).click();
+  const prefix='QA_FILE_802.ipynb · 单元格 1 · 代码 · 整格源码';
+  const edited=prefix+' · 未保存\n\n中文_NEW_804';
   await first.locator('.input pre').dblclick();
   await editor.press('ControlOrMeta+a');
   await page.keyboard.insertText('中文_NEW_804');
   await ask.press('Enter');
-  assert.equal(await preview.inputValue(),'中文_NEW_804');
+  assert.equal(await preview.inputValue(),edited);
   await question.press('ControlOrMeta+s');
   await question.press('Control+Enter');
   await question.fill('这个变量从哪里来？');
-  assert.equal(await preview.inputValue(),'这个变量从哪里来？\n\n中文_NEW_804');
+  assert.equal(await preview.inputValue(),prefix+' · 未保存\n\n这个变量从哪里来？\n\n中文_NEW_804');
   if(process.env.ASK_SCREENSHOT) await page.screenshot({path:process.env.ASK_SCREENSHOT});
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
@@ -1696,22 +1715,13 @@ test('Ask Codex previews one local reference and copies only on request',async t
   assert.deepEqual(await copies(),[]);
   await ask.click();
   assert.equal(await question.inputValue(),'');
-  assert.equal(await preview.inputValue(),'中文_NEW_804');
+  assert.equal(await preview.inputValue(),edited);
   await copy.click();
-  await dialog.getByText('完成',{exact:true}).click();
-  assert.deepEqual(await copies(),['中文_NEW_804']);
-  await ask.click();
-  await dialog.getByText('移除引用').click();
-  assert.ok(await copy.isDisabled());
-  await question.fill('只保留问题');
-  assert.equal(await preview.inputValue(),'只保留问题');
-  await copy.click();
-  await dialog.getByText('完成',{exact:true}).click();
-  assert.deepEqual(await copies(),['中文_NEW_804','只保留问题']);
-
+  await dialog.getByRole('button',{name:'完成',exact:true}).click();
+  assert.deepEqual(await copies(),[edited]);
   await editor.press('ControlOrMeta+z');
   await ask.click();
-  assert.equal(await preview.inputValue(),'OLD_803');
+  assert.equal(await preview.inputValue(),prefix+'\n\nOLD_803');
   await cancel();
   await view.getByLabel('查找',{exact:true}).click();
   const find=view.getByRole('search');
@@ -1720,101 +1730,413 @@ test('Ask Codex previews one local reference and copies only on request',async t
   await find.getByLabel('替换为').fill('替换_NEW');
   await find.getByRole('button',{name:'替换',exact:true}).click();
   await ask.click();
-  assert.equal(await preview.inputValue(),'替换_NEW');
-  await dialog.getByLabel('引用单元格源码').fill('修改后的引用');
   await question.fill('解释这段');
-  assert.equal(await preview.inputValue(),'解释这段\n\n修改后的引用');
-  // Simulate an update behind the modal while the user reviews their reference.
+  assert.equal(await preview.inputValue(),prefix+' · 未保存\n\n解释这段\n\n替换_NEW');
   await view.evaluate(()=>document.querySelector('button[aria-label="撤销"]').click());
-  await dialog.getByRole('alert').waitFor();
-  assert.ok(await copy.isDisabled());
-  assert.equal(await preview.count(),0);
-  await cancel();
+  await dialog.waitFor({state:'detached'});
+  assert.equal(await copy.count(),0);
   await view.getByText('已保存',{exact:true}).waitFor();
   await page.evaluate(()=>window.openSample(false));
   await view.getByText('只读',{exact:true}).waitFor();
   assert.equal(await view.locator('.ask-error').count(),2);
   await view.locator('.ask-error').first().click();
-  assert.equal(await preview.inputValue(),'TypeError: ERROR_807');
+  const errorPrefix='QA_FILE_802.ipynb · 单元格 2 · 代码 · 报错摘要 ';
+  assert.equal(await preview.inputValue(),errorPrefix+'2\n\nTypeError: ERROR_807');
   await cancel();
-  await view.locator('.ask-error').last().click();
-  assert.equal(await preview.inputValue(),'ValueError: ERROR_808');
-  await dialog.getByLabel('引用报错摘要').fill('ValueError: ERROR_808 (edited)');
+  await view.locator('section.code .fold').last().click();
+  await view.locator('.folded .ask-error').last().click();
+  assert.equal(await preview.inputValue(),errorPrefix+'3\n\nValueError: ERROR_808');
   await question.fill('如何修复？');
-  const expected='如何修复？\n\nValueError: ERROR_808 (edited)';
+  const expected=errorPrefix+'3\n\n如何修复？\n\nValueError: ERROR_808';
   assert.equal(await preview.inputValue(),expected);
   await copy.press('Enter');
-  await dialog.getByText('完成',{exact:true}).click();
-  assert.deepEqual(await copies(),['中文_NEW_804','只保留问题',expected]);
+  await dialog.getByRole('button',{name:'完成',exact:true}).click();
+  assert.deepEqual(await copies(),[edited,expected]);
 
   await page.setViewportSize({width:360,height:700});
   await view.getByLabel('Switch to English').click();
-  const en=view.getByRole('dialog',{name:'Ask Codex'});
+  const en=view.getByRole('dialog',{name:'Add to chat'});
   const manual=en.getByLabel('Copy preview');
+  const opener=view.locator('section.markdown').getByRole('button',{name:'Quote current cell'});
+  const submit=en.getByRole('button',{name:'Copy quote and question'});
+  const full='QA_FILE_802.ipynb · Cell 3 · Markdown · Full source\n\n# Demo\nLine two';
   for (const mode of ['deny','delay','missing']) {
     await view.evaluate(mode=>{
       window.clipMode=mode;
       if(mode==='missing')Object.defineProperty(navigator,'clipboard',{value:undefined});
     },mode);
-    await view.locator('section.markdown').getByRole('button',{name:'Ask Codex'}).press('Enter');
-    assert.equal(await manual.inputValue(),'# Demo\nLine two');
+    await opener.press('Enter');
+    assert.equal(await manual.inputValue(),full);
     assert.ok(await en.evaluate(d=>d.scrollWidth<=d.clientWidth));
-    const submit=en.getByRole('button',{name:'Copy question'});
     await submit.click();
     if(mode==='delay') {
-      assert.ok(await en.getByText('Copying…').isDisabled());
+      assert.ok(await submit.isDisabled());
       await en.getByText(/Copy timed out/).waitFor();
       await view.evaluate(()=>window.late());
     } else await en.getByText(/Clipboard unavailable/).waitFor();
-    assert.equal(await manual.inputValue(),'# Demo\nLine two');
+    assert.equal(await manual.inputValue(),full);
     assert.equal(await en.getByText(/Copied/).count(),0);
     await en.getByText('Select all',{exact:true}).click();
     assert.equal(await manual.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),await manual.inputValue());
-    await en.getByText('Cancel',{exact:true}).click();
+    await en.getByRole('button',{name:'Cancel',exact:true}).click();
   }
-  assert.deepEqual(await copies(),['中文_NEW_804','只保留问题',expected,'# Demo\nLine two','# Demo\nLine two']);
-  await t.test('one Enter reopens a fresh question before the previous close notification',async()=>{
+  assert.deepEqual(await copies(),[edited,expected,full,full]);
+  await t.test('one Enter reopens a fresh question even with delayed copy or close',async()=>{
     await mockClipboard();
-    const opener=view.locator('section.markdown').getByRole('button',{name:'Ask Codex'});
     const input=en.getByLabel('Your question');
-    const reference=en.getByLabel('Cell source reference');
-    const submit=en.getByRole('button',{name:'Copy question'});
     await opener.press('Enter');
     for (const action of ['Cancel','Done','Escape']) {
       await input.fill(action);
-      await reference.fill('edited');
       if (action!=='Escape') {
         await view.evaluate(mode=>window.clipMode=mode,action==='Cancel'?'delay':'ok');
         await submit.click();
         if (action==='Cancel') await en.getByText('Copying…').waitFor();
       }
-      // Keep the native close notification behind the next keystroke, regardless of frame rate.
-      const deliver=await en.evaluateHandle(d=>{
-        const hold=e=>e.stopImmediatePropagation();
-        d.addEventListener('close',hold,true);
-        return ()=>{
-          d.removeEventListener('close',hold,true);
-          d.dispatchEvent(new Event('close'));
-        };
-      });
+      const previous=await en.elementHandle();
       if (action==='Escape') await page.keyboard.press('Escape');
       else await en.getByRole('button',{name:action,exact:true}).press('Enter');
       assert.ok(await opener.evaluate(b=>b===document.activeElement),action);
       await page.keyboard.press('Enter');
       assert.ok(await en.isVisible(),action+' lost the next Enter');
-      await deliver.evaluate(send=>send());
-      await deliver.dispose();
+      await previous.evaluate(d=>d.dispatchEvent(new Event('close')));
+      await previous.dispose();
       if (action==='Cancel') await view.evaluate(()=>window.late());
       assert.ok(await input.evaluate(el=>el===document.activeElement));
       assert.equal(await input.inputValue(),'');
-      assert.equal(await reference.inputValue(),'# Demo\nLine two');
-      assert.equal(await manual.inputValue(),'# Demo\nLine two');
+      assert.equal(await manual.inputValue(),full);
       assert.ok(await submit.isEnabled());
-      assert.equal(await en.getByRole('status').textContent(),'');
+      assert.match(await en.getByRole('status').textContent(),/Attachments unavailable/);
     }
     await page.keyboard.press('Escape');
-    assert.deepEqual(await copies(),['Cancel\n\nedited','Done\n\nedited']);
+    assert.deepEqual(await copies(),['Cancel','Done'].map(q=>full.replace('# Demo',q+'\n\n# Demo')));
   });
   assert.deepEqual(await page.evaluate(()=>[window.requests,window.notebook,window.composer]),[[],raw,composer]);
+  assert.deepEqual(errors,[]);
+});
+
+test('selection actions inside a simulated attachment host',async t=>{
+  const browser=await chromium.launch({executablePath:chrome,headless:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:660,height:760}});
+  page.setDefaultTimeout(6500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route(/^https?:/,route=>{errors.push('unexpected network access');return route.abort();});
+  const line='  total = 42';
+  const source=['# 前文_PRIVATE',line,line,'print("你好 e\u0301 🌳")','# 后文_PRIVATE'].join('\r\n');
+  const raw=JSON.stringify({nbformat:4,nbformat_minor:5,metadata:{secret:'META_PRIVATE'},cells:[
+    {cell_type:'code',id:'compute',source,outputs:[
+      {output_type:'stream',text:'OUT_PRIVATE 22.6% TRAILING_PRIVATE'},
+      {output_type:'error',ename:'TypeError',evalue:'bad value\nSECRET_PRIVATE',traceback:['TRACE_PRIVATE']}
+    ]},
+    {cell_type:'markdown',id:'words',source:'# **每周**订单 _Weekly_\n\n$z=1$\n\n![image](attachment:pixel.png)',
+      attachments:{'pixel.png':{'image/png':'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='}}},
+    ...Array.from({length:12},(_,i)=>({cell_type:'markdown',id:'end'+i,source:'End_PRIVATE'}))
+  ]});
+  const html=await readFile('plugin/dist/viewer.html','utf8');
+  const unrelated={type:'text',text:'Existing context',_meta:{'openai/title':'Separate'}};
+  const draft={text:'Original draft',files:['existing.txt']};
+  await page.evaluate(({raw,html,unrelated,draft})=>{
+    const panel=document.createElement('iframe');
+    panel.name='viewer';panel.style='position:fixed;inset:0;width:100%;height:100%;border:none';
+    const send=data=>panel.contentWindow.postMessage({jsonrpc:'2.0',...data},'*');
+    const key='openai/modelContext';
+    let serial=0;
+    window.updates=[];window.unexpected=[];window.draft=draft;
+    window.context={updateId:'original',content:[unrelated]};
+    window.openFile=(writable=true,name='C:\\private\\orders.ipynb')=>{
+      window.writable=writable;
+      send({method:'ui/notifications/tool-input',params:{arguments:{file:{name,resourceUri:'host-resource://private/'+name}}}});
+    };
+    window.change=state=>{
+      window.context=state;
+      send({method:'ui/notifications/host-context-changed',params:{[key]:state}});
+    };
+    window.addEventListener('message',e=>{
+      if (e.source!==panel.contentWindow) return;
+      const {method,id,params}=e.data;
+      const reply=result=>send({id,result});
+      if (method==='ui/initialize') reply({protocolVersion:params.protocolVersion,hostInfo:{name:'Test',version:'1'},
+        hostCapabilities:{serverTools:{},message:{text:{}},updateModelContext:{text:{}},
+          experimental:{'openai/resource':{},'openai/message':{},[key]:{}}},
+        hostContext:{theme:'light',locale:'zh-CN',[key]:window.context}});
+      else if (method==='ui/notifications/initialized') window.openFile();
+      else if (method==='resources/read') reply({contents:[{uri:params.uri,text:raw,
+        _meta:{'openai/resource':{etag:'v1',writable:window.writable}}}]});
+      else if (method==='ui/update-model-context') {
+        window.updates.push(params);
+        const updateId='version-'+ ++serial;
+        const ack=()=>reply({_meta:{[key]:{updateId}}});
+        const changed=()=>window.change({...params,updateId});
+        if (window.mode==='deny') send({id,error:{code:-32602,message:'synthetic refusal'}});
+        else if (window.mode==='late') window.finish=()=>{changed();ack();};
+        else if (window.mode==='receipt') {ack();window.finish=changed;}
+        else if (window.mode==='delay') {changed();window.finish=ack;}
+        else {changed();ack();}
+      } else if (method!=='ui/notifications/size-changed' && method!=='notifications/cancelled')
+        window.unexpected.push(method);
+    });
+    panel.srcdoc=html;document.body.append(panel);
+  },{html,raw,unrelated,draft});
+  await page.waitForFunction(()=>window.writable);
+  const view=page.frame({name:'viewer'});
+  const pre=view.locator('.input pre').first();
+  const menu=view.getByRole('toolbar',{name:'选区操作'});
+  const add=menu.getByRole('button',{name:'添加到对话'});
+  const edit=menu.getByRole('button',{name:'编辑'});
+  const dialog=view.getByRole('dialog',{name:'添加到对话'});
+  const confirm=dialog.getByRole('button',{name:'确认添加到对话'});
+  const question=dialog.getByLabel('你的问题');
+  const status=dialog.getByRole('status');
+  const escape=async()=>{
+    await page.keyboard.press('Escape');
+    await view.locator('.quotation').waitFor({state:'detached'});
+  };
+  const updated=()=>page.evaluate(()=>window.updates);
+  const added=()=>status.filter({hasText:'已添加到草稿'}).waitFor();
+  const mode=name=>page.evaluate(name=>{window.mode=name;delete window.finish;},name);
+  const fresh=async(writable=true)=>{
+    const old=await view.locator('main').elementHandle();
+    await page.evaluate(w=>window.openFile(w),writable);
+    await old.waitForElementState('hidden');await old.dispose();
+    await pre.waitFor();
+  };
+  const normalized=source.replace(/\r\n/g,'\n');
+  const a=normalized.indexOf(line),b=normalized.lastIndexOf('42');
+  await pre.waitFor();
+  await t.test('blank, cross-cell, formula, graphic, outside and scrolled-out selections stay local',async()=>{
+    const check=async()=>{
+      await view.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      assert.equal(await view.locator('.quotation').count(),0);
+    };
+    await selectText(pre,a,a+2);await check();
+    await view.evaluate(()=>{
+      const start=document.querySelector('.input pre').firstChild;
+      const end=document.querySelector('h1 strong').firstChild;
+      getSelection().setBaseAndExtent(start,0,end,1);
+    });
+    await check();
+    for (const selector of ['math','.photo']) {
+      await view.locator(selector).first().evaluate(el=>{
+        const range=document.createRange();range.selectNodeContents(el);
+        getSelection().removeAllRanges();getSelection().addRange(range);
+      });
+      await check();
+    }
+    await selectText(pre,b,b+2);
+    await menu.waitFor();
+    await view.locator('.reader').evaluate(el=>el.scrollTop=el.scrollHeight);
+    await view.locator('.quotation').waitFor({state:'hidden'});
+    await view.locator('.reader').evaluate(el=>el.scrollTop=0);
+    await check();
+    assert.deepEqual(await updated(),[]);
+  });
+  await t.test('narrow English pointer selection stays visible, cancels and never changes the composer',async()=>{
+    await page.setViewportSize({width:350,height:660});
+    await view.getByLabel('Switch to English').click();
+    const item=pre.locator('.hljs-number').last();
+    const box=await item.boundingBox();
+    await page.mouse.move(box.x+1,box.y+box.height/2);
+    await page.mouse.down();
+    await page.mouse.move(box.x+box.width-1,box.y+box.height/2,{steps:6});
+    await page.mouse.up();
+    const bar=view.getByRole('toolbar',{name:'Selection actions'});
+    await bar.waitFor();
+    assert.equal(await view.evaluate(()=>getSelection().toString()),'42');
+    assert.ok(await bar.evaluate(el=>{
+      const a=el.getBoundingClientRect(), b=getSelection().getRangeAt(0).getBoundingClientRect();
+      return a.left>=0 && a.right<=innerWidth && (a.bottom<=b.top || a.top>=b.bottom);
+    }));
+    if (process.env.MENU_SCREENSHOT) await page.screenshot({path:process.env.MENU_SCREENSHOT});
+    await bar.getByRole('button',{name:'Add to chat'}).click();
+    const form=view.getByRole('dialog',{name:'Add to chat'});
+    assert.equal(await form.locator('pre').textContent(),'42');
+    await form.getByLabel('Your question').fill('Which day?');
+    await form.getByText('orders.ipynb · Cell 1 · Code · Line 3').waitFor();
+    assert.ok(await form.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth));
+    if (process.env.NARROW_SCREENSHOT) await page.screenshot({path:process.env.NARROW_SCREENSHOT});
+    await form.getByRole('button',{name:'Cancel'}).click();
+    await selectText(view.locator('h1'),0,4);
+    await bar.getByRole('button',{name:'Edit'}).click();
+    await view.getByText(/Cannot locate this rendered text/).waitFor();
+    await escape();
+    await selectText(view.locator('.output pre').first(),12,17);
+    await bar.getByRole('button',{name:'Edit'}).click();
+    await view.getByText(/Outputs are read-only/).waitFor();
+    await escape();
+    await view.getByLabel('切换到中文').click();
+    await page.setViewportSize({width:660,height:760});
+    assert.deepEqual(await updated(),[]);
+    await fresh();
+  });
+  await t.test('highlight spans, repeated text and exact editor selection without writing',async()=>{
+    await selectText(pre,b,b+2);
+    await menu.waitFor();
+    assert.ok(await view.evaluate(()=>document.activeElement===document.body));
+    await page.keyboard.press('Tab');
+    assert.ok(await add.evaluate(b=>document.activeElement===b));
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await view.getByText(/无法确保 AI/).waitFor();
+    await view.getByRole('button',{name:'手动编辑源码',exact:true}).click();
+    const editor=view.locator('.cm-content');
+    await editor.waitFor();
+    await view.waitForFunction(()=>getSelection().toString()==='42');
+    assert.equal(await view.evaluate(()=>getSelection().anchorNode.parentElement.closest('.cm-line').previousSibling.textContent),line);
+    await page.keyboard.insertText('43');
+    assert.equal(await editor.locator('.cm-line').nth(1).textContent(),line);
+    assert.equal(await editor.locator('.cm-line').nth(2).textContent(),'  total = 43');
+    await page.keyboard.press('Shift+ArrowLeft');await page.keyboard.press('Shift+ArrowLeft');
+    await menu.waitFor();
+    await page.keyboard.press('Alt+F10');await page.keyboard.press('Enter');
+    await dialog.getByText(/第 3 行 · 未保存/).waitFor();
+    assert.equal(await dialog.locator('pre').textContent(),'43');
+    await question.fill('取消');
+    await question.dispatchEvent('compositionstart');
+    await question.dispatchEvent('keydown',{key:'Escape',isComposing:true});
+    await question.dispatchEvent('compositionend');
+    assert.ok(await dialog.isVisible());
+    await escape();
+    assert.ok(await editor.evaluate(e=>document.activeElement===e));
+    await editor.press('ControlOrMeta+z');
+    await view.getByText('已保存',{exact:true}).waitFor();
+    await view.getByLabel('完成编辑',{exact:true}).click();
+    assert.deepEqual(await updated(),[]);
+    await fresh();
+  });
+  await t.test('A, B, remove B then C preserve the active draft, exact quote, position and order',async()=>{
+    await mode('delay');
+    await selectText(pre,a,b+2);
+    await add.click();
+    await question.fill('为什么求和？');
+    const exact=line+'\r\n'+line;
+    assert.equal(await dialog.locator('pre').textContent(),exact);
+    if (process.env.QUOTE_SCREENSHOT) await page.screenshot({path:process.env.QUOTE_SCREENSHOT});
+    await confirm.dblclick();
+    await page.waitForFunction(()=>!!window.finish);
+    assert.ok(await confirm.isDisabled());
+    assert.equal((await updated()).length,1);
+    await page.evaluate(()=>window.finish());
+    await added();
+    const first=(await updated())[0].content;
+    assert.deepEqual(first[0],unrelated);
+    const description='orders.ipynb · 单元格 1 · 代码 · 第 2–3 行';
+    assert.deepEqual(first[1],{type:'text',text:description+'\n\n为什么求和？\n\n'+exact,_meta:{
+      'openai/title':'为什么求和？','openai/description':description,'openai/group':{title:'Jupyter Viewer'}
+    }});
+    assert.equal(first.length,2);
+    await escape();
+    await mode('receipt');
+    const heading=view.locator('h1');
+    await selectText(heading,0,4);
+    await add.click();
+    assert.equal(await dialog.locator('pre').textContent(),'每周订单');
+    await confirm.click();
+    await page.waitForFunction(()=>!!window.finish);
+    assert.match(await status.textContent(),/正在添加/);
+    await page.evaluate(()=>window.finish());await added();
+    assert.equal((await updated())[1].content[2].text,'orders.ipynb · 单元格 2 · Markdown · 渲染文本\n\n每周订单');
+    await escape();
+    await mode('normal');
+    await page.evaluate(()=>window.change({updateId:'removed',content:window.context.content.slice(0,2)}));
+    const output=view.locator('.output pre').first();
+    await selectText(output,12,17);
+    await add.click();await confirm.click();await added();
+    const all=await updated();
+    assert.equal(all.length,3);
+    assert.deepEqual(all[2].content.slice(0,2),first);
+    assert.equal(all[2].content.length,3);
+    assert.equal(all[2].content[2].text,'orders.ipynb · 单元格 1 · 代码 · 文本输出 1\n\n22.6%');
+    assert.doesNotMatch(JSON.stringify(all),/PRIVATE|private|host-resource|traceback/);
+    assert.deepEqual(await page.evaluate(()=>window.draft),draft);
+    await escape();
+  });
+  await t.test('clear, same text on a new selection, readonly, keyboard menu and failure fallback',async()=>{
+    await page.evaluate(()=>window.change(null));
+    await fresh(false);
+    await selectText(pre,b,b+2);
+    await edit.click();
+    await view.getByText(/文件为只读/).waitFor();
+    assert.equal(await view.getByRole('button',{name:'手动编辑源码',exact:true}).count(),0);
+    await escape();
+    await selectText(pre,a,b+2);
+    await add.click();await confirm.click();await added();
+    assert.equal((await updated()).at(-1).content.length,1);
+    await escape();
+    await pre.click();
+    const trigger=view.getByRole('button',{name:'单元格操作'});
+    await trigger.press('Enter');
+    await view.getByRole('dialog',{name:'单元格操作'}).getByRole('button',{name:'引用当前单元格'}).press('Enter');
+    assert.equal(await dialog.locator('pre').textContent(),source);
+    await escape();
+    assert.ok(await trigger.evaluate(b=>b===document.activeElement));
+    await mode('deny');
+    await view.locator('.ask-error').click();
+    await confirm.click();
+    await dialog.getByText(/宿主拒绝/).waitFor();
+    assert.equal(await dialog.getByLabel('复制预览').inputValue(),'orders.ipynb · 单元格 1 · 代码 · 报错摘要 2\n\nTypeError: bad value');
+    assert.equal((await updated()).length,5);
+    await escape();
+  });
+  await t.test('a context clear expires the pending selection and a stale host snapshot cannot resurrect B',async()=>{
+    await selectText(pre,b,b+2);await add.click();
+    await question.fill('Will not travel');
+    await page.evaluate(()=>window.change(null));
+    await dialog.waitFor({state:'detached'});
+    // An empty group can also be cleared when the composer is sent or switched.
+    await selectText(pre,b,b+2);await add.click();
+    await question.fill('Same empty state, different composer');
+    await page.evaluate(()=>window.change(null));
+    await dialog.waitFor({state:'detached'});
+    await page.evaluate(()=>window.change({...window.updates[1],updateId:'version-2'}));
+    await selectText(pre,a,b+2);await add.click();
+    await dialog.getByText('添加结果未知，检查当前草稿').waitFor();
+    assert.ok(await confirm.isDisabled());
+    assert.equal((await updated()).length,5);
+    await escape();
+    await page.evaluate(()=>window.change(null));
+    await fresh();
+    await pre.dblclick();
+    const editor=view.locator('.cm-content');
+    await editor.press('ControlOrMeta+a');
+    await page.keyboard.insertText('NEW_UNSAVED');
+    await editor.press('ControlOrMeta+a');
+    await add.click();
+    await question.fill('File change pending');
+    await page.evaluate(()=>window.openFile(true,'other.ipynb'));
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await editor.textContent(),'NEW_UNSAVED');
+    await view.locator('section.code').getByRole('button',{name:'引用当前单元格'}).click();
+    assert.equal(await confirm.count(),0);
+    assert.match(await dialog.getByLabel('复制预览').inputValue(),/^orders.ipynb .*未保存\n\nNEW_UNSAVED$/);
+    await escape();
+    await editor.press('ControlOrMeta+z');
+    await view.getByText('已保存',{exact:true}).waitFor();
+    await fresh(false);
+  });
+  await t.test('a timeout blocks resubmission and never triggers fallback or a late success',async()=>{
+    await mode('late');
+    await selectText(pre,normalized.indexOf('你好'),normalized.indexOf('🌳')+2);
+    await add.click();await confirm.click();
+    await dialog.getByText('添加结果未知，检查当前草稿').waitFor();
+    assert.ok(await confirm.isDisabled());
+    assert.equal(await dialog.getByLabel('复制预览').count(),0);
+    assert.equal((await updated()).at(-1).content.at(-1).text,'orders.ipynb · 单元格 1 · 代码 · 第 4 行\n\n你好 e\u0301 🌳');
+    await page.evaluate(()=>window.finish());
+    await view.evaluate(()=>new Promise(r=>requestAnimationFrame(r)));
+    assert.ok(await confirm.isDisabled());
+    assert.match(await status.textContent(),/结果未知/);
+    await escape();
+    await page.evaluate(()=>window.change(null));
+    await fresh(false);
+    await mode('delay');
+    await selectText(pre,b,b+2);await add.click();await confirm.click();
+    await page.waitForFunction(()=>!!window.finish);
+    await fresh(false);
+    await page.evaluate(()=>{window.change(null);window.finish();});
+    assert.equal(await view.locator('.quotation').count(),0);
+    assert.equal((await updated()).length,7);
+  });
+  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
   assert.deepEqual(errors,[]);
 });

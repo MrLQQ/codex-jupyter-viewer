@@ -123,17 +123,13 @@ Limits are 100 names, 20 rows × 10 columns, 200 characters per field and 64 KiB
 
 ## Ask Codex
 
-In v0.8.0 you can prepare a question locally, even while your edits are unsaved. You choose what to copy and paste into your chat.
+1. Drag across code, rendered Markdown or static text output in one cell. In the source editor you can also select with Shift and the arrow keys. **Alt+F10** focuses the selection actions. Use Tab to move between them and Esc to dismiss. Reselect to change the quote.
+2. Choose **Add to chat**. Check the quote and its source, then optionally ask a question. For example, select `sum(orders)` in [Weekly orders](examples/weekly-orders.ipynb) and ask “Why sum the orders?” For the entire source, select a cell and choose **Cell actions → Quote current cell**. The error shortcut includes just the error type and first message line, even when folded.
+3. On hosts with native groups, **✓** adds an attachment to the current chat draft. Check the file, cell and question. Remove individual items in the composer and send from Codex when ready. If the result is unknown, check the draft before adding anything again. When safe attachment updates are unavailable, choose **Copy quote and question** and paste it yourself, or select the preview and copy manually.
 
-1. Click the question bubble at the top right of a cell to use its current source, including unsaved edits. For a single error, click **Ask Codex about this error** beneath it. The reference contains only the error type and the first line of the message.
-2. Add a question, edit or remove the reference, and check **Copy preview** for secrets and paths. If the source changes, remove the reference or cancel and select it again.
-3. Click **Copy question**, paste the preview into Codex and decide whether to send it. If clipboard access fails or copying times out, select the preview and copy it manually. Check the clipboard before pasting after a timeout. Press Esc before copying to cancel.
+Read-only files also support quotes. Check for unsaved changes, sensitive outputs and paths before confirming. See [Privacy](PRIVACY.md#english) for what is shared and how to handle clipboard data.
 
-Preparing a question is local. It leaves your chat draft and notebook untouched, sends no messages and runs no cells. This example in a simulated host uses just two lines from [Weekly orders](examples/weekly-orders.ipynb) to ask how to include Sunday in the calculation.
-
-![Ask Codex showing a weekend orders question, two editable lines of source and the exact copy preview](docs/ask-codex.png)
-
-[Independent checks](docs/plans/v0.8.0.md#交接记录) covered 11 scenarios and 29 preview comparisons in Chrome with a simulated host and clipboard. Those checks did not cover the Codex desktop app, system clipboard or input methods.
+**Edit**　The viewer cannot enforce selection-only AI writes, so **↑** for an independent edit request is unavailable. In writable files, choose **Edit → Edit source manually**. The source editor selects the range when it can be mapped exactly. For rendered Markdown or output, locate the source yourself. Quoting runs no code and saves no files. Manual changes follow existing save settings. [Review disk changes](#review-changes-by-cell) before saving if there is a conflict.
 
 ## Find, replace and complete Python
 

@@ -209,26 +209,26 @@ dialog.saving{width:min(450px,92vw);max-height:92vh}
 .saving footer{margin-top:16px;text-align:right}
 dialog.saving footer button:last-child{margin:0;color:white;background:#1968c8}
 
-dialog.ask{width:min(520px,94vw);max-height:94vh;border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 12px 48px #0003;cursor:auto;padding:clamp(14px,4vw,22px);font-size:14px}
-.ask::backdrop{background:#10121459}
-.ask strong,.ask-reference,.ask footer{display:flex;align-items:center;gap:8px}
-.ask strong{font-size:17px}
-.ask strong svg{color:var(--accent);width:20px;height:20px}
-.ask p,.ask [role=status]{margin:5px 0 0;color:var(--muted);font-size:13px}
-.ask [role=alert]{color:light-dark(#ad2532,#ff949d)}
-.ask label{display:block;font-weight:600;font-size:13px;margin-top:12px}
-.ask textarea{display:block;width:100%;resize:vertical;padding:8px 10px;margin-top:5px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;font:14px/1.5 ui-monospace,monospace;tab-size:4}
-.ask textarea[placeholder]{font-family:inherit}
-.ask textarea:read-only{background:var(--canvas)}
-.ask textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
-.ask button{position:static;font-size:13px}
-.ask-reference{justify-content:space-between;margin-top:12px}
-.ask-reference label{margin:0}
-.ask-reference button{color:var(--accent);padding:2px 5px}
-.ask footer{justify-content:flex-end;margin-top:16px}
-.ask footer button{border:1px solid var(--line);padding:6px 12px}
-.ask footer button:last-child{background:#1968c8;color:white;border-color:transparent}
-.ask footer button:last-child:enabled:hover{background:#1455a7}
+::highlight(quotation){background:color-mix(in srgb,var(--accent) 22%,transparent)}
+.quotation{position:fixed;z-index:6;max-width:calc(100vw - 12px);max-height:calc(100dvh - 12px);overflow:auto;
+  color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 18px #0002;font-size:13px}
+.quote-menu,.quote-heading,.quotation footer,.question{display:flex;align-items:center;gap:6px}
+.quote-menu{padding:4px;flex-wrap:wrap}
+.quote-menu button+button{border-left:1px solid var(--line)}
+.quotation button{position:static;min-height:30px;padding:4px 8px;font-weight:500}
+.quotation dialog{position:static;margin:0;cursor:auto;color:inherit;width:min(354px,calc(100vw - 16px));max-width:none;padding:10px 12px 12px}
+.quote-heading{justify-content:space-between}
+.quotation strong{overflow-wrap:anywhere;font-size:12px;font-weight:600;color:var(--muted)}
+.quotation pre,.quotation textarea{display:block;width:100%;margin:5px 0 9px;padding:6px 8px;max-height:20dvh;
+  font:13px/1.5 ui-monospace,monospace;background:var(--canvas);color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;
+  tab-size:4;border:none;border-radius:6px}
+.quotation textarea{resize:vertical;max-height:28dvh}
+.question input{min-width:0;flex:1;border-radius:7px;border:1px solid var(--line);background:inherit;color:inherit;font:inherit;padding:6px 8px}
+.quotation :is(input,textarea):focus{outline:2px solid var(--accent);outline-offset:-1px}
+.quotation p{margin:7px 0 0;color:var(--muted);font-size:12px}
+.quotation footer{justify-content:flex-end;margin-top:8px}
+.quotation .primary{background:#1968c8;color:white}
+.quotation .primary:enabled:hover{background:#1455a7}
 .long>section:not(.selected):not(.folded){content-visibility:auto;contain-intrinsic-block-size:auto 180px}
 
 .environment{gap:2px;height:26px;padding:0 3px}

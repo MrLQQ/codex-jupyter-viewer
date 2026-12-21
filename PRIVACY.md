@@ -11,8 +11,9 @@
 - [Installation](README.md#one-prompt-installation) can contact release servers and configured marketplaces. If a source check warns, times out or returns an incomplete list, stop before changing the installation. Opening a web link in a cell can also contact the destination site.
 - Codex supplies the selected file. Permission to open it and choosing **Jupyter Viewer** are separate steps. Opening renders saved content without running Python, fetching remote images or saving the notebook.
 - **Project files** can open automatically on wide screens. The local service lists names, including hidden ones, under the nearest Git project or the notebook folder. Filtering can search subfolders. The tree can reveal paths even if you never open another file. The viewer may remember language and outline preferences in host storage.
-- Cell copy and cut in command mode stay in the current page. **Copy code**, **Copy question**, **Copy check request** and **Copy draft** use the system clipboard. Closing the tab does not clear clipboard history or synced copies.
-- **Ask Codex** previews one cell’s current source, including unsaved edits, or one error type and its first message line. Either can contain secrets. Edit the question, remove sensitive text or use **Remove reference**. Check **Copy preview**. If the source changes, remove the reference or cancel and select it again. Esc cancels before copying.
+- Cell copy and cut in command mode stay in the current page. **Copy code**, **Copy quote and question**, **Copy check request** and **Copy draft** use the system clipboard. Closing the tab does not clear clipboard history or synced copies.
+- **Add to chat** lets you check a selection and optional question locally. Esc cancels before confirmation. **✓** shares the quote, question, filename, cell number and type, and source location with the host as a draft attachment. Check the composer before sending. The viewer uses the host’s current attachment group to retain earlier items. If an update is uncertain, check the draft before continuing.
+- Check unsaved text, paths and secrets in the selection. Rendered Markdown uses visible text. Output quotes include the selected text only. The error shortcut uses the error type and first message line. **Quote current cell** explicitly includes the full current source. The viewer adds no absolute path, surrounding cells, other outputs or traceback by default. **Edit** offers manual source editing when writable. The **↑** action for a separate AI edit is unavailable.
 - Copying does not send a message or fill a chat draft. Paste and send separately if you choose. If clipboard access fails, select the preview and copy manually. A timeout leaves the result unknown. Check what you are pasting, including after a late copy. Clear sensitive entries using your clipboard manager’s controls.
 
 ### Saving, recovering and deleting
@@ -71,8 +72,9 @@ If a save fails, keep the tab open. Copy your edits to a safe location and check
 - [安装](README.zh-CN.md#一句话安装)可能访问发行包来源和已配置的市场。来源检查出现警告、超时或结果不完整时，请在更改安装前停止。点击单元格中的网页链接也可能访问目标网站。
 - Codex 提供你选择的文件。允许插件打开文件和选择 **Jupyter Viewer** 是两个步骤。打开时只呈现已保存的内容，不启动 Python、不获取远程图片、不保存原件。
 - 宽屏下「项目文件」可能自动展开。本地服务列出最近的 Git 项目或 Notebook 所在目录中的名称，可能包含隐藏文件。筛选会搜索子目录。即使没打开其他文件，文件树也可能露出路径。宿主允许时，查看器会在本地存储中记住语言和目录偏好。
-- 命令模式下复制、剪切整格只在当前页面内有效。「复制代码」「复制提问」「复制检查请求」「复制草稿」使用系统剪贴板。关闭标签页不会清除剪贴板历史或同步副本。
-- 「向 Codex 提问」引用一格当前源码，包括未保存的修改，或一条报错的类型和消息首行。两者都可能含有敏感信息。可编辑问题、删去敏感文字或「移除引用」，再核对「复制预览」。来源变化时，移除引用或取消后重新选择。复制前可按 Esc 取消。
+- 命令模式下复制、剪切整格只在当前页面内有效。「复制代码」「复制引用与问题」「复制检查请求」「复制草稿」使用系统剪贴板。关闭标签页不会清除剪贴板历史或同步副本。
+- 在「添加到对话」中先本地核对选区和可选问题，确认前按 Esc 可取消。点 **✓** 后，查看器将引用、问题、文件名、单元格序号和类型、来源位置交给宿主，作为对话草稿附件。查看器按宿主当前的附件分组保留已有条目。结果未知时先检查草稿。由你在 Codex 中决定是否发送。
+- 核对选区中的未保存修改、路径与密钥。渲染后的 Markdown 引用可见文字，输出只取所选文字，报错快捷入口只取类型和消息首行。主动点「引用当前单元格」才会默认带上整格当前源码。查看器不额外附加绝对路径、相邻单元格、其他输出或堆栈。「编辑」在可写时提供手动编辑源码，当前未开放用 **↑** 单独发起 AI 修改。
 - 复制不会填入对话草稿或发送消息。是否粘贴、发送由你决定。剪贴板不可用时，选中预览手动复制。超时表示结果未知，复制仍可能稍后完成，粘贴时请核对内容。需要清理历史时，使用剪贴板管理器的清理功能。
 
 ### 保存、恢复和删除
