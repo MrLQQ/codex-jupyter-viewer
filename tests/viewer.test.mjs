@@ -1848,10 +1848,8 @@ test('selection actions inside a simulated attachment host',async t=>{
       window.writable=writable;
       send({method:'ui/notifications/tool-input',params:{arguments:{file:{name,resourceUri:'host-resource://private/'+name}}}});
     };
-    window.change=state=>{
-      window.context=state;
-      send({method:'ui/notifications/host-context-changed',params:{[key]:state}});
-    };
+    window.notice=state=>send({method:'ui/notifications/host-context-changed',params:{[key]:state}});
+    window.change=state=>{window.context=state;window.notice(state);};
     window.addEventListener('message',e=>{
       if (e.source!==panel.contentWindow) return;
       const {method,id,params}=e.data;
@@ -1869,6 +1867,11 @@ test('selection actions inside a simulated attachment host',async t=>{
         const ack=()=>reply({_meta:{[key]:{updateId}}});
         const changed=()=>window.change({...params,updateId});
         if (window.mode==='deny') send({id,error:{code:-32602,message:'synthetic refusal'}});
+        else if (window.mode==='withhold') {
+          const accepted=window.context={...params,updateId};
+          window.deliver=()=>window.notice(accepted);
+          window.finish=ack;
+        }
         else if (window.mode==='late') window.finish=()=>{changed();ack();};
         else if (window.mode==='receipt') {ack();window.finish=changed;}
         else if (window.mode==='delay') {changed();window.finish=ack;}
@@ -2195,6 +2198,51 @@ test('selection actions inside a simulated attachment host',async t=>{
     assert.equal(await view.locator('.quotation').count(),0);
     assert.equal((await updated()).length,before+2);
   });
+  // Use a new app instance after the deliberately unanswered request above.
+  await page.evaluate(()=>{
+    window.writable=undefined;
+    const frame=document.querySelector('iframe');
+    frame.srcdoc=frame.srcdoc;
+  });
+  await page.waitForFunction(()=>window.writable);
+  await pre.waitFor();
+  for (const scenario of ['remove','clear','switch','remount','late receipt','timeout']) {
+    await t.test('first snapshot of B arrives after '+scenario+' and cannot be reused for C',async()=>{
+      await page.evaluate(({scenario,unrelated})=>window.change({
+        updateId:'start-'+scenario,content:[unrelated,{type:'text',text:'A'}]
+      }),{scenario,unrelated});
+      await fresh();
+      await mode('withhold');
+      const before=(await updated()).length;
+      await selectText(pre,b,b+2);await add.click();await question.fill('B removed');await confirm.click();
+      await page.waitForFunction(()=>!!window.finish);
+      if (scenario!=='late receipt') await page.evaluate(()=>window.finish());
+      if (scenario==='timeout') await dialog.getByText(/添加结果未知/).waitFor();
+      const current=await page.evaluate(scenario=>{
+        if (scenario!=='remount') window.change(scenario==='clear'?null:{
+          updateId:'after-'+scenario,content:scenario==='switch'?[{type:'text',text:'Other group'}]:
+            window.context.content.slice(0,-1)
+        });
+        return window.context;
+      },scenario);
+      if (scenario==='remount') await fresh();
+      await page.evaluate(scenario=>{
+        window.deliver();
+        if (scenario==='late receipt') window.finish();
+      },scenario);
+      await view.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      if (await dialog.isVisible()) await escape();
+      await mode('normal');
+      await selectText(view.locator('h1'),0,4);await add.click();
+      await dialog.waitFor();
+      assert.ok(await confirm.isDisabled());
+      assert.match(await status.textContent(),/添加结果未知/);
+      assert.equal((await updated()).length,before+1);
+      assert.deepEqual(await page.evaluate(()=>[window.context,window.draft]),[current,draft]);
+      await page.evaluate(scenario=>window.change({updateId:'next-'+scenario,content:[]}),scenario);
+      await dialog.waitFor({state:'detached'});
+    });
+  }
   assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
   assert.deepEqual(errors,[]);
 });

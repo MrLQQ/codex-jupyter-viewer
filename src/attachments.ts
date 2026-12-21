@@ -14,7 +14,8 @@ export function attachments(app:App,extensions:OpenAIExtensions) {
     // An empty initial hostContext is valid. Malformed state is not an empty draft.
     return Object.hasOwn(host,key)?extensions.modelContext.getCurrent():null;
   }
-  let pending=false, uncertain=false, bound=true;
+  let pending:((current?:ReturnType<typeof snapshot>)=>void)|undefined;
+  let uncertain=false, bound=true, unidentified=0;
   let revision=0;
   let last:string|undefined;
   const retired=new Set<string>();
@@ -23,10 +24,15 @@ export function attachments(app:App,extensions:OpenAIExtensions) {
   function changed() {
     const state=snapshot(), id=state?.updateId;
     if (last && id!==last) retired.add(last);
-    // A removal, send or context switch invalidates unsubmitted selections.
-    if (!id || (!pending && !uncertain && last!==id)) revision++;
-    if (last!==id || state===null) uncertain=false;
+    // Keep an unknown-result warning on late delivery, but never re-enable
+    // its selection when a different active group arrives.
+    const late=uncertain && id && (retired.has(id) || unidentified>0);
+    if (!id || (!pending && !late && last!==id)) revision++;
+    // After losing both signals, an unsolicited non-empty snapshot could still
+    // be the missing update. A clear is safe to start from without replaying it.
+    if (last!==id || state===null) uncertain=!!id && unidentified>0;
     last=id;
+    pending?.(state);
     notify();
   }
   app.addEventListener('hostcontextchanged',event=>{if (Object.hasOwn(event,key)) changed();});
@@ -35,6 +41,7 @@ export function attachments(app:App,extensions:OpenAIExtensions) {
     bound=active;
     last=snapshot()?.updateId;
     revision++;
+    pending?.();
     notify();
   }
   function mode() {
@@ -50,34 +57,52 @@ export function attachments(app:App,extensions:OpenAIExtensions) {
     const content=[...(state?.content??[]),{type:'text' as const,text,_meta:{
       'openai/title':title,'openai/description':description,'openai/group':{title:'Jupyter Viewer'}
     }}];
-    pending=true;
-    notify();
     // Either the acknowledgement or the host's changed notification may arrive first.
     return new Promise(resolve=>{
-      let ack:string|undefined;
+      let ack:string|undefined, observed:string|undefined;
       const timer=window.setTimeout(()=>finish('unknown'),5000);
       function finish(result:Result) {
-        if (!listeners.delete(check)) return;
+        if (pending!==check) return;
         clearTimeout(timer);
-        pending=false;
+        pending=undefined;
         uncertain=result==='unknown';
+        if (uncertain) {
+          if (ack) retired.add(ack);
+          if (observed) retired.add(observed);
+          if (!ack && !observed) unidentified++;
+        }
         notify();
         resolve(result);
       }
-      function check() {
-        const current=snapshot();
-        if (!ack || !current || current.updateId!==ack) return;
+      function check(current?:ReturnType<typeof snapshot>) {
+        // A different group or rebind supersedes even an unseen first notification.
+        if (!current || current.updateId===state?.updateId || retired.has(current.updateId) ||
+            (observed && current.updateId!==observed) || (ack && current.updateId!==ack))
+          return finish('unknown');
         const blocks=current.content;
         const matches=blocks?.length===content.length && blocks.every((block,i)=>{
           const expected=content[i];
           return block.type==='text' && expected.type==='text'?block.text===expected.text:
             JSON.stringify(block)===JSON.stringify(expected);
         });
-        finish(matches && !retired.has(ack) && ack!==state?.updateId?'added':'unknown');
+        if (!matches) return finish('unknown');
+        observed=current.updateId;
+        if (ack) finish('added');
       }
-      listeners.add(check);
+      pending=check;
+      notify();
       extensions.modelContext!.update({content,structuredContent:state?.structuredContent},{timeout:5000})
-        .then(result=>{ack=result?.updateId;if (ack) check();else finish('unknown');})
+        .then(result=>{
+          ack=result?.updateId;
+          if (pending!==check) {
+            if (ack) {
+              retired.add(ack);
+              if (!observed) unidentified--;
+              notify();
+            }
+          } else if (!ack || retired.has(ack) || ack===state?.updateId) finish('unknown');
+          else if (observed) check(snapshot());
+        })
         .catch(error=>finish(error instanceof McpError && error.code!==ErrorCode.RequestTimeout &&
           error.code!==ErrorCode.ConnectionClosed?'rejected':'unknown'));
     });
