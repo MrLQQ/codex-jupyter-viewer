@@ -396,7 +396,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     <button disabled={!writable} onClick={()=>insert('markdown')}><Plus/>Markdown</button><i/>
   </>;
   const status=<span className={changed?'unsaved':''} role="status" title={!writable?t(protection||'宿主未提供写入权限或文件版本标识'):undefined}>
-    {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
+    {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':conflict?'待审阅':'已保存')}
     {!writable && dirty && ' · '+t('未保存')}
   </span>;
   const banner=(reviewVisible:boolean)=><>

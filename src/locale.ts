@@ -232,7 +232,7 @@ const en:Record<string,string>={
   '磁盘版本已变化，已暂停保存。':'File changed on disk. Saving paused.',
   '磁盘与上次保存一致。':'Disk matches the last save.',
   '宿主未提供写入权限或文件版本标识':'The host did not provide write access or a file version.',
-  '只读':'Read only','保存中…':'Saving…','未保存':'Unsaved','已保存':'Saved',
+  '只读':'Read only','保存中…':'Saving…','未保存':'Unsaved','待审阅':'Review needed','已保存':'Saved',
   '磁盘文件已改变，已阻止覆盖。请先复制需要保留的修改。':'File changed on disk. Save blocked. Copy your edits before reloading.',
   '修改仅在当前页，关闭前请保存。':'Changes are in this tab. Save before closing.',
   '放弃并重新加载':'Discard and reload','知道了':'Dismiss','确认操作':'Confirm action','删除第 # 个单元格？':'Delete cell #?',

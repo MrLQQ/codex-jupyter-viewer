@@ -2373,24 +2373,48 @@ test('selection edits use independent messages and check the bound notebook in p
     assert.match(await result.textContent(),/已自动同步/);
   });
   await t.test('outside changes and stale panel both warn without overwriting content',async()=>{
+    const status=view.locator('header [role="status"]');
+    const writesBefore=await page.evaluate(()=>window.writes.length);
     for (const text of [after.replace('a = 42','a = 41'),after.replace('1.0000000000000001','1'),
       after.replace('OTHER_PRIVATE','other'),after.replace('OUTPUT_PRIVATE','other'),after.replace('abc','def')]) {
-      await fresh();await start();await change({text,etag:'v2'});await check.click();
+      await fresh();
+      assert.equal(await status.textContent(),'已保存');
+      await start();await change({text,etag:'v2'});await check.click();
       await result.filter({hasText:'发现选区外改动'}).waitFor();
       assert.match(await result.textContent(),/正文尚未同步/);
       assert.equal(await pre.textContent(),'a = 42\nb = 42');
       assert.ok(await result.getByRole('button',{name:'审阅修改'}).isVisible());
     }
     if (process.env.EDIT_CONFLICT) await page.screenshot({path:process.env.EDIT_CONFLICT});
+    const chinese=await status.textContent();
     assert.equal(await view.locator('.feedback').getByRole('button',{name:/审阅/}).count(),1);
     assert.match(await result.textContent(),/目标单元格|其他单元格/);
     assert.doesNotMatch(await result.textContent(),/请求已发起/);
+    await view.getByLabel('Switch to English').click();
+    await result.getByRole('button',{name:'Review changes',exact:true}).waitFor();
+    assert.equal(await view.locator('.feedback').getByRole('button',{name:/Review/}).count(),1);
+    if (process.env.EDIT_CONFLICT_EN) await page.screenshot({path:process.env.EDIT_CONFLICT_EN});
+    const english=await status.textContent();
+    await view.getByLabel('切换到中文').click();
     await result.getByRole('button',{name:'审阅修改'}).click();
     await view.getByRole('dialog',{name:'审阅修改'}).waitFor();
     await page.keyboard.press('Escape');
     await result.getByLabel('关闭').click();
     await view.getByRole('button',{name:'审阅磁盘修改'}).waitFor();
     assert.ok(await view.getByLabel('保存',{exact:true}).isDisabled());
+    assert.equal(await status.textContent(),chinese);
+    await view.getByRole('button',{name:'放弃并重新加载'}).click();
+    await view.getByRole('dialog',{name:'确认操作'}).getByRole('button',{name:'放弃修改',exact:true}).click();
+    await view.locator('header').getByText('已保存',{exact:true}).waitFor();
+    assert.equal(await pre.textContent(),'a = 42\nb = 43');
+    assert.equal(await view.locator('.feedback').getByRole('button',{name:/审阅/}).count(),0);
+    assert.equal(await page.evaluate(()=>window.writes.length),writesBefore);
+    await view.getByLabel('Switch to English').click();
+    assert.equal(await status.textContent(),'Saved');
+    await view.getByLabel('切换到中文').click();
+    await fresh({writable:false});
+    assert.equal(await status.textContent(),'只读');
+    assert.deepEqual([chinese,english],['待审阅','Review needed']);
   });
   await t.test('invalid proofs before sending block messages, including delayed selection and page changes',async()=>{
     const before=await count();
@@ -2471,6 +2495,7 @@ test('selection edits use independent messages and check the bound notebook in p
         await view.getByLabel('保存',{exact:true}).click();
         await page.waitForFunction(()=>!!window.saved);
       }
+      assert.equal(await view.locator('header [role="status"]').textContent(),saving?'保存中…':'未保存');
       await editor.press('ControlOrMeta+End');await editor.press('Shift+ArrowLeft');
       await view.locator('.quote-menu button').last().click();
       await dialog.getByText(/请先完成保存/).waitFor();
@@ -2558,6 +2583,10 @@ test('selection edits use independent messages and check the bound notebook in p
     await page.evaluate(()=>window.readDone());
     await result.filter({hasText:'正文尚未同步'}).waitFor();
     assert.match(await editor.textContent(),/LOCAL/);
+    assert.equal(await view.locator('header [role="status"]').textContent(),'未保存');
+    await view.getByLabel('Switch to English').click();
+    assert.equal(await view.locator('header [role="status"]').textContent(),'Unsaved');
+    await view.getByLabel('切换到中文').click();
     if (process.env.EDIT_PENDING) await page.screenshot({path:process.env.EDIT_PENDING});
     assert.doesNotMatch(await result.textContent(),/发现选区外改动/);
     assert.equal(await view.locator('.feedback').getByRole('button',{name:/审阅/}).count(),1);
