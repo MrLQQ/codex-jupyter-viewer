@@ -23,7 +23,7 @@ function sourceOffset(text:string,offset:number) {
   return offset;
 }
 
-export function readSelection(cells:Cell[]) {
+export function readSelection(cells:Cell[],capture=false) {
   const selection=window.getSelection();
   if (!selection || selection.rangeCount!==1 || selection.isCollapsed) return;
   const range=selection.getRangeAt(0).cloneRange();
@@ -39,10 +39,23 @@ export function readSelection(cells:Cell[]) {
   if (editor) {
     const view=EditorView.findFromDOM(editor);
     if (!view || view.compositionStarted || !editor.contains(range.endContainer)) return;
-    const {doc,selection}=view.state;
+    const {doc,selection:editorSelection}=view.state;
     const source=lines(cell.source);
-    if (selection.ranges.length!==1 || selection.main.empty || doc.toString()!==source.replace(/\r\n?/g,'\n')) return;
-    const from=sourceOffset(source,selection.main.from), to=sourceOffset(source,selection.main.to);
+    if (editorSelection.ranges.length!==1 || doc.toString()!==source.replace(/\r\n?/g,'\n')) return;
+    // CodeMirror may not have processed the last native selection change yet.
+    // Map both ends of the same live range that will be highlighted.
+    let startPos:number,endPos:number;
+    try {
+      startPos=view.posAtDOM(range.startContainer,range.startOffset);
+      endPos=view.posAtDOM(range.endContainer,range.endOffset);
+    } catch {return;}
+    if (startPos<0 || startPos>=endPos || endPos>doc.length) return;
+    // Returning focus must not restore the editor's older, wider selection.
+    if (capture && (editorSelection.main.from!==startPos || editorSelection.main.to!==endPos)) {
+      const backwards=selection.anchorNode===range.endContainer && selection.anchorOffset===range.endOffset;
+      view.dispatch({selection:backwards?{anchor:endPos,head:startPos}:{anchor:startPos,head:endPos}});
+    }
+    const from=sourceOffset(source,startPos), to=sourceOffset(source,endPos);
     quote={cell,index,kind:'source',from,to,text:source.slice(from,to)};
   } else if (pre && pre.contains(range.endContainer)) {
     const output=pre.closest<HTMLElement>('.output');

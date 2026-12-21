@@ -1615,8 +1615,8 @@ while not Path("edit-ready").exists():
   assert.deepEqual(errors,[]);
 });
 
-async function selectText(locator,from,to) {
-  await locator.evaluate((root,[from,to])=>{
+async function selectText(locator,from,to,shortcut=false) {
+  return locator.evaluate((root,[from,to,shortcut])=>{
     root.scrollIntoView({block:'nearest'});
     const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
     function position(n) {
@@ -1630,7 +1630,26 @@ async function selectText(locator,from,to) {
     window.focus();
     window.getSelection().removeAllRanges();
     window.getSelection().setBaseAndExtent(...position(from),...position(to));
-  },[from,to]);
+    // Capture the shortcut before the browser can deliver selectionchange.
+    if (shortcut) {
+      const text=getSelection().toString();
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{
+        key:'F10',altKey:true,bubbles:true,cancelable:true
+      }));
+      return text;
+    }
+  },[from,to,shortcut]);
+}
+
+async function selectEditorEnd(view,menu) {
+  const editor=view.locator('.cm-content');
+  await editor.press('ControlOrMeta+End');
+  for (let i=0;i<4;i++) await editor.press('Shift+ArrowLeft');
+  await menu.waitFor();
+  const row=editor.locator('.cm-line').last();
+  const text=await row.textContent();
+  assert.equal(await view.evaluate(()=>getSelection().toString()),text.slice(-4));
+  return {row,end:text.length};
 }
 
 test('selection fallback previews one local reference and copies only on request',async t=>{
@@ -2243,6 +2262,24 @@ test('selection actions inside a simulated attachment host',async t=>{
       await dialog.waitFor({state:'detached'});
     });
   }
+  await t.test('Alt+F10 takes the last editor range for attachments and rejects a collapsed range',async()=>{
+    await fresh();await pre.dblclick();
+    const {row,end}=await selectEditorEnd(view,menu);
+    const before=(await updated()).length;
+    assert.equal(await selectText(row,end,end-2,true),'TE');
+    await page.keyboard.press('Enter');
+    await dialog.waitFor();
+    assert.equal(await dialog.locator('pre').textContent(),'TE');
+    await confirm.click();await added();
+    assert.equal((await updated()).length,before+1);
+    assert.equal((await updated()).at(-1).content.at(-1).text,'orders.ipynb · 单元格 1 · 代码 · 第 5 行\n\nTE');
+    await escape();
+    await view.waitForFunction(()=>getSelection().toString()==='TE');
+    await selectEditorEnd(view,menu);
+    assert.equal(await selectText(row,end,end,true),'');
+    await menu.waitFor({state:'detached'});
+    assert.equal((await updated()).length,before+1);
+  });
   assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
   assert.deepEqual(errors,[]);
 });
@@ -2531,6 +2568,30 @@ test('selection edits use independent messages and check the bound notebook in p
     await change({text:after,etag:'v2'});
     await check.click();await result.filter({hasText:'已核对并更新'}).waitFor();
     assert.equal(await pre.textContent(),'a = 42\nb = 43');
+    assert.deepEqual(await page.evaluate(()=>window.writes),[]);
+  });
+  await t.test('Alt+F10 binds edits and outside checks to the last range before focus moves',async()=>{
+    const before=await count();
+    await fresh();await pre.dblclick();
+    const {row}=await selectEditorEnd(view,view.locator('.quote-menu'));
+    assert.equal(await selectText(row,6,4,true),'42');
+    await page.keyboard.press('Tab');await page.keyboard.press('Enter');
+    await allow.waitFor();
+    assert.equal(await dialog.locator('pre').textContent(),'42');
+    assert.equal(await allow.isChecked(),false);
+    await dialog.locator('.question input').fill('Change only the number');await allow.check();
+    await submit.click();await result.filter({hasText:'请求已发起'}).waitFor();
+    const sent=await page.evaluate(()=>window.messages.at(-1).content[0].text);
+    const {selection,from,to}=JSON.parse(sent.split('\n').at(-1));
+    assert.deepEqual({selection,from,to},{selection:'42',from:12,to:14});
+    await change({text:after.replace('b = 43','b 43'),etag:'v2'});
+    await check.click();await result.filter({hasText:'发现选区外改动'}).waitFor();
+    assert.match(await result.textContent(),/正文尚未同步/);
+    assert.equal(await row.textContent(),'b = 42');
+    await result.getByRole('button',{name:'审阅修改'}).click();
+    await view.getByRole('dialog',{name:'审阅修改'}).waitFor();
+    await page.keyboard.press('Escape');
+    assert.equal(await count(),before+1);
     assert.deepEqual(await page.evaluate(()=>window.writes),[]);
   });
   await t.test('unsaved text and a pending explicit save disable sending',async()=>{

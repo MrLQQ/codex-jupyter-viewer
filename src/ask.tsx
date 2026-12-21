@@ -64,6 +64,16 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
     if (target?.origin===document.body) (document.activeElement as HTMLElement)?.blur();
     else target?.origin.focus({preventScroll:true});
   }
+  // selectionchange can still be queued when focus leaves the source.
+  function captureSelection() {
+    const next=current() && !composing.current && readSelection(book.cells,true);
+    if (!next || next.quote.cell!==target?.quote.cell || next.quote.index!==target.quote.index) {
+      show(undefined);
+      return false;
+    }
+    show(next);
+    return true;
+  }
   useLayoutEffect(()=>{
     function outside(e:Event) {
       restored.current=undefined;
@@ -88,7 +98,8 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
         e.preventDefault();e.stopPropagation();dismiss();
       } else if (action==='menu' && !panel.current?.contains(document.activeElement) &&
           ((e.altKey && e.key==='F10') || (e.key==='Tab' && !target.anchor.closest('.cm-editor')))) {
-        e.preventDefault();e.stopPropagation();panel.current?.querySelector('button')?.focus();
+        e.preventDefault();e.stopPropagation();
+        if (captureSelection()) panel.current?.querySelector('button')?.focus();
       }
     }
     document.addEventListener('selectionchange',select);
@@ -164,11 +175,14 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
       {anchor:editorOffset(text,from),head:editorOffset(text,to)});
   }
   const source=describe(quote,name,book.unsaved(quote.index),t);
+  function activate(next:'add'|'edit') {
+    if (panel.current?.contains(document.activeElement) || captureSelection()) setAction(next);
+  }
   return <div className="quotation" ref={panel} key={sequence.current}>
     {action==='menu'?<div className="quote-menu" role="toolbar" aria-label={t('选区操作')} aria-keyshortcuts="Alt+F10"
       onMouseDown={e=>e.preventDefault()}>
-      <button onClick={()=>setAction('add')}><Plus/>{t('添加到对话')}</button>
-      <button onClick={()=>setAction('edit')}><Pencil/>{t('编辑')}</button>
+      <button onClick={()=>activate('add')}><Plus/>{t('添加到对话')}</button>
+      <button onClick={()=>activate('edit')}><Pencil/>{t('编辑')}</button>
     </div>:action==='edit'?<Edit {...{book,edit,quote,source,manual,dismiss,valid,obscured}}/>:
       <Confirmation {...{quote,source,attachments,dismiss,valid,obscured}}/>}
   </div>;
