@@ -63,7 +63,6 @@ const en:Record<string,string>={
   '旧输出可能与新源码不符。':'Saved outputs may no longer match the source.',
   '手动编辑源码':'Edit source manually','正在添加，请稍候…':'Adding to draft…',
   '添加结果未知，检查当前草稿':'Result unknown. Check the current draft.',
-  '已添加到草稿，请在对话中核对并发送。':'Added to draft. Review and send in chat.',
   '宿主拒绝了添加请求。可手动复制。':'The host rejected the request. You can copy manually.',
   '无法安全添加附件，请核对后复制。':'Attachments unavailable. Review and copy instead.',
   '请先核对敏感内容。✓ 只添加到草稿，由你在 Codex 中发送。':'Check for sensitive text. ✓ adds to the draft only. You send it in Codex.',

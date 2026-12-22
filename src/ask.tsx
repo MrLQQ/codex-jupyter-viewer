@@ -42,6 +42,7 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
   const panel=useRef<HTMLDivElement>(null);
   const composing=useRef(false);
   const restored=useRef<Pick<Quote,'index'|'from'|'to'>|undefined>(undefined);
+  const completed=useRef<Target|undefined>(undefined);
   const sequence=useRef(0);
   const revision=useSyncExternalStore(attachments.subscribe,attachments.revision);
   useLayoutEffect(()=>show(undefined),[revision]);
@@ -55,8 +56,10 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
     if (!current() || !text || !visible(text)) return;
     open({quote:{cell,index,text,kind:output===undefined?'whole':'error',output},origin,anchor:origin},'add');
   });
-  function dismiss() {
+  function close(restoreFocus:boolean) {
+    sequence.current++;
     show(undefined);
+    if (!restoreFocus) return;
     if (target?.origin.closest('.cm-content') && target.quote.from!==undefined) {
       const {index,from,to}=target.quote;
       restored.current={index,from,to};
@@ -64,6 +67,7 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
     if (target?.origin===document.body) (document.activeElement as HTMLElement)?.blur();
     else target?.origin.focus({preventScroll:true});
   }
+  const dismiss=()=>close(true);
   // selectionchange can still be queued when focus leaves the source.
   function captureSelection() {
     const next=current() && !composing.current && readSelection(book.cells,true);
@@ -77,7 +81,10 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
   useLayoutEffect(()=>{
     function outside(e:Event) {
       restored.current=undefined;
-      if (!panel.current?.contains(e.target as Node)) show(undefined);
+      if (!panel.current?.contains(e.target as Node)) {
+        completed.current=undefined;
+        close(false);
+      }
     }
     function select() {
       if (composing.current || !current() || document.querySelector('dialog[open]') ||
@@ -86,13 +93,25 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
       // Refocusing CodeMirror restores its selection asynchronously. Esc must keep the menu closed.
       const old=restored.current;
       if (old && next?.quote.index===old.index && next.quote.from===old.from && next.quote.to===old.to) return;
-      if (next) open(next,'menu');
-      else show(undefined);
+      const done=completed.current;
+      if (done && next && done.quote.cell===next.quote.cell && done.quote.kind===next.quote.kind) {
+        const before=done.range, after=next.range;
+        if (done.quote.from!==undefined
+          ? done.quote.from===next.quote.from && done.quote.to===next.quote.to
+          : before && after && before.startContainer===after.startContainer && before.startOffset===after.startOffset &&
+            before.endContainer===after.endContainer && before.endOffset===after.endOffset) return;
+      }
+      if (next) {
+        completed.current=undefined;
+        open(next,'menu');
+      } else show(undefined);
     }
     function start(e:Event) {composing.current=true;outside(e);}
     function end() {composing.current=false;}
     function key(e:KeyboardEvent) {
       restored.current=undefined;
+      if (!e.repeat && ((e.shiftKey && /^(Arrow|Home|End|Page)/.test(e.key)) ||
+          ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='a'))) completed.current=undefined;
       if (!target || e.isComposing || composing.current) return;
       if (e.key==='Escape') {
         e.preventDefault();e.stopPropagation();dismiss();
@@ -163,8 +182,14 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
   const {quote,anchor}=target;
   if (book.cells[quote.index]!==quote.cell) return null;
   const ticket=sequence.current;
-  const valid=()=>current() && revision===attachments.revision() && anchor.isConnected &&
-    ticket===sequence.current && !!panel.current && (!target.range || !target.range.collapsed);
+  const sameWindow=()=>current() && revision===attachments.revision() && anchor.isConnected &&
+    ticket===sequence.current && !!panel.current;
+  const valid=()=>sameWindow() && (!target.range || !target.range.collapsed);
+  function attachmentAdded() {
+    if (!sameWindow()) return;
+    completed.current=target;
+    close(document.hasFocus() && !!panel.current?.contains(document.activeElement));
+  }
   function manual() {
     if (!valid() || !book.writable) return;
     show(undefined);
@@ -184,7 +209,7 @@ export function SelectionTools({book,edit,name,attachments,ref,current}:Props) {
       <button onClick={()=>activate('add')}><Plus/>{t('添加到对话')}</button>
       <button onClick={()=>activate('edit')}><Pencil/>{t('编辑')}</button>
     </div>:action==='edit'?<Edit {...{book,edit,quote,source,manual,dismiss,valid,obscured}}/>:
-      <Confirmation {...{quote,source,attachments,dismiss,valid,obscured}}/>}
+      <Confirmation {...{quote,source,attachments,dismiss,attachmentAdded,valid,obscured}}/>}
   </div>;
 }
 
@@ -266,15 +291,16 @@ function Edit({book,edit,quote,source,manual,dismiss,valid,obscured}:{
   </dialog>;
 }
 
-type Status='idle'|'adding'|'added'|'unknown'|'rejected'|'pending'|'manual'|'timeout'|'copied';
-function Confirmation({quote,source,attachments,dismiss,valid,obscured}:{
-  quote:Quote;source:string;attachments:Attachments;dismiss:()=>void;valid:()=>boolean;obscured:boolean
+type Status='idle'|'adding'|'unknown'|'rejected'|'pending'|'manual'|'timeout'|'copied';
+function Confirmation({quote,source,attachments,dismiss,attachmentAdded,valid,obscured}:{
+  quote:Quote;source:string;attachments:Attachments;dismiss:()=>void;attachmentAdded:()=>void;valid:()=>boolean;obscured:boolean
 }) {
   const t=useT();
   const [question,setQuestion]=useState('');
   const [status,setStatus]=useState<Status>('idle');
   const once=useRef(false);
   const preview=useRef<HTMLTextAreaElement>(null);
+  const cancel=useRef<HTMLButtonElement>(null);
   const mode=useSyncExternalStore(attachments.subscribe,attachments.mode);
   const [copy,setCopy]=useState(mode==='copy');
   const manual=status==='manual'||status==='timeout';
@@ -293,15 +319,16 @@ function Confirmation({quote,source,attachments,dismiss,valid,obscured}:{
     } else {
       setStatus('adding');
       const result=await attachments.add(text,question.trim()||source,source);
+      if (result==='added') {attachmentAdded();return;}
       if (result==='rejected') {setCopy(true);once.current=false;}
       setStatus(result);
     }
   }
-  const done=status==='copied'||status==='added';
+  const done=status==='copied';
   return <dialog open aria-label={t('添加到对话')}
     onKeyDown={e=>{if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='s') e.preventDefault();}}>
     <div className="quote-heading"><strong>{copy?t('复制引用与问题'):source}</strong>
-      <button aria-label={t(done?'完成':'取消')} onClick={dismiss}><X/></button>
+      <button ref={cancel} aria-label={t(done?'完成':'取消')} onClick={dismiss}><X/></button>
     </div>
     {copy?<textarea rows={8} ref={preview} aria-label={t('复制预览')} readOnly value={text}/>:
       <Original {...{quote,obscured}}/>}
@@ -309,10 +336,13 @@ function Confirmation({quote,source,attachments,dismiss,valid,obscured}:{
       <input autoFocus aria-label={t('你的问题')} placeholder={t('补充问题（可选）')} value={question}
         readOnly={locked||pending||unknown} onChange={e=>setQuestion(e.target.value)}/>
       {!copy && <button className="primary" aria-label={t('确认添加到对话')} disabled={locked||pending||unknown}
-        onClick={confirm}><Check/></button>}
+        onClick={e=>{
+          // Keep focus in the dialog when submitting disables the confirmation button.
+          if (e.currentTarget===document.activeElement) cancel.current?.focus({preventScroll:true});
+          void confirm();
+        }}><Check/></button>}
     </div>
     <p role="status">{t(unknown?'添加结果未知，检查当前草稿':pending?'正在添加，请稍候…':
-      status==='added'?'已添加到草稿，请在对话中核对并发送。':
       status==='rejected'?'宿主拒绝了添加请求。可手动复制。':
       status==='manual'?'无法访问剪贴板，请手动复制预览文本。':
       status==='timeout'?'复制超时，结果未知。请检查剪贴板，或手动复制预览文本。':

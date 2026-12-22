@@ -1915,7 +1915,7 @@ test('selection actions inside a simulated attachment host',async t=>{
     await view.locator('.quotation').waitFor({state:'detached'});
   };
   const updated=()=>page.evaluate(()=>window.updates);
-  const added=()=>status.filter({hasText:'已添加到草稿'}).waitFor();
+  const added=()=>view.locator('.quotation').waitFor({state:'detached'});
   const mode=name=>page.evaluate(name=>{window.mode=name;delete window.finish;},name);
   const fresh=async(writable=true)=>{
     const old=await view.locator('main').elementHandle();
@@ -2058,7 +2058,6 @@ test('selection actions inside a simulated attachment host',async t=>{
       'openai/title':'为什么求和？','openai/description':description,'openai/group':{title:'Jupyter Viewer'}
     }});
     assert.equal(first.length,2);
-    await escape();
     await mode('receipt');
     const heading=view.locator('h1');
     await selectText(heading,0,4);
@@ -2069,7 +2068,6 @@ test('selection actions inside a simulated attachment host',async t=>{
     assert.match(await status.textContent(),/正在添加/);
     await page.evaluate(()=>window.finish());await added();
     assert.equal((await updated())[1].content[2].text,'orders.ipynb · 单元格 2 · Markdown · 渲染文本\n\n每周订单');
-    await escape();
     await mode('normal');
     await page.evaluate(()=>window.change({updateId:'removed',content:window.context.content.slice(0,2)}));
     const output=view.locator('.output pre').first();
@@ -2082,7 +2080,6 @@ test('selection actions inside a simulated attachment host',async t=>{
     assert.equal(all[2].content[2].text,'orders.ipynb · 单元格 1 · 代码 · 文本输出 1\n\n22.6%');
     assert.doesNotMatch(JSON.stringify(all),/PRIVATE|private|host-resource|traceback/);
     assert.deepEqual(await page.evaluate(()=>window.draft),draft);
-    await escape();
   });
   await t.test('clear, same text on a new selection, readonly, keyboard menu and failure fallback',async()=>{
     await page.evaluate(()=>window.change(null));
@@ -2095,7 +2092,6 @@ test('selection actions inside a simulated attachment host',async t=>{
     await selectText(pre,a,b+2);
     await add.click();await confirm.click();await added();
     assert.equal((await updated()).at(-1).content.length,1);
-    await escape();
     await pre.click();
     const trigger=view.getByRole('button',{name:'单元格操作'});
     await trigger.press('Enter');
@@ -2164,7 +2160,6 @@ test('selection actions inside a simulated attachment host',async t=>{
     assert.equal(all.at(-1).content.length,1);
     assert.equal(all.at(-1).content[0].text,'orders.ipynb · 单元格 2 · Markdown · 渲染文本\n\n每周订单');
     assert.deepEqual(await page.evaluate(()=>window.draft),draft);
-    await escape();
   });
   await t.test('code, Markdown and text output each take two activations, no clipboard or chat turn',async()=>{
     await fresh();
@@ -2189,7 +2184,6 @@ test('selection actions inside a simulated attachment host',async t=>{
       assert.deepEqual(all.at(-1).content.slice(0,-1),before.at(-1).content);
       assert.equal(all.at(-1).content.at(-1).text.split('\n\n').at(-1),expected);
       assert.deepEqual(await page.evaluate(()=>window.draft),draft);
-      await escape();
     }
   });
   await t.test('a timeout blocks resubmission and never triggers fallback or a late success',async()=>{
@@ -2273,12 +2267,53 @@ test('selection actions inside a simulated attachment host',async t=>{
     await confirm.click();await added();
     assert.equal((await updated()).length,before+1);
     assert.equal((await updated()).at(-1).content.at(-1).text,'orders.ipynb · 单元格 1 · 代码 · 第 5 行\n\nTE');
-    await escape();
     await view.waitForFunction(()=>getSelection().toString()==='TE');
     await selectEditorEnd(view,menu);
     assert.equal(await selectText(row,end,end,true),'');
     await menu.waitFor({state:'detached'});
     assert.equal((await updated()).length,before+1);
+  });
+  await t.test('confirmed attachment closes only its own window and preserves focus',async()=>{
+    await fresh();
+    for(const setup of ['delay','receipt']){
+      const before=(await updated()).length;
+      await mode(setup);
+      const same=view.locator('h1');
+      await same.click();
+      await selectText(same,0,4);
+      await add.click();
+      if(setup==='delay') await confirm.press('Enter');
+      else await confirm.click();
+      await page.waitForFunction(()=>!!window.finish);
+      await status.filter({hasText:'正在添加'}).waitFor();
+      assert.equal((await updated()).length,before+1);
+      const outside=view.getByRole('button',{name:'查找',exact:true});
+      if(setup==='receipt') await outside.focus();
+      await page.evaluate(()=>window.finish());
+      await dialog.waitFor({state:'detached'});
+      await view.evaluate(async()=>{
+        document.dispatchEvent(new Event('selectionchange'));
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      });
+      assert.equal(await view.locator('.quotation').count(),0);
+      if(setup==='receipt') assert.equal(await outside.evaluate(el=>el===document.activeElement),true);
+      assert.equal((await updated()).length,before+1);
+      assert.deepEqual(await page.evaluate(()=>window.draft),draft);
+    }
+    const before=(await updated()).length;
+    await mode('delay');
+    await selectText(pre,a,b+2);await add.click();await confirm.click();
+    await page.waitForFunction(()=>!!window.finish);
+    await escape();
+    await selectText(pre,b,b+2);await add.click();
+    assert.equal(await dialog.locator('pre').textContent(),'42');
+    await question.focus();
+    await page.evaluate(()=>window.finish());
+    await view.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await dialog.locator('pre').textContent(),'42');
+    assert.equal(await question.evaluate(el=>el===document.activeElement),true);
+    assert.equal((await updated()).length,before+1);
+    await escape();
   });
   assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
   assert.deepEqual(errors,[]);

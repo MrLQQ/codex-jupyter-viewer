@@ -2,8 +2,8 @@
 
 ## v1.1.0
 
-- Select code, rendered Markdown or text output and choose **Add to chat**. On supported hosts, ✓ adds a draft attachment. A local copy option is available when attachments cannot be added safely.
-- 选中代码、Markdown 可见文字或纯文本输出，点「添加到对话」。在支持的宿主上，✓ 将引用加入草稿附件。无法安全添加时可自行复制。
+- Select code, rendered Markdown or text output and choose **Add to chat**. On supported hosts, ✓ adds a draft attachment and closes the confirmation after the addition is verified. A local copy option is available when attachments cannot be added safely.
+- 选中代码、Markdown 可见文字或纯文本输出，点「添加到对话」。在支持的宿主上，✓ 将引用加入草稿附件，确认添加成功后自动关闭确认窗。无法安全添加时可自行复制。
 - [Edit a selection](README.md#edit-a-selection-with-codex) sends a separate request with ↑ after you check the local target and opt in to sharing its path. Codex can change more than the selection. Check the notebook in the original tab and review unexpected changes.
 - [编辑选区](README.zh-CN.md#用-codex-修改选区)时，核对本机目标并勾选仅本次发送路径后，↑ 会立即发起独立请求。Codex 可能改动选区外内容。可在原标签核对这本 Notebook，并审阅意外改动。
 
