@@ -1,14 +1,16 @@
 # Install Jupyter Viewer · Agent 安装指南
 
-**v1.0.0** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v100)或[英文](../README.md#install-v100)。上一版请参阅 [v0.9.1 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.1/docs/install.md)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
+**v1.1.0** · 适用于 Codex 桌面端的本地对话。安装最新版时先按第 1 节锁定公开稳定版，再使用该标签下的指南。手动安装见[中文](../README.zh-CN.md#安装-v110)或[英文](../README.md#install-v110)。上一版请参阅 [v1.0.0 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v1.0.0/docs/install.md)。旧版请参阅 [v0.7.2 配套指南](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/docs/install.md)。v0.7.1 仅支持[手动安装](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)。手动安装也须先完成全部来源预检。
 
-[v1.0.0 发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0)列出本版桌面实测范围。参阅[示例操作图解](walkthrough.md#中文)和[隐私与清理](../PRIVACY.md#中文)。
+[v1.1.0 发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.1.0)列出本版桌面实测范围。参阅[示例操作图解](walkthrough.md#中文)和[隐私与清理](../PRIVACY.md#中文)。
 
 用户只需在本地新对话中说一句话。
 
 > 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
 
 请使用用户的语言回复。Agent 负责以下操作，不要求用户自己运行命令。只读取必要的配置项，隐藏其他插件、个人路径和凭证。禁止修改系统 PATH、宿主、其他市场、Python 环境、草稿或个人 Notebook。不要更改文件关联、运行单元格、关闭或重启应用。
+
+安装验证只需检查示例副本。不要替用户点 ✓ 添加附件、勾选发送完整路径或点 ↑ 请求 Codex 编辑。
 
 **Python 单独授权**　插件安装、升级及打开示例均不准备 Python。仅在用户主动请求运行环境时，引导其使用[内核状态和环境检查](../README.zh-CN.md#在本机运行-python)。安装插件的许可不包含创建环境、下载依赖、切换或执行的许可。
 
@@ -155,7 +157,7 @@ if ($LASTEXITCODE) { throw "Node runtime failed" }
 - `release` 验证 ZIP、配套摘要、版本、清单与实际文件。
 - `installed` 验证当前配置下市场来源、插件 ID、版本、启用状态和缓存。保留原市场路径和本次结果用于恢复。
 - `service` 用同一 CLI 和配置启动临时查询进程。核对 MCP 服务属于目标插件、工具加载无误、open_notebook 提供 .ipynb 文件入口、资源与包内 viewer.html 完全一致。宿主不支持查询、首次需授权或查询超时，标为未验证，说明如何在桌面核对。
-- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v1.0.0 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/1.0.0/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
+- `desktop` 由 Agent 在用户实际桌面单独确认。安装器只返回本地 `example` 路径。v1.1.0 的默认副本位于用户目录下的 `.codex-jupyter-viewer/examples/1.1.0/weekly-orders.ipynb`，请以本次返回的路径为准。已有副本内容不同会另建副本，不覆盖。
 
 示例中的[变量查看练习](../README.zh-CN.md#查看变量)供用户日后自行选择。安装验证保持内核关闭，不执行示例，不为预览安装或导入 pandas。
 

@@ -10,7 +10,7 @@
 请按 https://github.com/MrLQQ/codex-jupyter-viewer 的安装指南，在本机安装并验证最新版 Jupyter Viewer，打开示例。
 ```
 
-预览需要支持文件查看器的 Codex 桌面端和 Node.js 22+。首次安装可按提示确认下载或写入。Windows 仍为实验性支持。[平台与环境](#需要安装什么) · [手动安装](#安装-v100) · [安装验证](#一句话安装) · [排查问题](#排查问题)
+预览需要支持文件查看器的 Codex 桌面端和 Node.js 22+。首次安装可按提示确认下载或写入。Windows 仍为实验性支持。[平台与环境](#需要安装什么) · [手动安装](#安装-v110) · [安装验证](#一句话安装) · [排查问题](#排查问题)
 
 **安装后打开哪一份？** 请在 Codex 中打开安装器本次返回的「每周订单」副本（`example`）。恢复草稿时请重开同一路径。内核未启动时就能看到柱状图、周六占比公式和 `Saturday: 22.6%`。如果出现文件授权提示，请自行决定是否允许。若显示内置预览，再从「打开」中选择 **Jupyter Viewer**。仅收到排队回执时，请检查实际打开的标签。
 
@@ -45,7 +45,7 @@
 
 日常使用无需浏览器扩展，无需手动启动 Jupyter 服务或执行 npm 安装。插件默认跟随宿主语言。点击工具栏中的 EN 或「中文」即可切换，未保存内容会保留。若宿主禁止存储，语言选择只在本次会话有效。
 
-请在 [v1.0.0 发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0)中查看本版的桌面实测范围、系统与架构、宿主版本和需要手动确认的步骤。自动化检查与历史记录不能证明本版的桌面表现。
+请在 [v1.1.0 发行说明](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.1.0)中查看本版的桌面实测范围、系统与架构、宿主版本和需要手动确认的步骤。自动化检查与历史记录不能证明本版的桌面表现。
 
 | 平台 | 自动化检查范围 | 桌面使用与限制 |
 | --- | --- | --- |
@@ -123,17 +123,20 @@
 
 ## 向 Codex 提问
 
-从 v0.8.0 起，你可以在本地整理问题，无需先保存 Notebook。复制哪些内容、是否粘贴到对话中，都由你决定。
+1. 在一格中拖选代码、Markdown 可见文字或静态纯文本输出。编辑源码时也可用 Shift 加方向键选中内容。按 **Alt+F10** 聚焦选区操作，按 Tab 切换按钮。按 Esc 退出，误选时重新选择。
+2. 点「添加到对话」，核对来源，可补充短问。可见短选区保持高亮，按需展开「核对选区原文」。例如在[每周订单](examples/weekly-orders.ipynb)中选中 `sum(orders)`，问「为什么求和？」。需要整格源码时，选中单元格后在「单元格操作」里点「引用当前单元格」。报错旁的快捷入口只取错误类型和消息首行，折叠后也能用。
+3. 支持原生分组的宿主上，点 **✓** 把引用作为附件放入当前对话草稿。宿主确认添加后，确认窗会自动关闭。检查文件名、单元格和问题，可在输入框中逐项移除。发送由你在 Codex 中完成。如果结果未知，先检查草稿，不要重复添加。无法安全添加时，点「复制引用与问题」再自行粘贴，或选中预览文字手动复制。
 
-1. 在单元格右上角点问号气泡，引用这一格的当前源码，包含未保存的修改。也可点某条报错下的「就此报错向 Codex 提问」，只引用错误类型和消息首行，省略源码和调用栈。
-2. 补充问题，编辑或移除引用。核对「复制预览」里的密钥和路径。引用来源变化时，请移除引用或取消后重新选择。
-3. 点「复制提问」，自行粘贴到 Codex 对话并决定是否发送。剪贴板不可用或复制超时时，可选中预览文本手动复制。若曾超时，粘贴前请核对剪贴板内容。复制前按 Esc 可取消。
+只读文件也能引用。引用可能包含未保存的修改、敏感输出或路径，确认前请仔细核对。[隐私说明](PRIVACY.md#中文)列出传递的内容和剪贴板注意事项。
 
-提问只在本地准备文本，不写入对话草稿、不发送消息，也不会运行单元格或保存 Notebook。下图在模拟宿主中用[每周订单](examples/weekly-orders.ipynb)演示如何只保留两行计算代码，询问如何把周日也计入占比。
+### 用 Codex 修改选区
 
-![英文提问窗口中显示周末订单占比问题、可编辑的两行源码和最终复制预览](docs/ask-codex.png)
+1. 在已保存的代码或源码编辑器中选中文字，点「编辑」。短选区保持高亮，先看文件名、单元格和行号，再输入修改要求。展开「核对选区原文」可查看原文和精确范围。已显示全文时，展开「查看精确范围」。位置按格内 UTF-16 单元从 0 起算，含起点、不含终点。
+2. **↑ 会立即向当前 Codex 会话发送独立请求。** Codex 沿用会话权限和审批，可能修改选区外内容。「仅本次发送此文件完整路径」每次默认关闭。先核对路径再勾选，发送时用户名和目录名也会进入对话。发送前可按 Esc 取消。未能核实同机本地会话、文件、唯一单元格 ID、写权限或版本时，直接编辑暂停。请先保存或[审阅磁盘修改](#按单元格审阅修改)，再重新选择。可写时也能点「手动编辑源码」，渲染后的 Markdown 和输出请自行核对源码。
+3. 「请求已发起」仅表示宿主接收了请求。结果未知时先检查对话，避免重复发送。发送时查看器关闭自动保存，不代写文件、不运行单元格。若收到该文件的变更通知，查看器会重新读回并核对。没有通知时点「核对改动」。范围核对通过且本页安全更新后，由通知触发时显示「已自动同步正文」，由你主动核对时显示「已核对并更新正文」。已保存的输出可能与新源码不符。
+4. 查看器只比较这本 Notebook 的前后版本，无法判断修改是否符合指令，也不监视其他文件。选区外改动和正文尚未同步可能同时出现。请保留本地内容，点「审阅修改」比较版本。无法核对时可重新核对或进入审阅。查看器不会自动回滚。审阅后仍须手动保存，版本冲突会阻止覆盖。
 
-[独立验收](docs/plans/v0.8.0.md#交接记录)在真实 Chrome 中使用模拟宿主和替身剪贴板，覆盖 11 个场景、29 次预览核对。该次检查未覆盖 Codex 桌面端、系统剪贴板及真实输入法。
+普通文件面板的独立发送、原有草稿与附件保留、正文同步和宿主撤销效果尚待桌面核验。共享敏感内容前请查看[隐私说明](PRIVACY.md#中文)。
 
 ## 全文查找、替换与 Python 补全
 
@@ -161,25 +164,25 @@ Agent 按最新公开稳定版对应的[安装指南](docs/install.md)核对桌�
 
 [Apple 芯片 Mac 实测](docs/plans/v0.7.2.md)中，远程市场全量查询在 60 秒后超时，原因未定。预检不完整时安装会暂停，请排查后重新预检。该次自动安装未完成。手动安装后，用户首次手动打开示例，重开时确认了文件权限，预览与交互通过。v0.7.2 公开包已在隔离配置中通过首次安装和同版复验。该次验证未覆盖全新桌面对话中的一句话安装和示例打开流程。
 
-## 安装 v1.0.0
+## 安装 v1.1.0
 
 安装包、校验文件与指南须来自同一个公开发行标签。
 
 **手动安装前**，按[只读预检](docs/install.md#2-只读预检)核对所有来源。使用桌面端对应的 CLI 和配置，在原工作区和无项目配置的目录各执行一次 `codex plugin marketplace list --json` 和 `codex plugin list --available --json`。若有冲突、超时、警告、结果不完整或不一致，停止操作，保留现有安装，排查后重新预检。下方命令仅用于无冲突的首次安装。已有安装请先看[升级、回退和卸载](#升级回退和卸载)。
 
-上一稳定版 [v0.9.1 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.9.1/README.zh-CN.md#安装-v091)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.9.1)仍可查阅。
+上一稳定版 [v1.0.0 安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v1.0.0/README.zh-CN.md#安装-v100)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0)仍可查阅。
 
 需要旧版时可查阅 [v0.7.2 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.2/README.zh-CN.md#安装-v072)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.2)，或 [v0.7.1 手动安装说明](https://github.com/MrLQQ/codex-jupyter-viewer/blob/v0.7.1/README.zh-CN.md#安装-v071)和[发行包](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v0.7.1)。两个版本都须先通过预检。v0.7.1 仅支持手动安装。
 
 - **Mac 已安装 Git**，通过预检后可执行下方三条命令，无需下载 ZIP。
-- **Windows 或未安装 Git 的 Mac**，请从 [v1.0.0 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.0.0) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
+- **Windows 或未安装 Git 的 Mac**，请从 [v1.1.0 发布页](https://github.com/MrLQQ/codex-jupyter-viewer/releases/tag/v1.1.0) 下载安装包和配套的 SHA-256 文件，放在同一个空目录中。macOS 执行 `shasum -a 256 -c *.zip.sha256`，Windows 对比 `Get-FileHash *.zip -Algorithm SHA256` 和 `Get-Content *.zip.sha256`。校验一致后再解压。GitHub 自动生成的源码 ZIP 有不同的校验值。
 
 ### macOS
 
 在终端执行以下命令，需要可用的 Codex CLI。
 
 ```sh
-codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v1.0.0
+codex plugin marketplace add MrLQQ/codex-jupyter-viewer --ref v1.1.0
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks
 codex plugin list --marketplace mrlqq-notebooks --json
 ```
@@ -195,7 +198,7 @@ codex plugin list --marketplace mrlqq-notebooks --json
 先准备 Node.js 22+ 和支持插件命令的 Codex CLI。解压校验过的发行包，保留隐藏文件。在包含 `package.json` 的目录中打开 PowerShell，执行以下命令。生成的本地插件市场会直接使用当前 Node 的绝对路径。
 
 ```powershell
-$market = Join-Path $HOME "codex-notebooks-1.0.0"
+$market = Join-Path $HOME "codex-notebooks-1.1.0"
 node .\scripts\prepare-local.mjs "$market"
 codex plugin marketplace add "$market"
 codex plugin add codex-jupyter-viewer@mrlqq-notebooks

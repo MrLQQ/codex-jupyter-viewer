@@ -6,7 +6,7 @@ export type Change={base?:Position;mine:Side;disk:Side;conflict:boolean};
 export type Choice='mine'|'disk'|'mineAtDisk'|'diskAtMine';
 
 // Compare decoded JSON, ignoring object key order but keeping exact numeric tokens.
-function same(a:unknown,b:unknown):boolean {
+export function same(a:unknown,b:unknown):boolean {
   if (a===b) return true;
   if (!a || !b || typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b)) return false;
   const {isRawJSON}=JSON as JSON & {isRawJSON?:(v:unknown)=>boolean};

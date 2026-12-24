@@ -2,7 +2,7 @@ import type { App } from '@modelcontextprotocol/ext-apps';
 import { digest, useSaving } from './saving';
 import { useT } from './locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, FileDiff, MessageCircleQuestionMark, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, FileDiff, Quote, Pencil, Plus, Redo2, Save, Trash2, Undo2 } from 'lucide-react';
 import type { OpenAIExtensions } from '@openai/mcp-extensions/app';
 import { changeType, formatNumber, newCell, parseNotebook, precisionRisk, precisionWarning, serializeNotebook, withSource, withText, type Cell, type Notebook } from './notebook';
 import type { Result } from './use-kernel';
@@ -216,6 +216,24 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     if (disk.nb[precisionRisk]) protect(precisionWarning);
     return disk;
   }
+  async function readForEdit() {
+    if (!base || locked.current || !writable || reloadId.current) throw Error();
+    const disk=await latest(base.uri);
+    while (checking.current.size) await Promise.all(checking.current);
+    if (!disk.etag || locked.current || reloadId.current || !base.current()) throw Error();
+    return disk;
+  }
+  function cleanForEdit() {
+    return !!base?.current() && !blocked && !changed && !locked.current && !writing.current &&
+      !reloadId.current && !origin.current;
+  }
+  function syncEdit(disk:Document,index:number) {
+    if (!cleanForEdit()) return false;
+    options.preserve();
+    finish();undo.current=[];redo.current=[];
+    setBase(disk);setCells(disk.nb.cells);select(index);notify('');
+    return true;
+  }
   // A precision-only preview uses the same version history as review.
   // A later grant cannot elevate a tab opened without write access.
   async function checkDraft() {
@@ -378,10 +396,10 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
     <button disabled={!writable} onClick={()=>insert('markdown')}><Plus/>Markdown</button><i/>
   </>;
   const status=<span className={changed?'unsaved':''} role="status" title={!writable?t(protection||'宿主未提供写入权限或文件版本标识'):undefined}>
-    {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':'已保存')}
+    {options.auto && t('自动保存')+' · '}{t(!writable?'只读':saving?'保存中…':dirty?'未保存':conflict?'待审阅':'已保存')}
     {!writable && dirty && ' · '+t('未保存')}
   </span>;
-  const banner=<>
+  const banner=(reviewVisible:boolean)=><>
     {options.panel}
     {(protection||message||conflict||dirty||revoked||unchecked) && <div className="feedback" role="alert">
       <span>{t(revoked?unverifiable:protection?protection:
@@ -390,7 +408,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       {precisionBlocked && (revoked || protection!==precisionWarning) && <span>{t(precisionWarning)}</span>}
       {precisionBlocked && !granted && <span>{t('宿主未提供写入权限或文件版本标识')}</span>}
       {draftOnly && options.toggle}
-      {(conflict||unchecked) && <button onClick={e=>review(e.currentTarget)}>{t('审阅磁盘修改')}</button>}
+      {(conflict||unchecked) && !reviewVisible && <button onClick={e=>review(e.currentTarget)}>{t('审阅磁盘修改')}</button>}
       {!protection && !revoked && (dirty||conflict) && <button disabled={saving} onClick={()=>ask('discard')}>{t('放弃并重新加载')}</button>}
       {message && !blocked && <button onClick={()=>notify('')}>{t('知道了')}</button>}
     </div>}
@@ -401,7 +419,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
       <button onClick={accept}>{t(confirm==='clear'?'确认清除':confirm==='delete'?'确认删除':'放弃修改')}</button>
     </dialog>
   </>;
-  function controls(index:number,askSource:()=>void):ReactNode {
+  function controls(index:number,quote:(button:HTMLElement)=>void):ReactNode {
     const active=index===selected;
     return <div className="cell-tools" onClick={e=>e.stopPropagation()}>
       {writable && active && <>
@@ -413,7 +431,7 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
         <button title={t('下移')} aria-label={t('下移')} disabled={index===cells.length-1} onClick={()=>move(index,1)}><ArrowDown/></button>
         <button title={t('删除')} aria-label={t('删除')} onClick={()=>ask('delete')}><Trash2/></button>
       </>}
-      <button aria-label={t('向 Codex 提问')} title={t('向 Codex 提问')} onClick={askSource}><MessageCircleQuestionMark/></button>
+      <button aria-label={t('引用当前单元格')} title={t('引用当前单元格')} onClick={e=>quote(e.currentTarget)}><Quote/></button>
       {writable && (editing===index?<button aria-label={t('完成编辑')} title={t('完成编辑 (Esc)')} onClick={finish}><Check/>{t('完成')}</button>:
         <button aria-label={t('编辑单元格 ')+(index+1)} title={t('编辑')} onClick={()=>begin(index)}><Pencil/></button>)}
     </div>;
@@ -428,7 +446,9 @@ export function useNotebook(app:App,doc:Document|undefined,extensions:OpenAIExte
   }
   const editor=editing===null?null:<Editor key={editing} cell={cells[editing]} selection={activeEditor?.selection} finish={finish}
     onChange={text=>update(editing,text)}/>;
-  return {actions,status,banner,reviewPanel,controls,editor,writable,clip,replaceSources,canPaste:!!clipboard,
+  return {base,cleanForEdit,readForEdit,syncEdit,review,stopAuto:options.stop,auto:options.auto,
+    external:()=>{options.stop();setConflict(true);},
+    actions,status,banner,reviewPanel,controls,editor,writable,unsaved:(index:number)=>cells[index]!==base?.nb.cells[index],clip,replaceSources,canPaste:!!clipboard,
     recovery,protection:revoked?unverifiable:protection,
     hasOutput,clearOutputs,clearAll:()=>ask('clear'),timings:timings.current,advance,applyResult,finish,editing,selected,cells,begin,choose,canOpen,changed};
 }

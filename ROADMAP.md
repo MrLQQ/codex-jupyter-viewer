@@ -1,8 +1,14 @@
 # Roadmap · 开发路线
 
-**v1.0.0** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v100) and [changelog](CHANGELOG.md).
+**v1.1.0** · [One-prompt installation](README.md#one-prompt-installation), [manual installation](README.md#install-v110) and [changelog](CHANGELOG.md).
 
-**v1.0.0** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v100)及[更新日志](CHANGELOG.md)。
+**v1.1.0** · [一句话安装](README.zh-CN.md#一句话安装)、[手动安装](README.zh-CN.md#安装-v110)及[更新日志](CHANGELOG.md)。
+
+## 1.1.0 · Selection actions / 选区操作
+
+[Add to chat](README.md#ask-codex) attaches a quote to the draft. [Edit](README.md#edit-a-selection-with-codex) sends a separate request using the current chat’s permissions. Check changes in the original tab.
+
+[添加到对话](README.zh-CN.md#向-codex-提问)将引用加入草稿。[编辑](README.zh-CN.md#用-codex-修改选区)沿用当前会话权限，单独发送请求。可在原标签核对改动。
 
 ## [1.0.0 · Installation, recovery and support / 安装、恢复与支持](docs/plans/v1.0.0.md)
 

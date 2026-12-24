@@ -1,10 +1,12 @@
+import { useDirectEdit } from './direct-edit';
 import { Navigation } from './navigation';
-import { AskDialog, briefError } from './ask';
+import { SelectionTools, briefError, type OpenQuote } from './ask';
+import { attachments } from './attachments';
 import { useOutline } from './outline';
 import { useFind } from './find';
 import { Locale, initialLanguage, remember, useT, type Language } from './locale';
 import { createRoot } from 'react-dom/client';
-import { useState, useRef, useLayoutEffect, memo, Component, type ReactNode } from 'react';
+import { useState, useRef, useCallback, useLayoutEffect, memo, Component, type ReactNode } from 'react';
 import { App } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions, OpenAIFileEntrypointInputSchema } from '@openai/mcp-extensions/app';
 import { useKernel, staticTable } from './use-kernel';
@@ -23,8 +25,9 @@ import './viewer.css';
 
 hljs.registerLanguage('python',python);
 const root = createRoot(document.getElementById('root')!);
-const app = new App({name:'Jupyter Viewer', version:'1.0.0'});
+const app = new App({name:'Jupyter Viewer', version:'1.1.0'});
 const extensions = new OpenAIExtensions(app);
+const context=attachments(app,extensions);
 
 function Toolbar({language,switchLanguage,visible,toggle,actions,status,kernel}:{language:Language; switchLanguage:()=>void; visible:boolean; toggle:()=>void; actions:ReactNode; status:ReactNode; kernel:ReactNode}) {
   const t=useT();
@@ -80,10 +83,11 @@ const Output=memo(function Output({output:o}:{output:NonNullable<Cell['outputs']
   const table=staticTable(lines(o.data?.['text/html']));
   if (table) return <div className="scroll" dangerouslySetInnerHTML={{__html:table}}/>;
   const error=o.output_type==='error';
-  return <pre className={error||o.name==='stderr'?'error':''}>{outputText(o)||t('该输出没有可预览的静态内容。')}</pre>;
+  const value=outputText(o);
+  return <pre data-text={value?true:undefined} className={error||o.name==='stderr'?'error':''}>{value||t('该输出没有可预览的静态内容。')}</pre>;
 });
 
-const Preview=memo(function Preview({cell,run,busy,outputs,askError}:{cell:Cell;outputs?:Cell['outputs'];run?:()=>void;busy?:boolean;askError:(index:number)=>void}) {
+const Preview=memo(function Preview({cell,index,run,busy,outputs,quote}:{index:number;cell:Cell;outputs?:Cell['outputs'];run?:()=>void;busy?:boolean;quote:OpenQuote}) {
   const t=useT();
   const text=lines(cell.source);
   const code=cell.cell_type==='code';
@@ -92,9 +96,9 @@ const Preview=memo(function Preview({cell,run,busy,outputs,askError}:{cell:Cell;
           <span className="count"><button disabled={!run} aria-label={t('运行单元格')} title={t('运行此格')} onClick={run}><Play/></button>[{busy?'*':cell.execution_count==null?' ':JSON.stringify(cell.execution_count)}]</span>
           <Code text={text}/><CopyCode text={text}/>
         </div>
-        {outputs?.map((output,i)=><div className="output" key={i}>
+        {outputs?.map((output,i)=><div className="output" data-output={i} data-live={outputs!==cell.outputs||undefined} key={i}>
           <Output output={output}/>
-          {briefError(output) && <button className="ask-error" onClick={()=>askError(i)}>{t('就此报错向 Codex 提问')}</button>}
+          {outputs===cell.outputs && briefError(output) && <button className="ask-error" onClick={e=>quote(index,e.currentTarget,i)}>{t('就此报错向 Codex 提问')}</button>}
         </div>)}
       </> : cell.cell_type==='raw' ? <pre>{text}</pre> :
       <Markdown skipHtml remarkPlugins={[gfm,math]} rehypePlugins={[[katex,{output:'mathml',trust:false,maxExpand:500}]]}
@@ -111,10 +115,9 @@ const Preview=memo(function Preview({cell,run,busy,outputs,askError}:{cell:Cell;
 });
 
 type Workbench=ReturnType<typeof useNotebook>;
-function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbench; kernel:ReturnType<typeof useKernel>}) {
+function CellView({cell,index,book,kernel,quote}:{quote:OpenQuote;cell:Cell; index:number; book:Workbench; kernel:ReturnType<typeof useKernel>}) {
   const t=useT();
   const [fold,setFold]=useState(false);
-  const [asking,ask]=useState<'source'|number>();
   const outputs=(kernel.running===cell?kernel.partial:undefined)??cell.outputs;
   const editing=book.editing===index, folded=fold&&!editing;
   const selected=book.selected===index;
@@ -122,7 +125,7 @@ function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbe
   const run=cell.cell_type==='code' && !kernel.busy && lines(cell.source).trim()
     ? ()=>{book.finish();void kernel.run(cell);} : undefined;
   useLayoutEffect(()=>{if (editing) setFold(false);},[editing]);
-  return <section className={cell.cell_type+(folded?' folded':'')+(editing?' editing':'')+(selected?' selected':'')}
+  return <section data-index={index} className={cell.cell_type+(folded?' folded':'')+(editing?' editing':'')+(selected?' selected':'')}
     aria-label={t('单元格 ')+(index+1)}
     onClick={e=>{if (!(e.target as HTMLElement).closest('button,a,dialog')) book.choose(index);}}
     onDoubleClick={e=>{if (!(e.target as HTMLElement).closest('button,select,a,dialog,.cm-editor')) book.begin(index);}}>
@@ -132,12 +135,12 @@ function CellView({cell,index,book,kernel}:{cell:Cell; index:number; book:Workbe
       editing ? <>
         {cell.cell_type==='code' && <button className="run-edit" aria-label={t('运行单元格')} disabled={!run} onClick={run}><Play/>{t('运行')}</button>}
         {book.editor}
-      </> : <Preview cell={cell} run={run} busy={kernel.running===cell} outputs={outputs} askError={ask}/>}
+      </> : <Preview cell={cell} run={run} busy={kernel.running===cell} outputs={outputs} index={index} quote={quote}/>}
     {!folded && !editing && elapsed!==undefined && kernel.running!==cell &&
       <small className="elapsed">{t('执行耗时')} {elapsed<1000?elapsed+' ms':(elapsed/1000).toFixed(2)+' s'}</small>}
-    {book.controls(index,()=>ask('source'))}
-    {asking!==undefined && <AskDialog error={asking!=='source'} close={()=>ask(undefined)}
-      source={asking==='source'?lines(cell.source):briefError(outputs?.[asking])}/>}
+    {folded && outputs===cell.outputs && cell.outputs?.map((output,i)=>briefError(output) &&
+      <button key={i} className="ask-error" onClick={e=>quote(index,e.currentTarget,i)}>{t('就此报错向 Codex 提问')} · {i+1}</button>)}
+    {book.controls(index,button=>quote(index,button))}
   </section>;
 }
 
@@ -171,26 +174,31 @@ function Panel({doc,...props}:ViewerProps & LanguageProps) {
     interruptReload=book.recovery?.interrupt;
     return ()=>{hasChanges=false;interruptReload=undefined;};
   },[book.changed,book.recovery]);
-  return book.recovery?<Recovery snapshot={book.recovery} protection={book.protection} status={book.status}/>:<Workspace book={book} {...props}/>;
+  return book.recovery?<Recovery snapshot={book.recovery} protection={book.protection} status={book.status}/>:<Workspace book={book} current={doc.current} {...props}/>;
 }
-function Workspace({book,language,switchLanguage}:LanguageProps & {book:Workbench}) {
+function Workspace({book,language,switchLanguage,current}:LanguageProps & {book:Workbench;current:()=>boolean}) {
+  const tools=useRef<OpenQuote>(null);
+  const quote=useCallback<OpenQuote>((...args)=>tools.current?.(...args),[]);
   const t=useT();
   const [visible,setVisible]=useState(()=>window.innerWidth>=690);
   const [visited,setVisited]=useState(visible);
   const kernel=useKernel(app,book);
+  const edit=useDirectEdit(app,extensions,context,book,kernel.busy,filename);
   const find=useFind(book,kernel.busy);
   const outline=useOutline(book,visible,()=>setVisible(false));
   return <div className="viewer">
-    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{find.button}{outline.button}<Navigation book={book} kernel={kernel}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
+    <Toolbar language={language} switchLanguage={switchLanguage} kernel={kernel.status} actions={<>{find.button}{outline.button}<Navigation book={book} kernel={kernel} quote={quote}/>{book.actions}{kernel.controls}</>} status={book.status} visible={visible}
       toggle={()=>{outline.dismiss();setVisited(true);setVisible(!visible);}}/>
-    {find.panel}{book.banner}{book.reviewPanel(kernel.busy)}{kernel.prompt}
+    <SelectionTools ref={tools} book={book} current={current} name={filename} attachments={context} edit={edit}/>
+    {edit.banner}
+    {find.panel}{book.banner(edit.reviewVisible)}{book.reviewPanel(kernel.busy)}{kernel.prompt}
     <div className="workspace">
       <div className="notebook" ref={outline.container}>
         {outline.panel}
         <div className="reader"><main className={book.cells.length>=100?'long':undefined}>
           {!book.cells.length && <p className="message">{t('这个 Notebook 暂无单元格。')}</p>}
           {book.cells.map((cell,i)=><CellBoundary key={cell.id?'id:'+cell.id:'index:'+i} index={i+1}>
-            <CellView cell={cell} index={i} book={book} kernel={kernel}/>
+            <CellView cell={cell} index={i} book={book} kernel={kernel} quote={quote}/>
           </CellBoundary>)}
         </main></div>
       </div>
@@ -201,7 +209,7 @@ function Workspace({book,language,switchLanguage}:LanguageProps & {book:Workbenc
   </div>;
 }
 
-let uri='', generation=0, connected=false;
+let uri='', filename='', generation=0, connected=false;
 function Notice({message,failed}:{message:string;failed:boolean}) {
   const t=useT();
   return <p role="status" className="message">{failed && t('无法打开 Notebook')+' · '}{t(message)}</p>;
@@ -255,6 +263,8 @@ function theme(value?:string) {
 }
 notice('正在读取 Notebook…');
 app.addEventListener('toolinput',({arguments:args})=>{
+  // A refused navigation keeps unsaved work visible, but the host binding is no longer certain.
+  context.bind(!interruptReload && !hasChanges);
   if (interruptReload) {interruptReload();return;}
   if (hasChanges) return;
   const input=OpenAIFileEntrypointInputSchema.safeParse(args);
@@ -263,6 +273,7 @@ app.addEventListener('toolinput',({arguments:args})=>{
     uri=''; notice('请选择 .ipynb 文件。'); return;
   }
   if (uri) notice('正在读取 Notebook…');
+  filename=input.data.file.name.split(/[\\/]/).pop()!;
   uri=input.data.file.resourceUri;
   void load();
 });

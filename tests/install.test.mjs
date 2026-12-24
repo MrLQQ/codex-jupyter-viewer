@@ -229,7 +229,7 @@ test('only full catalogs get four minutes, incomplete or failed reads stop witho
 test('a catalog timeout after upgrade requires fresh recovery evidence',t=>{
   const {home,run,config}=setup(t);
   const {state}=simulate(home);
-  const old=bundle(home,'0.9.1'),previous=run(2,old);
+  const old=bundle(home,'1.0.0'),previous=run(2,old);
   const approved=['--upgrade-from',old.archive];
   const probe=catalogProbe(home,run);
   const timeout={status:null,error:{code:'ETIMEDOUT'}};
@@ -293,9 +293,9 @@ test('installs without Git or Python, repeats, preserves edits, respects disable
 test('upgrades only with approval, restores an old install on failure and reports failed restoration',async t=>{
   const {home,config,run}=setup(t);
   const {save,state}=simulate(home);
-  const old=bundle(home,'0.9.1');
+  const old=bundle(home,'1.0.0');
   const previous=run(2,old);
-  assert.equal(previous.version,'0.9.1');
+  assert.equal(previous.version,'1.0.0');
   const lock=JSON.parse(read('package-lock.json'));
   lock.version=lock.packages[''].version=previous.version;
   assert.deepEqual(JSON.parse(read(join(old.root,'package-lock.json'))),lock);
@@ -373,7 +373,7 @@ finally:
 test('a confirmed service failure rolls back upgrades, an unavailable query leaves the new install intact',t=>{
   const {home,run,config}=setup(t);
   const {state}=simulate(home);
-  const old=bundle(home,'0.9.1');
+  const old=bundle(home,'1.0.0');
   const previous=run(2,old);
   const approved=['--upgrade-from',old.archive];
   const server=join(home,'app-server');

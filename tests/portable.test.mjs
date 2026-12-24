@@ -72,3 +72,29 @@ test('local marketplace runs without sh and discovers only configured or managed
   assert.deepEqual(choices.map(p=>p.source),['用户配置','旧版专用环境','pyenv','Conda','uv']);
   assert.equal(await readFile(configFile,'utf8'),custom+'\r\n'+custom+'\r\n./relative');
 });
+
+test('selection target requires a host thread, local launcher and canonical notebook',async t=>{
+  const home=await realpath(await mkdtemp(join(tmpdir(),'selection-')));
+  const client=new Client({name:'portable',version:'1'});
+  t.after(async()=>{await client.close();await rm(home,{recursive:true,force:true});});
+  await client.connect(new StdioClientTransport({command:process.execPath,args:['plugin/dist/server.mjs'],env:{HOME:home,USERPROFILE:home}}));
+  assert.deepEqual(client.getServerCapabilities().experimental['codex/sandbox-state'],{});
+  const path=join(home,'订单 A.ipynb'),other=join(home,'sub','订单 A.ipynb');
+  await mkdir(dirname(other));
+  for (const file of [path,other]) await writeFile(file,'{}');
+  const meta={'openai/resource':{path},threadId:'one','codex/sandbox-launcher':{codexExecutable:process.execPath}};
+  const target=(phase,overrides={})=>client.callTool({name:'selection_target',arguments:{phase},_meta:{...meta,...overrides}});
+  for (const overrides of [{threadId:''},{'codex/sandbox-launcher':undefined},{'openai/resource':{path:'订单 A.ipynb'}},
+    {'openai/resource':{path:home}},{'openai/resource':{path:join(home,'missing.ipynb')}}])
+    assert.equal((await target('preview',overrides)).isError,true);
+  const bound=(await target('bind')).structuredContent;
+  assert.match(bound.binding,/^[0-9a-f]{64}$/);
+  assert.deepEqual(Object.keys(bound).sort(),['binding','name']);
+  assert.notEqual((await target('bind',{'openai/resource':{path:other}})).structuredContent.binding,bound.binding);
+  assert.notEqual((await target('bind',{threadId:'two'})).structuredContent.binding,bound.binding);
+  const proof=(await target('verify')).structuredContent;
+  assert.deepEqual(proof,{...bound,digest:'44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a'});
+  assert.deepEqual((await target('preview')).structuredContent,{...proof,path});
+  await writeFile(path,'{"changed":true}');
+  assert.notEqual((await target('verify')).structuredContent.digest,proof.digest);
+});
